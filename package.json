@@ -63,7 +63,7 @@
     "oxlint": "1.95.0",
     "oxlint-tsgolint": "7.0.2008",
     "pino-pretty": "13.2.0",
-    "railway": "3.17.0",
+    "railway": "3.18.0",
     "typescript": "7.0.2",
     "vitest": "5.1.2",
     "zod": "4.6.7"
