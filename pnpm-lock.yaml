@@ -226,8 +226,8 @@ importers:
         specifier: 6.0.0
         version: 6.0.0
       '@railway/cli':
-        specifier: 5.76.2
-        version: 5.76.2
+        specifier: 5.77.0
+        version: 5.77.0
       '@testing-library/dom':
         specifier: 10.4.2
         version: 10.4.2
@@ -1039,8 +1039,8 @@ packages:
   '@polka/url@1.0.0-next.29':
     resolution: {integrity: sha512-wwQAWhWSuHaag8c4q/KN/vCoeOJYshAIvMQwD4GpSb3OiZklFfvAgmj0VCBBImRpuF/aFgIRzllXlVX93Jevww==}
 
-  '@railway/cli@5.76.2':
-    resolution: {integrity: sha512-DXc2bJ6Gu9Z3eegZlYGK0MaKS0BRDm9lLzshb65q1TJZfsqK0BQFV7LddO+G7eh0KUUKfR/2gcUPvJy8CdGqbQ==}
+  '@railway/cli@5.77.0':
+    resolution: {integrity: sha512-BDrfi3qPAPkTaOKOealanIUH9lKaIkOVysYLdRUO9hHE56ZB4WdHzmmNCQmFUx6DG1oHIt5qndGH0rV81pLkSw==}
     engines: {node: '>=16.0.0'}
     hasBin: true
 
@@ -2838,7 +2838,7 @@ snapshots:
 
   '@polka/url@1.0.0-next.29': {}
 
-  '@railway/cli@5.76.2':
+  '@railway/cli@5.77.0':
     dependencies:
       node-fetch: 3.3.2
       tar: 6.2.1
