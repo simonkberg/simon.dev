@@ -6,7 +6,7 @@ FROM node:26.14.0-alpine@sha256:0b8e30cad39525bc7475b098af04fae90f37a981945a51bc
 # Install dependencies
 FROM base AS deps
 RUN apk add --no-cache libc6-compat
-COPY --from=ghcr.io/pnpm/pnpm:12.23.0-alpine@sha256:f0acb1f42d79e8221951554858d4474f3a48f4e287f612ad8bfd4ed874b4ab12 /opt/pnpm /opt/pnpm
+COPY --from=ghcr.io/pnpm/pnpm:12.26.0-alpine@sha256:27ec6758679a25d204f28b9748be32bfc94c9267f19ca69d29f423bb55bdc58d /opt/pnpm /opt/pnpm
 ENV PATH=/opt/pnpm:$PATH
 WORKDIR /app
 COPY package.json pnpm-lock.yaml ./
