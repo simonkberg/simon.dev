@@ -52,3 +52,18 @@ func TestSVGEscapesAndTruncates(t *testing.T) {
 		t.Errorf("text not escaped: %s", svg)
 	}
 }
+
+func TestTruncate(t *testing.T) {
+	tests := []struct{ in, want string }{
+		{"abcd", "abcd"},
+		{"abcdef", "abc…"},
+		{"ab cdef", "ab…"},
+		{"日本語の歌", "日…"},
+		{"日本", "日本"},
+	}
+	for _, tt := range tests {
+		if got := truncate(tt.in, 4); got != tt.want {
+			t.Errorf("truncate(%q, 4) = %q, want %q", tt.in, got, tt.want)
+		}
+	}
+}

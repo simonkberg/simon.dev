@@ -7,6 +7,7 @@ import (
 	"math"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -94,11 +95,28 @@ func (b badge) svg() []byte {
 	return out.Bytes()
 }
 
+// truncate fits s in columns of monospace, where CJK and emoji take two.
 func truncate(s string, columns int) string {
-	if utf8.RuneCountInString(s) <= columns {
-		return s
+	used, cut := 0, 0
+	for i, r := range s {
+		used += runeWidth(r)
+		if used > columns {
+			return strings.TrimSpace(s[:cut]) + "…"
+		}
+		// Where to cut, should the rest not fit: room is left for the ellipsis.
+		if used <= columns-1 {
+			cut = i + utf8.RuneLen(r)
+		}
 	}
-	return strings.TrimSpace(string([]rune(s)[:columns-1])) + "…"
+	return s
+}
+
+func runeWidth(r rune) int {
+	if unicode.In(r, unicode.Han, unicode.Hiragana, unicode.Katakana, unicode.Hangul) ||
+		(r >= 0xFF01 && r <= 0xFF60) || (r >= 0x3000 && r <= 0x303F) || r >= 0x1F300 {
+		return 2
+	}
+	return 1
 }
 
 func escape(s string) string {
