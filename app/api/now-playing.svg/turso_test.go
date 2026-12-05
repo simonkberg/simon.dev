@@ -19,9 +19,11 @@ func TestPipelineURL(t *testing.T) {
 	}
 }
 
+// The last request Turso got, and how many.
 type tursoRequest struct {
-	auth string
-	body []byte
+	auth  string
+	body  []byte
+	count int
 }
 
 func serveTurso(t *testing.T, status int, body string) *tursoRequest {
@@ -29,6 +31,7 @@ func serveTurso(t *testing.T, status int, body string) *tursoRequest {
 	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		request.auth = r.Header.Get("Authorization")
 		request.body, _ = io.ReadAll(r.Body)
+		request.count++
 		w.WriteHeader(status)
 		io.WriteString(w, body)
 	}))

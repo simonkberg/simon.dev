@@ -227,7 +227,7 @@ from `app/api/chat/sse/`), WakaTime, Last.fm and Anthropic. The non-obvious part
   (`inlineCover`), since Satori fetches nothing from localhost, as JPEG or PNG: it draws no WebP backgrounds.
 - **Now playing badge:** `/api/now-playing.svg`, for Simon's GitHub profile, is a Go route
   handler (`route.go`, `experimental.goRoutes`): one static binary that standalone copies, so
-  the runner needs no Go. It reads the mirror over Turso's HTTP pipeline itself, filling
+  the runner needs no Go. It reads the mirror over Turso's HTTP pipeline itself, cached 15s, filling
   `{environment}` as `env.ts` does. `badge.test.ts` holds its palette to panes' and runs its
   SQL against the migrations, since Go can import neither. The Dockerfile copies Go from the
   `golang` image.
