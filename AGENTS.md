@@ -89,7 +89,8 @@ Key settings in `next.config.ts`:
 - `cacheComponents: true` — Next.js 16 Cache Components
 - `reactCompiler: true` — React Compiler (auto-memoization)
 - `typedRoutes: true` — type-safe `<Link>` hrefs
-- `experimental: { turbopackRustReactCompiler: true }` — native (Rust) React Compiler inside Turbopack
+- `experimental.turbopackRustReactCompiler` — native (Rust) React Compiler inside Turbopack
+- `experimental.imgOptSafeMode` — the image optimiser decodes Last.fm covers with sandboxed Rust decoders instead of sharp
 
 > **`/` keeps cached data out of its static shell** by chaining the `"use cache"` calls on
 > `io()`, so the shell has no revalidate time and never goes stale. When a partially
