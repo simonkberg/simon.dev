@@ -16,6 +16,7 @@ import {
   REMOTE_CACHE_KEY,
   createRemoteCache,
   pruneRemoteCache,
+  startRemoteCache,
 } from "./remoteCache";
 
 vi.mock(import("@/lib/turso"), async () =>
@@ -182,6 +183,19 @@ describe("createRemoteCache", () => {
     expect(await read(cache, "c")).toBeDefined();
   });
 
+  it("keeps the render that finishes last", async () => {
+    const cache = createRemoteCache();
+    const { promise, resolve } = Promise.withResolvers<CacheEntry>();
+    const slow = cache.set("k", promise);
+    const fast = cache.set("k", entry("fast"));
+
+    await fast;
+    resolve(await entry("slow"));
+    await slow;
+
+    expect(await read(cache, "k")).toMatchObject({ text: "slow" });
+  });
+
   it("waits for an entry being stored", async () => {
     const cache = createRemoteCache();
     const { promise, resolve } = Promise.withResolvers<CacheEntry>();
@@ -246,6 +260,30 @@ describe("createRemoteCache", () => {
   });
 
   describe("tags", () => {
+    it("ignores tags updated before the entry", async () => {
+      const cache = createRemoteCache();
+      await cache.updateTags(["a"]);
+      vi.advanceTimersByTime(1000);
+      await cache.set("k", entry("hello", { tags: ["a", "b"] }));
+
+      expect(await read(cache, "k")).toEqual({
+        text: "hello",
+        revalidate: 900,
+      });
+    });
+
+    it("expires a tag that went stale without an expiry", async () => {
+      const cache = createRemoteCache();
+      await cache.set("k", entry("hello", { tags: ["a"] }));
+      vi.advanceTimersByTime(1000);
+
+      await cache.updateTags(["a"], {});
+      expect(await read(cache, "k")).toEqual({ text: "hello", revalidate: -1 });
+
+      await cache.updateTags(["a"]);
+      expect(await cache.get("k", [])).toBeUndefined();
+    });
+
     it("misses an entry whose tag expired", async () => {
       const cache = createRemoteCache();
       await cache.set("k", entry("hello", { tags: ["a"] }));
@@ -271,6 +309,12 @@ describe("createRemoteCache", () => {
 });
 
 describe("pruneRemoteCache", () => {
+  it("logs nothing when no entry has expired", async () => {
+    await pruneRemoteCache();
+
+    expect(log.info).not.toHaveBeenCalled();
+  });
+
   it("deletes the entries past their expiry", async () => {
     vi.useFakeTimers({ now: NOW });
     const cache = createRemoteCache();
@@ -303,5 +347,38 @@ describe("cache-handler.mjs", () => {
     expect(await selectRows(query, "SELECT key FROM cache_entries")).toEqual(
       [],
     );
+  });
+});
+
+describe("startRemoteCache", () => {
+  it("registers the handler and prunes expired entries", async () => {
+    vi.useFakeTimers({ now: NOW });
+    await createRemoteCache().set("old", entry("a", { expire: 60 }));
+    vi.advanceTimersByTime(60_000);
+
+    startRemoteCache();
+    await vi.waitFor(async () => {
+      expect(await selectRows(query, "SELECT key FROM cache_entries")).toEqual(
+        [],
+      );
+    });
+    await remoteCache.set("k", entry("hello"));
+
+    expect(await read(createRemoteCache(), "k")).toMatchObject({
+      text: "hello",
+    });
+  });
+
+  it("logs a prune that fails", async () => {
+    vi.mocked(query).mockImplementation(failQuery(sqlite(), "DELETE"));
+
+    startRemoteCache();
+
+    await vi.waitFor(() => {
+      expect(log.warn).toHaveBeenCalledWith(
+        expect.anything(),
+        "Failed to prune the remote cache",
+      );
+    });
   });
 });
