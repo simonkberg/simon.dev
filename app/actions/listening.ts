@@ -28,10 +28,10 @@ import {
 } from "@/lib/scrobbleBuckets";
 import {
   type ChartItem,
+  type DayInYear,
   countScrobbles,
   hasSettled,
   LATE_MS,
-  type Play,
   type Played,
   playsIn,
   recentPlays,
@@ -373,15 +373,6 @@ export async function getTopArtistByBucket(
 }
 
 // The day's most played artist and their most played track, earliest first on ties.
-export type TopOfDay = Pick<Play, "artist" | "track"> & { plays: number };
-
-export type DayInYear = { year: string; day: Day; count: number } & (
-  | { top: TopOfDay }
-  | { top?: never }
-);
-
-export type PlayedYear = Extract<DayInYear, { top: TopOfDay }>;
-
 export interface OnThisDay {
   date: string;
   // Newest first.

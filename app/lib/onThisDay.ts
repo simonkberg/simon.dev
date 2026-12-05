@@ -1,5 +1,5 @@
-import type { DayInYear, PlayedYear } from "@/actions/listening";
 import { formatPlays } from "@/lib/formatNumber";
+import type { DayInYear, PlayedYear } from "@/lib/scrobbles";
 
 export const busiestYear = (years: readonly DayInYear[]) =>
   years.reduce<PlayedYear | undefined>(

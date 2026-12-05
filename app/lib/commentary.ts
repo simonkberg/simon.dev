@@ -468,20 +468,25 @@ export async function writeScheduled({
   owner,
   retryAt,
 }: Schedule): Promise<void> {
-  const now = new Date();
+  const start = new Date();
+  for (const [key, at] of retryAt) {
+    if (at <= start.getTime()) retryAt.delete(key);
+  }
   const pages: CommentaryPage[] = [
     ...periods,
     "on-this-day",
-    addDays(localDay(now), -1),
+    addDays(localDay(start), -1),
   ];
   let locked = false;
   try {
     // One at a time, so each take sees the last in <recent>.
     for (const page of pages) {
+      // Read again for each page, as a write can take minutes and its slot is taken afresh.
+      const now = new Date();
       const slot = slotOf(page, now);
       if (slot === undefined) continue;
       const key = `${slot.page}/${slot.slot}`;
-      if ((retryAt.get(key) ?? 0) > now.getTime()) continue;
+      if (retryAt.has(key)) continue;
       if ((await readText(slot.page, slot.slot)) !== undefined) continue;
       // Taken again before each page, so one replica writes them while the others skip.
       if (!(await tryLock(SCHEDULE_LOCK, owner, LOCK_TTL_MS))) return;

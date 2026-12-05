@@ -1,9 +1,8 @@
 import "server-only";
 import { z } from "zod";
 
-import type { DayInYear, TopOfDay } from "@/actions/listening";
 import { config } from "@/config";
-import { localDay } from "@/lib/dates";
+import { type Day, localDay } from "@/lib/dates";
 import { getGlobal, repeat } from "@/lib/global";
 import {
   bulk,
@@ -248,6 +247,15 @@ export async function playsIn(from: Date, to: Date): Promise<Play[]> {
   });
   return rows;
 }
+
+export type TopOfDay = Pick<Play, "artist" | "track"> & { plays: number };
+
+export type DayInYear = { year: string; day: Day; count: number } & (
+  | { top: TopOfDay }
+  | { top?: never }
+);
+
+export type PlayedYear = Extract<DayInYear, { top: TopOfDay }>;
 
 function mostPlayed(
   items: readonly string[],

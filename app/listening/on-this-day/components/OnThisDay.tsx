@@ -3,15 +3,12 @@
 import Link from "next/link";
 import { type CSSProperties, use } from "react";
 
-import type {
-  DayInYear,
-  OnThisDay as OnThisDayData,
-  PlayedYear,
-} from "@/actions/listening";
+import type { OnThisDay as OnThisDayData } from "@/actions/listening";
 import { AnimatedNumber } from "@/components/AnimatedNumber";
 import { Skeleton, SkeletonStatus } from "@/components/Skeleton";
 import { formatPlays } from "@/lib/formatNumber";
 import { topTrackPlays } from "@/lib/onThisDay";
+import type { DayInYear, PlayedYear } from "@/lib/scrobbles";
 import { href } from "@/listening/on/href";
 
 export interface OnThisDayProps {

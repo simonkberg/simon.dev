@@ -1,7 +1,8 @@
 import { act, render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
-import type { DayInYear, GetOnThisDayResult } from "@/actions/listening";
+import type { GetOnThisDayResult } from "@/actions/listening";
+import type { DayInYear } from "@/lib/scrobbles";
 
 import { OnThisDayTeaser } from "./OnThisDayTeaser";
 

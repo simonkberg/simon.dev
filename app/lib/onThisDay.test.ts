@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { PlayedYear } from "@/actions/listening";
+import type { PlayedYear } from "@/lib/scrobbles";
 
 import { topTrackPlays } from "./onThisDay";
 
