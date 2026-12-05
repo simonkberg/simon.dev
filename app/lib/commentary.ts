@@ -112,12 +112,13 @@ export type CommentaryPage = Period | "on-this-day" | Day;
 
 type Slot = { page: string; slot: string; start: Date; end: Date | undefined };
 
+// A period's take renews as each bar settles; all time's yearly bars would leave it a year old.
 const slotUnits = {
   "7day": "day",
   "on-this-day": "day",
-  "1month": "week",
-  "3month": "month",
-  "6month": "month",
+  "1month": "day",
+  "3month": "week",
+  "6month": "week",
   "12month": "month",
   overall: "month",
 } as const satisfies Record<Exclude<CommentaryPage, Day>, BucketUnit>;

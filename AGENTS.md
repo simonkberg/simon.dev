@@ -293,8 +293,8 @@ from `app/api/chat/sse/`), WakaTime, Last.fm and Anthropic. The non-obvious part
   failures degrade to a reply without memory, never to no reply. `/simon-bot` shows the
   `self`, `style` and `interests` notes to visitors; `context` and `people/*` stay private.
 - **simon-bot commentary:** the bot's take on each listening page is a pane of its own under the
-  first (`Commentary`), one Turso `commentary` row per page and slot: the Stockholm day
-  (7 days, On this day), week (1 month) or month (longer periods) it covers, or a time travel day,
+  first (`Commentary`), one Turso `commentary` row per page and slot: the bar it renews with
+  (a day for 7 days, 1 month and On this day, a week for 3 and 6 months, a month for 1 year and all time), or a time travel day,
   for good once it settled (`app/lib/commentary.ts`). A period's take reads its page as it stood when the slot
   began, so a bar still filling never shapes a take kept for the whole slot. Pages render a stored take with the rest
   (`getCommentary`, in the static shell so a navigation shows it at once: they run no server actions

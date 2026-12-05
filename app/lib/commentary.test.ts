@@ -148,8 +148,8 @@ describe("slotOf", () => {
     ],
     // The week starts on Monday, and ends after summer time does.
     [
-      "1month",
-      "1month",
+      "3month",
+      "3month",
       "2026-10-26",
       "2026-10-25T23:00:00Z",
       "2026-11-01T23:00:00Z",
@@ -308,22 +308,17 @@ Oct 30: 1, mostly Frog &amp; Toad
     );
   });
 
-  it("should count a bar the slot began in only so far", async () => {
-    // The week of Monday the 28th started in September, before the month's slot.
+  it("should describe all time, counting this year only up to the month", async () => {
     await play("2026-09-29T10:00:00Z", "Smog", "Held", "Knock Knock");
+    // After the start of October, the month's slot.
     await play("2026-10-02T10:00:00Z", "Smog", "Held", "Knock Knock");
 
-    await writeCommentary("3month");
-
-    expect(input()).toContain("Sep 28: 1, mostly Smog (so far)\n</scrobbles>");
-  });
-
-  it("should describe all time by its own words", async () => {
     await writeCommentary("overall");
 
     expect(input()).toContain(
       "<page description=\"all of Simon's listening, up to the start of this month: scrobbles",
     );
+    expect(input()).toContain("2026: 1, mostly Smog (so far)\n</scrobbles>");
   });
 
   it("should write On this day from its years", async () => {
