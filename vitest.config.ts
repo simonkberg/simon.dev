@@ -19,7 +19,7 @@ const config = defineConfig({
         },
       },
     },
-    include: ["app/**/*.test.{ts,tsx}"],
+    include: ["{app,cache-handler}/**/*.test.{ts,tsx}"],
     setupFiles: ["./vitest.setup.ts"],
     mockReset: true,
     restoreMocks: true,
@@ -29,7 +29,7 @@ const config = defineConfig({
       enabled: isCI,
       provider: "v8",
       reporter: ["text", "text-summary", "lcov"],
-      include: ["app/**/*.{ts,tsx}"],
+      include: ["{app,cache-handler}/**/*.{ts,tsx}"],
     },
     reporters: isCI
       ? ["default", ["junit", { outputFile: "junit.xml" }]]

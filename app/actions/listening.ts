@@ -120,7 +120,7 @@ const ranked = <T>(items: readonly T[]): Ranked<T>[] =>
   items.map((item, index) => ({ ...item, rank: index + 1 }));
 
 export async function getTopTracks(span: Span): Promise<GetTopTracksResult> {
-  "use cache";
+  "use cache: remote";
 
   try {
     const tracks = ranked(
@@ -141,7 +141,7 @@ export type GetTopArtistsResult =
   | { status: "error"; error: string };
 
 export async function getTopArtists(span: Span): Promise<GetTopArtistsResult> {
-  "use cache";
+  "use cache: remote";
 
   try {
     const artists = ranked(
@@ -163,7 +163,7 @@ export type GetTopAlbumsResult =
 
 // Last.fm alone knows an album's cover and page, and they rarely change.
 async function getAlbumInfo(artist: string, album: string): Promise<AlbumInfo> {
-  "use cache";
+  "use cache: remote";
 
   try {
     const info = await bulk(() => albumGetInfo(artist, album));
@@ -178,7 +178,7 @@ async function getAlbumInfo(artist: string, album: string): Promise<AlbumInfo> {
 
 // Cached apart from the covers, so one Last.fm can't describe retries without rereading the plays.
 async function getTopAlbumPlays(span: Span): Promise<Played[] | undefined> {
-  "use cache";
+  "use cache: remote";
 
   try {
     return await topIn(span, (from, to) =>
@@ -253,12 +253,12 @@ async function settle<T>(
 }
 
 async function endedCount(from: Date, to: Date) {
-  "use cache";
+  "use cache: remote";
   return settle(() => countScrobbles(from, to), to);
 }
 
 async function endedTopArtist(from: Date, to: Date) {
-  "use cache";
+  "use cache: remote";
   return settle(() => topArtist(from, to), to);
 }
 
@@ -383,7 +383,7 @@ export type GetOnThisDayResult =
   | { status: "error"; error: string };
 
 export async function getOnThisDay(): Promise<GetOnThisDayResult> {
-  "use cache";
+  "use cache: remote";
 
   try {
     const now = new Date();
@@ -411,7 +411,7 @@ export type GetDayPlaysResult =
 
 /** What played on a "YYYY-MM-DD" Stockholm date, oldest first. */
 export async function getDayPlays(date: Day): Promise<GetDayPlaysResult> {
-  "use cache";
+  "use cache: remote";
 
   try {
     const now = new Date();
