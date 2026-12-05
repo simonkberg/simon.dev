@@ -287,6 +287,9 @@ export async function recentPlays(limit: number): Promise<RecentTrack[]> {
 
 export type ChartItem = { name: string; playcount: number };
 
+/** How many a top list shows. */
+export const TOP_LIST = 10;
+
 export type Played = { name: string; artist: string; playcount: number };
 
 /** The most played of a kind from `from` until `to`, ties by artist, then title. */

@@ -101,11 +101,9 @@ export function scrobbleBuckets(
   return buckets(bucketUnits[period], bucketCounts[period], localDate(now));
 }
 
-/** Where a period's first bucket starts. */
-export function periodStart(
-  period: Exclude<Period, "overall">,
-  now: Date,
-): Date {
+/** Where a period's first bucket starts; all time counts from the start of time. */
+export function periodStart(period: Period, now: Date): Date {
+  if (period === "overall") return new Date(0);
   return start(bucketUnits[period], localDate(now), bucketCounts[period] - 1);
 }
 
@@ -147,3 +145,7 @@ export function monthDayBuckets(first: Day, now: Date): ScrobbleBucket[] {
   const last = monthEnd < today ? monthEnd : today;
   return buckets("day", last.getUTCDate() - start.getUTCDate() + 1, last);
 }
+
+/** A period's chart: years for all time, else its days, weeks or months. */
+export const periodBuckets = (period: Period, now: Date): ScrobbleBucket[] =>
+  period === "overall" ? yearBuckets(now) : scrobbleBuckets(period, now);
