@@ -14,6 +14,7 @@ import {
   getCommentary,
   parsePage,
   slotOf,
+  startCommentarySchedule,
   writeCommentary,
   writeScheduled,
   VERSION,
@@ -476,6 +477,8 @@ older
 });
 
 describe("writeScheduled", () => {
+  const schedule = () => ({ owner: "replica", retryAt: new Map() });
+
   beforeEach(() => {
     vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
     reply("frog ate the week");
@@ -484,7 +487,7 @@ describe("writeScheduled", () => {
   it("should write each page whose slot has no take yet, and yesterday", async () => {
     await store("7day", "2026-10-31", "already here");
 
-    await writeScheduled("replica");
+    await writeScheduled(schedule());
 
     expect(await stored()).toEqual(
       expect.arrayContaining([
@@ -499,6 +502,7 @@ describe("writeScheduled", () => {
       "replica",
       expect.any(Number),
     );
+    expect(releaseLock).toHaveBeenCalledWith("commentary-schedule", "replica");
   });
 
   it("should leave them to the replica holding the schedule", async () => {
@@ -506,7 +510,7 @@ describe("writeScheduled", () => {
       async (name) => name !== "commentary-schedule",
     );
 
-    await writeScheduled("replica");
+    await writeScheduled(schedule());
 
     expect(finalText).not.toHaveBeenCalled();
   });
@@ -514,13 +518,58 @@ describe("writeScheduled", () => {
   it("should go on past a page that fails", async () => {
     vi.mocked(finalText).mockRejectedValueOnce(new Error("overloaded"));
 
-    await writeScheduled("replica");
+    await writeScheduled(schedule());
 
     expect(log.error).toHaveBeenCalledWith(
       expect.objectContaining({ page: periods[0] }),
       "Failed to write scheduled commentary",
     );
     expect(await stored()).toHaveLength(periods.length + 1);
+  });
+
+  it("should keep going when the schedule lock fails to release", async () => {
+    vi.mocked(releaseLock).mockRejectedValue(new Error("down"));
+
+    await writeScheduled(schedule());
+
+    expect(log.warn).toHaveBeenCalledWith(
+      { err: new Error("down") },
+      "Failed to release the commentary schedule lock",
+    );
+  });
+
+  it("should try a failed page again only after a while", async () => {
+    const state = schedule();
+    vi.mocked(finalText).mockRejectedValueOnce(new Error("overloaded"));
+    await writeScheduled(state);
+    vi.mocked(finalText).mockClear();
+
+    await writeScheduled(state);
+    expect(finalText).not.toHaveBeenCalled();
+
+    vi.setSystemTime(NOW.getTime() + 15 * 60_000);
+    await writeScheduled(state);
+    expect(finalText).toHaveBeenCalledOnce();
+  });
+});
+
+describe("startCommentarySchedule", () => {
+  it("should log a failed check and check again a minute later", async () => {
+    vi.useFakeTimers({ now: NOW });
+    reply("frog ate the week");
+    vi.mocked(query).mockRejectedValueOnce(new Error("down"));
+
+    startCommentarySchedule();
+    await vi.waitFor(() =>
+      expect(log.warn).toHaveBeenCalledWith(
+        { err: new Error("down") },
+        "Failed to check scheduled commentary",
+      ),
+    );
+    expect(finalText).not.toHaveBeenCalled();
+
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(finalText).toHaveBeenCalled();
   });
 });
 

@@ -72,6 +72,8 @@ const LOCK_TTL_MS =
 const POLL_MS = 1000;
 const SCHEDULE_MS = 60_000;
 const SCHEDULE_LOCK = "commentary-schedule";
+// A page that failed waits this long, so an outage isn't asked every minute.
+const RETRY_MS = 15 * 60_000;
 
 const COMMENTARY_PROMPT = md`
   You are simon-bot, a chatbot on simon.dev that Simon built. <memory> holds
@@ -459,33 +461,52 @@ export async function writeCommentary(
   }
 }
 
+type Schedule = { owner: string; retryAt: Map<string, number> };
+
 /** Writes each page's take as its slot turns, and yesterday's once it settles, so visitors find them written. */
-export async function writeScheduled(owner: string): Promise<void> {
+export async function writeScheduled({
+  owner,
+  retryAt,
+}: Schedule): Promise<void> {
   const now = new Date();
   const pages: CommentaryPage[] = [
     ...periods,
     "on-this-day",
     addDays(localDay(now), -1),
   ];
-  // One at a time, so each take sees the last in <recent>.
-  for (const page of pages) {
-    const slot = slotOf(page, now);
-    if (slot === undefined) continue;
-    if ((await readText(slot.page, slot.slot)) !== undefined) continue;
-    // Taken again before each page, so one replica writes them while the others skip.
-    if (!(await tryLock(SCHEDULE_LOCK, owner, LOCK_TTL_MS))) return;
-    try {
-      await writeCommentary(page);
-    } catch (err) {
-      log.error({ err, page }, "Failed to write scheduled commentary");
+  let locked = false;
+  try {
+    // One at a time, so each take sees the last in <recent>.
+    for (const page of pages) {
+      const slot = slotOf(page, now);
+      if (slot === undefined) continue;
+      const key = `${slot.page}/${slot.slot}`;
+      if ((retryAt.get(key) ?? 0) > now.getTime()) continue;
+      if ((await readText(slot.page, slot.slot)) !== undefined) continue;
+      // Taken again before each page, so one replica writes them while the others skip.
+      if (!(await tryLock(SCHEDULE_LOCK, owner, LOCK_TTL_MS))) return;
+      locked = true;
+      try {
+        await writeCommentary(page);
+      } catch (err) {
+        retryAt.set(key, now.getTime() + RETRY_MS);
+        log.error({ err, page }, "Failed to write scheduled commentary");
+      }
+    }
+  } finally {
+    // Freed after each pass, so a replica that replaces this one can take over at once.
+    if (locked) {
+      await releaseLock(SCHEDULE_LOCK, owner).catch((err: unknown) => {
+        log.warn({ err }, "Failed to release the commentary schedule lock");
+      });
     }
   }
 }
 
 export function startCommentarySchedule(): void {
-  const owner = crypto.randomUUID();
+  const schedule = { owner: crypto.randomUUID(), retryAt: new Map() };
   repeat("commentary-schedule-timer", () =>
-    writeScheduled(owner)
+    writeScheduled(schedule)
       .catch((err: unknown) => {
         log.warn({ err }, "Failed to check scheduled commentary");
       })
