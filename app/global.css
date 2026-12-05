@@ -1070,7 +1070,7 @@ section:has(> .terminal) {
   overflow: hidden;
   text-overflow: ellipsis;
   transition: color 0.15s;
-  /* Above a chat history bleeding into its section's padding, fade included. */
+  /* Above a chat history bleeding into its section's padding. */
   z-index: 2;
 
   &::before {
@@ -2298,33 +2298,39 @@ ul {
   }
 }
 
+@property --fade-above {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --fade-below {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
 .chat-history {
-  position: relative;
   display: flex;
   flex-direction: column;
   flex: 1 1 auto;
   margin: var(--history-bleed);
   overflow: hidden;
+  mask-image: linear-gradient(
+    transparent,
+    #000 var(--fade-above),
+    #000 calc(100% - var(--fade-below)),
+    transparent
+  );
+  transition-property: --fade-above, --fade-below;
+  transition-duration: 0.15s;
 
-  &::before,
-  &::after {
-    content: "";
-    position: absolute;
-    z-index: 1;
-    left: 0;
-    right: 0;
-    height: var(--fade);
-    pointer-events: none;
+  &[data-more-above] {
+    --fade-above: var(--fade);
   }
 
-  &::before {
-    top: 0;
-    background: linear-gradient(var(--surface), transparent);
-  }
-
-  &::after {
-    bottom: 0;
-    background: linear-gradient(transparent, var(--surface));
+  &[data-more-below] {
+    --fade-below: var(--fade);
   }
 
   > .scrollable {

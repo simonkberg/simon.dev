@@ -30,6 +30,28 @@ function setTabStop(root: Element, id: string | undefined) {
   }
 }
 
+// Marks the edges with more to scroll, to fade. Not a CSS scroll timeline: browsers disagree on where a column-reverse one starts.
+function fadeEdges(root: HTMLDivElement) {
+  const scroller = root.firstElementChild;
+  if (!scroller) return;
+  const update = () => {
+    // A column-reverse scroller's scrollTop runs from 0 at the bottom to negative above.
+    const below = -scroller.scrollTop;
+    const above = scroller.scrollHeight - scroller.clientHeight - below;
+    root.toggleAttribute("data-more-above", above > 1);
+    root.toggleAttribute("data-more-below", below > 1);
+  };
+  update();
+  scroller.addEventListener("scroll", update, { passive: true });
+  const resized = new ResizeObserver(update);
+  resized.observe(scroller);
+  if (scroller.firstElementChild) resized.observe(scroller.firstElementChild);
+  return () => {
+    scroller.removeEventListener("scroll", update);
+    resized.disconnect();
+  };
+}
+
 interface ChatHistoryMessagesProps {
   messages: Message[];
   replyToId: string | null;
@@ -185,7 +207,7 @@ export const ChatHistory = ({
     arrowFocus(event, messageElements(event.currentTarget));
 
   return (
-    <div className="chat-history">
+    <div ref={fadeEdges} className="chat-history">
       <div
         ref={rovingTabStop}
         className="scrollable"
