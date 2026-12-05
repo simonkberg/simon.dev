@@ -108,7 +108,14 @@ export function createRemoteCache(memoryBytes = MEMORY_BYTES): CacheHandler {
       cached = undefined;
     }
     if (cached && (isFresh(cached) || !isShared(cached))) return cached;
-    const stored = await outsideRequests(() => readRow(key));
+    let stored: Stored | undefined;
+    try {
+      stored = await outsideRequests(() => readRow(key));
+    } catch (err) {
+      if (!cached) throw err;
+      log.warn({ err, key }, "Failed to read a cache entry from Turso");
+      return cached;
+    }
     if (!stored || (cached && stored.timestamp <= cached.timestamp)) {
       return cached;
     }
