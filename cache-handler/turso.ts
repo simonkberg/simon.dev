@@ -18,7 +18,7 @@ const PRUNE_MS = 60 * 60 * 1000;
 const MAX_BATCH_STATEMENTS = 100;
 const MAX_BATCH_BYTES = 2 * 1024 * 1024;
 
-type Encoded = { type: string; value?: string | number; base64?: string };
+type Encoded = { type: string; value?: string | number };
 type PipelineResult =
   | {
       type: "ok";
@@ -103,7 +103,7 @@ function toEntry(row: Row): Entry {
   const timestamp = Number(row["timestamp"]);
   const expiresAt = row["expiresAt"];
   return {
-    value: Uint8Array.from(Buffer.from(String(row["value"]), "base64")),
+    value: Uint8Array.fromBase64(String(row["value"])),
     tags: JSON.parse(String(row["tags"])) as string[],
     stale: Number(row["stale"]),
     timestamp,
@@ -113,10 +113,10 @@ function toEntry(row: Row): Entry {
   };
 }
 
-type Write = {
+type Queued = {
   statement: Statement;
   bytes: number;
-  done: PromiseWithResolvers<void>;
+  done: PromiseWithResolvers<Row[]>;
 };
 
 function writeStatement(key: string, entry: Entry): Statement {
@@ -148,21 +148,21 @@ function writeStatement(key: string, entry: Entry): Statement {
   };
 }
 
-function batches(writes: Write[]): Write[][] {
-  const result: Write[][] = [];
-  let batch: Write[] = [];
+function batches(statements: Queued[]): Queued[][] {
+  const result: Queued[][] = [];
+  let batch: Queued[] = [];
   let bytes = 0;
-  for (const write of writes) {
+  for (const statement of statements) {
     if (
       batch.length === MAX_BATCH_STATEMENTS ||
-      (batch.length > 0 && bytes + write.bytes > MAX_BATCH_BYTES)
+      (batch.length > 0 && bytes + statement.bytes > MAX_BATCH_BYTES)
     ) {
       result.push(batch);
       batch = [];
       bytes = 0;
     }
-    batch.push(write);
-    bytes += write.bytes;
+    batch.push(statement);
+    bytes += statement.bytes;
   }
   result.push(batch);
   return result;
@@ -170,8 +170,8 @@ function batches(writes: Write[]): Write[][] {
 
 /**
  * Keeps entries in a `cache_entries` table it makes itself, so the cache needs nothing from
- * the app's migrations and can live in a database of its own. Writes made in the same turn
- * of the event loop go out together. Prunes expired rows hourly.
+ * the app's migrations and can live in a database of its own. Reads and writes made in the
+ * same turn of the event loop go out together. Prunes expired rows hourly.
  */
 export function sqlStore(execute: Execute): Store {
   let ready: Promise<void> | undefined;
@@ -192,53 +192,55 @@ export function sqlStore(execute: Execute): Store {
     });
     return ready;
   };
+  // The schema's round trip overlaps boot rather than the first render.
+  setup().catch(() => {});
 
-  let queued: Write[] = [];
+  let queued: Queued[] = [];
   const flush = () => {
-    const writes = queued;
+    const statements = queued;
     queued = [];
-    for (const batch of batches(writes)) {
-      execute(batch.map((write) => write.statement)).then(
+    for (const batch of batches(statements)) {
+      execute(batch.map(({ statement }) => statement)).then(
         (results) => {
-          batch.forEach((write, index) => {
-            const result = results[index];
-            if (result instanceof Error) write.done.reject(result);
-            else write.done.resolve();
+          batch.forEach(({ done }, index) => {
+            const result = results[index] ?? [];
+            if (result instanceof Error) done.reject(result);
+            else done.resolve(result);
           });
         },
-        (err: unknown) => batch.forEach((write) => write.done.reject(err)),
+        (err: unknown) => batch.forEach(({ done }) => done.reject(err)),
       );
     }
+  };
+  const send = async (statement: Statement, bytes = 0) => {
+    await setup();
+    if (queued.length === 0) setImmediate(flush);
+    const done = Promise.withResolvers<Row[]>();
+    queued.push({ statement, bytes, done });
+    return done.promise;
   };
 
   return {
     async read(key) {
-      await setup();
-      const [row] = await run(
-        execute,
-        `SELECT value, tags, stale, timestamp, revalidate, expires_at AS expiresAt
+      const [row] = await send({
+        sql: `SELECT value, tags, stale, timestamp, revalidate, expires_at AS expiresAt
           FROM cache_entries WHERE key = ? AND (expires_at IS NULL OR expires_at > ?)`,
-        [key, Date.now()],
-      );
+        args: [key, Date.now()],
+      });
       return row && toEntry(row);
     },
 
     async write(key, entry) {
-      await setup();
-      if (queued.length === 0) setImmediate(flush);
-      const done = Promise.withResolvers<void>();
-      queued.push({
-        statement: writeStatement(key, entry),
-        bytes: base64Bytes(entry.value.byteLength),
-        done,
-      });
-      return done.promise;
+      await send(
+        writeStatement(key, entry),
+        base64Bytes(entry.value.byteLength),
+      );
     },
   };
 }
 
 /** Drops entries past their expiry, which nothing would read again. */
-export async function prune(execute: Execute): Promise<void> {
+async function prune(execute: Execute): Promise<void> {
   await run(execute, "DELETE FROM cache_entries WHERE expires_at <= ?", [
     Date.now(),
   ]);
@@ -252,11 +254,10 @@ export function storeFromEnv(
   if (env["NEXT_PHASE"] === "phase-production-build") return undefined;
   // As a pair, so a token never goes to the other database's host.
   const own = env["CACHE_DATABASE_URL"] || env["CACHE_AUTH_TOKEN"];
-  const token = own ? env["CACHE_AUTH_TOKEN"] : env["TURSO_AUTH_TOKEN"];
-  const url = environmentDatabase(
-    (own ? env["CACHE_DATABASE_URL"] : env["TURSO_DATABASE_URL"]) ?? "",
-    env["RAILWAY_ENVIRONMENT_NAME"],
-  );
+  const [database = "", token] = own
+    ? [env["CACHE_DATABASE_URL"], env["CACHE_AUTH_TOKEN"]]
+    : [env["TURSO_DATABASE_URL"], env["TURSO_AUTH_TOKEN"]];
+  const url = environmentDatabase(database, env["RAILWAY_ENVIRONMENT_NAME"]);
   if (!url || !token || url.includes("{environment}")) return undefined;
   return sqlStore(tursoExecute(url, token));
 }
