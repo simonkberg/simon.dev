@@ -4,8 +4,9 @@ import type { TopAlbum } from "@/actions/listening";
 import { AnimatedNumber } from "@/components/AnimatedNumber";
 import { ExternalLink } from "@/components/ExternalLink";
 import { SkeletonStatus } from "@/components/Skeleton";
-import { coverWidth, TOP_ALBUMS } from "@/lib/covers";
+import { coverWidth } from "@/lib/covers";
 import { formatPlays } from "@/lib/formatNumber";
+import { TOP_ALBUMS } from "@/lib/periods";
 
 import { AlbumCover } from "./AlbumCover";
 

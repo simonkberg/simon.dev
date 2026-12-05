@@ -3,7 +3,7 @@ import { errors, type JWTPayload, jwtVerify, SignJWT } from "jose";
 import { cookies } from "next/headers";
 import { z } from "zod";
 
-import { env } from "@/lib/env";
+import { sessionEnv } from "@/lib/env/session";
 import { log } from "@/lib/log";
 
 export const UsernameSchema = z.string().brand("username");
@@ -13,7 +13,7 @@ export type Username = z.infer<typeof UsernameSchema>;
 export type Session = z.infer<typeof SessionSchema>;
 
 const encoder = new TextEncoder();
-const encodedKey = encoder.encode(env.SESSION_SECRET);
+const encodedKey = encoder.encode(sessionEnv.SESSION_SECRET);
 
 export async function encrypt(payload: Session) {
   return new SignJWT(payload satisfies JWTPayload)
@@ -44,7 +44,7 @@ async function verify(session: string) {
   try {
     return await jwtVerify(session, encodedKey, { algorithms: ["HS256"] });
   } catch (err) {
-    const previous = env.SESSION_SECRET_PREVIOUS;
+    const previous = sessionEnv.SESSION_SECRET_PREVIOUS;
     if (!previous || !(err instanceof errors.JWSSignatureVerificationFailed))
       throw err;
     const result = await jwtVerify(session, encoder.encode(previous), {

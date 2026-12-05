@@ -12,7 +12,7 @@ concurrency:
   group: preview-database-${{ github.event.number }}
 
 env:
-  # Railway names a PR's environment simon.dev-pr-<N>; env.ts drops the dot.
+  # Railway names a PR's environment simon.dev-pr-<N>; cache-handler/environment.ts drops the dot.
   DATABASE: simondev-pr-${{ github.event.number }}
   DATABASES_URL: https://api.turso.tech/v1/organizations/${{ vars.TURSO_ORGANIZATION }}/databases
 
