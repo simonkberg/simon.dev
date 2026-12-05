@@ -29,10 +29,9 @@ var log = slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{
 func GET(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "image/svg+xml; charset=utf-8")
 	w.Header().Set("Cache-Control", cacheControl)
-	play, err := cachedPlay(r.Context())
+	play, err := cachedPlay()
 	if err != nil {
-		log.Error("Now playing badge failed to read the mirror", "err", err)
-		// Camo shows a broken image for any other status.
+		// Still a 200: Camo shows a broken image for any other status.
 		w.Write(offline.svg())
 		return
 	}
@@ -45,20 +44,22 @@ const cacheFor = 15 * time.Second
 var cache struct {
 	sync.Mutex
 	play *play
+	err  error
 	at   time.Time
 }
 
-// cachedPlay holds its lock while it reads, so concurrent requests share one query.
-func cachedPlay(ctx context.Context) (*play, error) {
+// cachedPlay holds its lock while it reads, so concurrent requests share one query. It keeps
+// a failure as long, so while Turso hangs, requests wait for one timeout rather than queue up.
+func cachedPlay() (*play, error) {
 	cache.Lock()
 	defer cache.Unlock()
-	if !cache.at.IsZero() && time.Since(cache.at) < cacheFor {
-		return cache.play, nil
+	if cache.at.IsZero() || time.Since(cache.at) >= cacheFor {
+		// Detached from any one request, whose client leaving would fail the others' read.
+		cache.play, cache.err = latestPlay(context.Background())
+		cache.at = time.Now()
+		if cache.err != nil {
+			log.Error("Now playing badge failed to read the mirror", "err", cache.err)
+		}
 	}
-	p, err := latestPlay(ctx)
-	if err != nil {
-		return nil, err
-	}
-	cache.play, cache.at = p, time.Now()
-	return p, nil
+	return cache.play, cache.err
 }
