@@ -225,6 +225,7 @@
 
   --input-bleed: 0;
   --history-bleed: 0;
+  --history-padding: 4px;
   --input-rule: 1px solid var(--rule);
   --prompt-weight: normal;
   --buddy-size: inherit;
@@ -401,7 +402,9 @@
   --user-chroma: 0.15;
   --meta-size: 0.8rem;
   --input-bleed: -2ch;
-  --history-bleed: 0 -2ch 0 0;
+  --history-bleed: -1rem -2ch 0 0;
+  /* Clears the heading the history bleeds under, so it fades there. */
+  --history-padding: calc(1rem + 4px) 4px 4px;
   --input-padding: 0.4rem 2ch 0.5rem;
   --prompt: "$";
   --buddy-size: 0.8rem;
@@ -2340,7 +2343,7 @@ ul {
     > .content {
       margin: 0;
       /* Room for a focused message's outline, which the scroller would clip. */
-      padding: 4px;
+      padding: var(--history-padding);
       animation-name: chat-appear;
 
       /* Longhands, since the minifier turns a nameless animation shorthand into none. */
