@@ -96,6 +96,14 @@ describe("createRemoteCache", () => {
     expect(await createRemoteCache().get("k", [])).toBeUndefined();
   });
 
+  it("drops an entry from memory once it expires", async () => {
+    const cache = createRemoteCache();
+    await cache.set("k", entry("hello", { revalidate: 60, expire: 120 }));
+    vi.advanceTimersByTime(120_000);
+
+    expect(await cache.get("k", [])).toBeUndefined();
+  });
+
   it("misses when Turso fails to read", async () => {
     vi.mocked(query).mockImplementation(failQuery(sqlite(), "SELECT value"));
 
