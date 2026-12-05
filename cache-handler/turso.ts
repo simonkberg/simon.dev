@@ -107,10 +107,6 @@ function toEntry(row: Row): Entry {
   };
 }
 
-/**
- * Keeps entries in a `cache_entries` table it makes itself, so the cache needs nothing from
- * the app's migrations and can live in a database of its own. Prunes expired rows hourly.
- */
 type Write = {
   statement: Statement;
   bytes: number;
