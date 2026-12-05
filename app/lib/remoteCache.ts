@@ -74,6 +74,9 @@ async function writeRow(key: string, entry: Stored): Promise<void> {
 const isFresh = (entry: Stored) =>
   entry.timestamp + entry.revalidate * 1000 > Date.now();
 
+const isExpired = (entry: Stored) =>
+  entry.timestamp + entry.expire * 1000 <= Date.now();
+
 const isShared = (entry: Stored) =>
   entry.revalidate >= MIN_SHARED_SECONDS &&
   Math.ceil(entry.value.byteLength / 3) * 4 <= MAX_ROW_BYTES;
@@ -94,7 +97,11 @@ export function createRemoteCache(memoryBytes = MEMORY_BYTES): CacheHandler {
 
   async function load(key: string): Promise<Stored | undefined> {
     await pending.get(key);
-    const cached = memory.get(key);
+    let cached = memory.get(key);
+    if (cached && isExpired(cached)) {
+      memory.remove(key);
+      cached = undefined;
+    }
     if (cached && (isFresh(cached) || !isShared(cached))) return cached;
     const stored = await readRow(key);
     if (!stored || (cached && stored.timestamp <= cached.timestamp)) {
