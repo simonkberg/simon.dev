@@ -5,13 +5,6 @@ import md from "string-dedent";
 import { z } from "zod";
 
 import {
-  getDayPlays,
-  getOnThisDay,
-  getTopAlbums,
-  getTopArtists,
-  getTopTracks,
-} from "@/actions/listening";
-import {
   buildSystem,
   escapeXml,
   LISTENING_TOOLS,
@@ -21,20 +14,29 @@ import {
 import { cacheUntil } from "@/lib/cacheUntil";
 import { TOP_ALBUMS } from "@/lib/covers";
 import {
+  addDays,
   type Day,
+  dayLabel,
   dayStart,
   fullDayLabel,
   inHistory,
   localDay,
-  type Month,
+  monthRange,
   monthOf,
+  timeOfDay,
 } from "@/lib/dates";
 import { formatPlays } from "@/lib/formatNumber";
+import { repeat } from "@/lib/global";
 import { releaseLock, tryLock } from "@/lib/locks";
 import { log } from "@/lib/log";
 import { buildMemoryContext, PUBLIC_CATEGORIES } from "@/lib/memory";
 import { topTrackPlays } from "@/lib/onThisDay";
-import { isValidPeriod, type Period, periodLabels } from "@/lib/periods";
+import {
+  isValidPeriod,
+  type Period,
+  periodLabels,
+  periods,
+} from "@/lib/periods";
 import {
   type BucketUnit,
   currentBucket,
@@ -49,8 +51,10 @@ import {
   SETTLE_MS,
   TOP_LIST,
   topArtist,
+  playsIn,
   topArtists,
   topPlayed,
+  yearsOnThisDay,
 } from "@/lib/scrobbles";
 import { query } from "@/lib/turso";
 
@@ -65,6 +69,10 @@ const MAX_ITERATIONS = 6;
 const LOCK_TTL_MS =
   MAX_ITERATIONS * (3 * TIMEOUT_MS + MAX_RETRY_SLEEP_MS) + 60_000;
 const POLL_MS = 1000;
+const SCHEDULE_MS = 60_000;
+const SCHEDULE_LOCK = "commentary-schedule";
+// A page that failed waits this long, so an outage isn't asked every minute.
+const RETRY_MS = 15 * 60_000;
 
 const COMMENTARY_PROMPT = md`
   You are simon-bot, a chatbot on simon.dev that Simon built. <memory> holds
@@ -154,16 +162,7 @@ export function parsePage(
 }
 
 const textSchema = z.object({ text: z.string() });
-const previousSchema = z.object({ slot: z.string(), text: z.string() });
-
-async function readText(page: string, slot: string) {
-  const { rows } = await query({
-    sql: "SELECT text FROM commentary WHERE page = ? AND slot = ? AND version = ?",
-    args: [page, slot, VERSION],
-    rows: textSchema,
-  });
-  return rows[0]?.text;
-}
+const takeSchema = z.object({ slot: z.string(), text: z.string() });
 
 async function readRecent() {
   const { rows } = await query({
@@ -180,13 +179,24 @@ async function readRecent() {
   );
 }
 
-async function readPrevious(page: string, slot: string) {
+async function readLatest(
+  page: string,
+  slot: string,
+  compare: "<" | "<=" | "=",
+) {
   const { rows } = await query({
-    sql: "SELECT slot, text FROM commentary WHERE page = ? AND slot < ? AND version = ? ORDER BY slot DESC LIMIT 1",
+    sql: `SELECT slot, text FROM commentary WHERE page = ? AND slot ${compare} ? AND version = ? ORDER BY slot DESC LIMIT 1`,
     args: [page, slot, VERSION],
-    rows: previousSchema,
+    rows: takeSchema,
   });
-  const row = rows[0];
+  return rows[0];
+}
+
+const readText = async (page: string, slot: string) =>
+  (await readLatest(page, slot, "="))?.text;
+
+async function readPrevious(page: string, slot: string) {
+  const row = await readLatest(page, slot, "<");
   return (
     row !== undefined &&
     `<previous slot="${escapeXml(row.slot)}">${escapeXml(row.text)}</previous>`
@@ -211,9 +221,15 @@ export async function getCommentary(
       cacheLife("seconds");
       return { status: "early" };
     }
-    const text = await readText(slot.page, slot.slot);
+    // A period keeps its last take until the schedule writes the next one.
+    const take = await readLatest(
+      slot.page,
+      slot.slot,
+      isValidPeriod(page) ? "<=" : "=",
+    );
+    const text = take?.text;
     // A miss is reread soon, since a replica's tag can't reach the others.
-    if (text === undefined) cacheLife("seconds");
+    if (take?.slot !== slot.slot) cacheLife("seconds");
     // An hour at most, so a deleted row is written again the same day.
     else cacheUntil(slot.end?.getTime() ?? Infinity, now, 60 * 60);
     return { status: "ok", text };
@@ -223,8 +239,6 @@ export async function getCommentary(
     return { status: "error", error: "Failed to read commentary" };
   }
 }
-
-type Fact = string | false;
 
 const list = (tag: string, items: readonly string[], attributes = "") =>
   `<${tag}${attributes}>\n${items.map(escapeXml).join("\n")}\n</${tag}>`;
@@ -248,32 +262,25 @@ const topLists = (
   ),
 ];
 
-async function monthFacts(month: Month): Promise<Fact[]> {
+async function tops(from: Date, to: Date): Promise<string[]> {
   const [tracks, artists, albums] = await Promise.all([
-    getTopTracks(month),
-    getTopArtists(month),
-    getTopAlbums(month),
+    topPlayed("track", from, to, TOP_LIST),
+    topArtists(from, to, TOP_LIST),
+    topPlayed("album", from, to, TOP_ALBUMS),
   ]);
-  if (
-    tracks.status === "error" ||
-    artists.status === "error" ||
-    albums.status === "error"
-  ) {
-    return [false];
-  }
-  return topLists(tracks.tracks, artists.artists, albums.albums);
+  return topLists(tracks, artists, albums);
 }
 
 /**
  * A period's page as it stood when the slot began, so a take kept for the
  * slot never rests on a bar that was still filling.
  */
-async function periodFacts(period: Period, at: Date): Promise<Fact[]> {
+async function periodFacts(period: Period, at: Date): Promise<string[]> {
   const buckets = periodBuckets(period, at).filter(
     (bucket) => bucket.from < at,
   );
   const from = periodStart(period, at);
-  const [bars, tracks, artists, albums] = await Promise.all([
+  const [bars, top] = await Promise.all([
     Promise.all(
       buckets.map(async ({ label, from, to }) => {
         const end = to < at ? to : at;
@@ -290,48 +297,46 @@ async function periodFacts(period: Period, at: Date): Promise<Fact[]> {
           .join("");
       }),
     ),
-    topPlayed("track", from, at, TOP_LIST),
-    topArtists(from, at, TOP_LIST),
-    topPlayed("album", from, at, TOP_ALBUMS),
+    tops(from, at),
   ]);
-  return [list("scrobbles", bars), ...topLists(tracks, artists, albums)];
+  return [list("scrobbles", bars), ...top];
 }
 
-async function onThisDayFacts(): Promise<Fact[]> {
-  const result = await getOnThisDay();
+async function onThisDayFacts(at: Date): Promise<string[]> {
+  const years = await yearsOnThisDay(at);
   return [
-    result.status === "ok" &&
-      list(
-        "years",
-        result.days.years.map((day) =>
-          day.top
-            ? [
-                `${day.year}: ${formatPlays(day.count)} in all, the most by ${day.top.artist}, mostly ${day.top.track}`,
-                topTrackPlays(day),
-              ]
-                .filter(Boolean)
-                .join(" ")
-            : `${day.year}: nothing played`,
-        ),
-        ` date="${escapeXml(result.days.date)}"`,
+    list(
+      "years",
+      years.map((day) =>
+        day.top
+          ? [
+              `${day.year}: ${formatPlays(day.count)} in all, the most by ${day.top.artist}, mostly ${day.top.track}`,
+              topTrackPlays(day),
+            ]
+              .filter(Boolean)
+              .join(" ")
+          : `${day.year}: nothing played`,
       ),
+      ` date="${escapeXml(dayLabel.format(at))}"`,
+    ),
   ];
 }
 
-async function dayFacts(day: Day): Promise<Fact[]> {
-  const [plays, tops] = await Promise.all([
-    getDayPlays(day),
-    monthFacts(monthOf(day)),
+async function dayFacts(day: Day): Promise<string[]> {
+  const month = monthRange(monthOf(day));
+  const [plays, monthTops] = await Promise.all([
+    playsIn(dayStart(day), dayStart(day, 1)),
+    tops(month.from, month.to),
   ]);
   return [
-    plays.status === "ok" &&
-      list(
-        "plays",
-        plays.plays.map(
-          ({ time, name, artist }) => `${time} ${name} - ${artist}`,
-        ),
+    list(
+      "plays",
+      plays.map(
+        ({ playedAt, track, artist }) =>
+          `${timeOfDay(playedAt)} ${track} - ${artist}`,
       ),
-    !tops.includes(false) && `<month_tops>\n${tops.join("\n")}\n</month_tops>`,
+    ),
+    `<month_tops>\n${monthTops.join("\n")}\n</month_tops>`,
   ];
 }
 
@@ -360,15 +365,12 @@ async function pageInput(page: CommentaryPage, slot: Slot): Promise<string> {
     isValidPeriod(page)
       ? periodFacts(page, slot.start)
       : page === "on-this-day"
-        ? onThisDayFacts()
+        ? onThisDayFacts(slot.start)
         : dayFacts(page),
     // A day's slot is the day itself, so an earlier one is another day, not this page before.
     slot.page !== "day" && readPrevious(slot.page, slot.slot),
     readRecent(),
   ]);
-  // A comment is kept until its slot ends, a day's for good, so none is written from part of the page.
-  if (facts.includes(false))
-    throw new Error("Commentary is missing part of the page");
   return [
     `<page description="${escapeXml(describe(page))}">`,
     ...facts,
@@ -450,4 +452,62 @@ export async function writeCommentary(
       log.warn({ err }, "Failed to release the commentary lock");
     });
   }
+}
+
+type Schedule = { owner: string; retryAt: Map<string, number> };
+
+/** Writes each page's take as its slot turns, and yesterday's once it settles, so visitors find them written. */
+export async function writeScheduled({
+  owner,
+  retryAt,
+}: Schedule): Promise<void> {
+  const start = new Date();
+  for (const [key, at] of retryAt) {
+    if (at <= start.getTime()) retryAt.delete(key);
+  }
+  const pages: CommentaryPage[] = [
+    ...periods,
+    "on-this-day",
+    addDays(localDay(start), -1),
+  ];
+  let locked = false;
+  try {
+    // One at a time, so each take sees the last in <recent>.
+    for (const page of pages) {
+      // Read again for each page, as a write can take minutes and its slot is taken afresh.
+      const now = new Date();
+      const slot = slotOf(page, now);
+      if (slot === undefined) continue;
+      const key = `${slot.page}/${slot.slot}`;
+      if (retryAt.has(key)) continue;
+      if ((await readText(slot.page, slot.slot)) !== undefined) continue;
+      // Taken again before each page, so one replica writes them while the others skip.
+      if (!(await tryLock(SCHEDULE_LOCK, owner, LOCK_TTL_MS))) return;
+      locked = true;
+      try {
+        await writeCommentary(page);
+      } catch (err) {
+        retryAt.set(key, now.getTime() + RETRY_MS);
+        log.error({ err, page }, "Failed to write scheduled commentary");
+      }
+    }
+  } finally {
+    // Freed after each pass, so a replica that replaces this one can take over at once.
+    if (locked) {
+      await releaseLock(SCHEDULE_LOCK, owner).catch((err: unknown) => {
+        log.warn({ err }, "Failed to release the commentary schedule lock");
+      });
+    }
+  }
+}
+
+export function startCommentarySchedule(): void {
+  const schedule = { owner: crypto.randomUUID(), retryAt: new Map() };
+  repeat("commentary-schedule-timer", () =>
+    writeScheduled(schedule)
+      .catch((err: unknown) => {
+        log.warn({ err }, "Failed to check scheduled commentary");
+      })
+      .then(() => SCHEDULE_MS),
+  );
 }

@@ -11,6 +11,7 @@ import { sqliteBeforeEach, selectRows } from "@/mocks/sqlite";
 import {
   countScrobbles,
   playsIn,
+  yearsOnThisDay,
   recentPlays,
   startScrobbleSync,
   syncScrobbles,
@@ -369,6 +370,41 @@ describe("playsIn", () => {
       { playedAt: new Date(1000), artist: "A", track: "T" },
       { playedAt: new Date(1500), artist: "B", track: "U" },
     ]);
+  });
+});
+
+describe("yearsOnThisDay", () => {
+  it("should read today's date in each past year, with its top artist's top track", async () => {
+    // October 23rd 2025 in Stockholm, and one play the day after.
+    await query({
+      sql: `INSERT INTO scrobbles VALUES
+       (?, 'Top', 'First', ''), (?, 'Top', 'First', ''), (?, 'Top', 'Second', ''),
+       (?, 'Top', 'Second', ''), (?, 'Other', 'Late', ''), (?, 'Other', 'Next', '')`,
+      args: [
+        Date.parse("2025-10-23T08:00:00Z"),
+        Date.parse("2025-10-23T08:01:00Z"),
+        Date.parse("2025-10-23T08:02:00Z"),
+        Date.parse("2025-10-23T08:03:00Z"),
+        Date.parse("2025-10-23T21:59:00Z"),
+        Date.parse("2025-10-23T22:00:00Z"),
+      ],
+    });
+
+    const years = await yearsOnThisDay(new Date("2026-10-23T09:15:00Z"));
+
+    expect(years).toHaveLength(2025 - 2007);
+    expect(years[0]).toEqual({
+      year: "2025",
+      day: "2025-10-23",
+      count: 5,
+      top: { artist: "Top", track: "First", plays: 2 },
+    });
+    expect(years.at(-1)).toEqual({
+      year: "2008",
+      day: "2008-10-23",
+      count: 0,
+      top: undefined,
+    });
   });
 });
 

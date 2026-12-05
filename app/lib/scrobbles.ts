@@ -2,7 +2,8 @@ import "server-only";
 import { z } from "zod";
 
 import { config } from "@/config";
-import { getGlobal } from "@/lib/global";
+import { type Day, localDay } from "@/lib/dates";
+import { getGlobal, repeat } from "@/lib/global";
 import {
   bulk,
   type RecentTrack,
@@ -12,6 +13,7 @@ import {
 import { type Group, top } from "@/lib/listeningQuery";
 import { tryLock } from "@/lib/locks";
 import { log } from "@/lib/log";
+import { sameDayBuckets } from "@/lib/scrobbleBuckets";
 import { epochMs, flag } from "@/lib/sql";
 import { batch, query, type Statement, type Value } from "@/lib/turso";
 
@@ -246,6 +248,50 @@ export async function playsIn(from: Date, to: Date): Promise<Play[]> {
   return rows;
 }
 
+export type TopOfDay = Pick<Play, "artist" | "track"> & { plays: number };
+
+export type DayInYear = { year: string; day: Day; count: number } & (
+  | { top: TopOfDay }
+  | { top?: never }
+);
+
+export type PlayedYear = Extract<DayInYear, { top: TopOfDay }>;
+
+function mostPlayed(
+  items: readonly string[],
+): [item: string, count: number] | undefined {
+  const counts = new Map<string, number>();
+  for (const item of items) counts.set(item, (counts.get(item) ?? 0) + 1);
+  // A map keeps first-seen order and sorting is stable, so ties go to the earliest.
+  return [...counts].sort((a, b) => b[1] - a[1])[0];
+}
+
+// The day's most played artist and their most played track, earliest first on ties.
+function topOfDay(played: readonly Play[]): TopOfDay | undefined {
+  const [artist] = mostPlayed(played.map((play) => play.artist)) ?? [];
+  const track = mostPlayed(
+    played.filter((play) => play.artist === artist).map((play) => play.track),
+  );
+  return artist === undefined || track === undefined
+    ? undefined
+    : { artist, track: track[0], plays: track[1] };
+}
+
+/** Today's Stockholm date in each past year, newest first. */
+export async function yearsOnThisDay(now: Date): Promise<DayInYear[]> {
+  return await Promise.all(
+    sameDayBuckets(now).map(async ({ label, from, to }) => {
+      const played = await playsIn(from, to);
+      return {
+        year: label,
+        day: localDay(from),
+        count: played.length,
+        top: topOfDay(played),
+      };
+    }),
+  );
+}
+
 export type { RecentTrack };
 
 const recentPlaySchema = z
@@ -358,16 +404,12 @@ export async function syncScrobbles(): Promise<boolean> {
 
 /** Syncs each minute on the replica holding the lock, and back to back while backfilling. */
 export function startScrobbleSync(): void {
-  getGlobal("scrobble-sync-timer", () => {
-    const tick = () => {
-      void syncScrobbles()
-        .catch((err: unknown) => {
-          log.warn({ err }, "Failed to sync scrobbles");
-          return false;
-        })
-        .then((more) => setTimeout(tick, more ? 0 : SYNC_MS).unref());
-    };
-    tick();
-    return true;
-  });
+  repeat("scrobble-sync-timer", () =>
+    syncScrobbles()
+      .catch((err: unknown) => {
+        log.warn({ err }, "Failed to sync scrobbles");
+        return false;
+      })
+      .then((more) => (more ? 0 : SYNC_MS)),
+  );
 }

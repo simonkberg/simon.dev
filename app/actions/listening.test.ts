@@ -10,6 +10,7 @@ import {
   topArtist,
   topArtists,
   topPlayed,
+  yearsOnThisDay,
 } from "@/lib/scrobbles";
 
 import {
@@ -40,6 +41,7 @@ vi.mock(import("@/lib/scrobbles"), async (importOriginal) => ({
   topArtist: vi.fn(),
   topArtists: vi.fn(),
   topPlayed: vi.fn(),
+  yearsOnThisDay: vi.fn(),
 }));
 
 vi.mock(import("next/cache"), () => ({ cacheLife: vi.fn(), refresh: vi.fn() }));
@@ -604,61 +606,39 @@ describe("getTopArtistByBucket", () => {
 });
 
 describe("getOnThisDay", () => {
-  const played = (artist: string, track: string) => ({
-    playedAt: new Date(0),
-    artist,
-    track,
-  });
-
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2026-10-23T09:15:00Z"));
-    vi.mocked(playsIn).mockResolvedValue([]);
   });
 
-  it("should read today's date in each past year", async () => {
-    vi.mocked(playsIn).mockResolvedValueOnce([
-      played("Top", "First"),
-      played("Top", "First"),
-      played("Top", "Second"),
-      played("Top", "Second"),
-      played("Other", "Late"),
-    ]);
+  it("should read today's date in each past year until midnight", async () => {
+    const years = [
+      {
+        year: "2025",
+        day: "2025-10-23" as const,
+        count: 5,
+        top: { artist: "Top", track: "First", plays: 2 },
+      },
+    ];
+    vi.mocked(yearsOnThisDay).mockResolvedValue(years);
 
-    const result = await getOnThisDay();
-
-    expect(playsIn).toHaveBeenCalledTimes(2025 - 2007);
-    expect(playsIn).toHaveBeenNthCalledWith(
-      1,
-      new Date("2025-10-22T22:00:00Z"),
-      new Date("2025-10-23T22:00:00Z"),
+    await expect(getOnThisDay()).resolves.toEqual({
+      status: "ok",
+      days: { date: "Oct 23", years },
+    });
+    expect(yearsOnThisDay).toHaveBeenCalledWith(
+      new Date("2026-10-23T09:15:00Z"),
     );
-    // Until Stockholm's midnight.
     expect(cacheLife).toHaveBeenCalledExactlyOnceWith({
       stale: 300,
       revalidate: 45_900,
       expire: 45_900 + 86_400,
     });
-    expect(result).toMatchObject({
-      status: "ok",
-      days: {
-        date: "Oct 23",
-        years: expect.arrayContaining([
-          {
-            year: "2025",
-            day: "2025-10-23",
-            count: 5,
-            top: { artist: "Top", track: "First", plays: 2 },
-          },
-          { year: "2008", day: "2008-10-23", count: 0, top: undefined },
-        ]),
-      },
-    });
   });
 
   it("should return error status when a day fails", async () => {
     const mockError = new Error("Database error");
-    vi.mocked(playsIn).mockRejectedValue(mockError);
+    vi.mocked(yearsOnThisDay).mockRejectedValue(mockError);
 
     const result = await getOnThisDay();
 

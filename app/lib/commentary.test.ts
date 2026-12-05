@@ -1,26 +1,22 @@
 import { cacheLife } from "next/cache";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import {
-  getDayPlays,
-  getOnThisDay,
-  getTopArtists,
-  getTopTracks,
-} from "@/actions/listening";
 import { finalText, LISTENING_TOOLS, type LoopEnd } from "@/lib/anthropic";
 import { releaseLock, tryLock } from "@/lib/locks";
 import { log } from "@/lib/log";
 import { buildMemoryContext, PUBLIC_CATEGORIES } from "@/lib/memory";
 import { BOOTSTRAP, MIGRATIONS } from "@/lib/migrations";
+import { periods } from "@/lib/periods";
 import { query } from "@/lib/turso";
-import { topAlbum } from "@/mocks/listening";
 import { sqliteBeforeEach, selectRows } from "@/mocks/sqlite";
 
 import {
   getCommentary,
   parsePage,
   slotOf,
+  startCommentarySchedule,
   writeCommentary,
+  writeScheduled,
   VERSION,
 } from "./commentary";
 
@@ -39,46 +35,6 @@ vi.mock(import("@/lib/locks"), async (importOriginal) => ({
   ...(await importOriginal()),
   tryLock: vi.fn(async () => true),
   releaseLock: vi.fn(async () => {}),
-}));
-
-vi.mock(import("@/actions/listening"), () => ({
-  getTopTracks: vi.fn(async () => ({
-    status: "ok" as const,
-    tracks: [{ rank: 1, name: "Bones", artist: "Frog", playcount: 8 }],
-  })),
-  getTopArtists: vi.fn(async () => ({
-    status: "ok" as const,
-    artists: [{ rank: 1, name: "Frog & Toad", playcount: 76 }],
-  })),
-  getTopAlbums: vi.fn(async () => ({
-    status: "ok" as const,
-    albums: [topAlbum("Grimm Tales", "Frog", 1)],
-  })),
-  getOnThisDay: vi.fn(async () => ({
-    status: "ok" as const,
-    days: {
-      date: "Oct 31",
-      years: [
-        {
-          year: "2025",
-          day: "2025-10-31" as const,
-          count: 35,
-          top: {
-            artist: "Black Country, New Road",
-            track: "Snow Globes",
-            plays: 4,
-          },
-        },
-        { year: "2024", day: "2024-10-31" as const, count: 0 },
-      ],
-    },
-  })),
-  getDayPlays: vi.fn(async () => ({
-    status: "ok" as const,
-    plays: [
-      { time: "00:05", name: "I'm Jim Morrison, I'm Dead", artist: "Mogwai" },
-    ],
-  })),
 }));
 
 sqliteBeforeEach(query, [...BOOTSTRAP, ...MIGRATIONS]);
@@ -216,6 +172,25 @@ describe("getCommentary", () => {
     );
   });
 
+  it("should keep a period's last take, rereading soon, until the next is written", async () => {
+    await store("7day", "2026-10-30", "yesterday's");
+
+    await expect(getCommentary("7day")).resolves.toEqual({
+      status: "ok",
+      text: "yesterday's",
+    });
+    expect(cacheLife).toHaveBeenCalledWith("seconds");
+  });
+
+  it("should leave On this day without yesterday's take", async () => {
+    await store("on-this-day", "2026-10-30", "another date");
+
+    await expect(getCommentary("on-this-day")).resolves.toEqual({
+      status: "ok",
+      text: undefined,
+    });
+  });
+
   it("should reread soon when none matches the prompt's version", async () => {
     await store("7day", "2026-10-31", "old prompt", { version: 0 });
 
@@ -329,25 +304,54 @@ Oct 30: 1, mostly Frog &amp; Toad
   });
 
   it("should write On this day from its years", async () => {
+    await play(
+      "2025-10-31T09:00:00Z",
+      "Black Country, New Road",
+      "Snow Globes",
+      "Ants From Up There",
+    );
+    await play(
+      "2025-10-31T09:10:00Z",
+      "Black Country, New Road",
+      "Snow Globes",
+      "Ants From Up There",
+    );
+    await play("2025-10-31T09:20:00Z", "Smog", "Held", "Knock Knock");
+
     await writeCommentary("on-this-day");
 
     expect(input()).toContain(`<years date="Oct 31">
-2025: 35 plays in all, the most by Black Country, New Road, mostly Snow Globes (4 plays)
+2025: 3 plays in all, the most by Black Country, New Road, mostly Snow Globes (2 plays)
 2024: nothing played
-</years>`);
+`);
   });
 
   it("should write a day from its plays and month, without another day's comment", async () => {
     await store("day", "2019-03-03", "sunday");
+    await play(
+      "2019-03-03T23:05:00Z",
+      "Mogwai",
+      "I'm Jim Morrison, I'm Dead",
+      "Mr Beast",
+    );
+    // Later that month, so only in its tops.
+    await play(
+      "2019-03-20T12:00:00Z",
+      "Mogwai",
+      "Friend of the Night",
+      "Mr Beast",
+    );
 
     await writeCommentary("2019-03-04");
 
-    expect(getDayPlays).toHaveBeenCalledWith("2019-03-04");
-    expect(getTopTracks).toHaveBeenCalledWith("2019-03");
     expect(input()).toContain(`<plays>
 00:05 I'm Jim Morrison, I'm Dead - Mogwai
 </plays>
-<month_tops>`);
+<month_tops>
+<top_tracks>
+1. Friend of the Night - Mogwai: 1
+2. I'm Jim Morrison, I'm Dead - Mogwai: 1
+</top_tracks>`);
     expect(input()).not.toContain("<previous");
   });
 
@@ -472,44 +476,127 @@ older
   });
 });
 
-describe("page facts", () => {
-  const down = { status: "error" as const, error: "down" };
+describe("writeScheduled", () => {
+  const schedule = () => ({ owner: "replica", retryAt: new Map() });
 
-  it.each([
-    [
-      "On this day's years",
-      "on-this-day",
-      () => vi.mocked(getOnThisDay).mockResolvedValueOnce(down),
-    ],
-    [
-      "a day's plays",
-      "2019-03-04",
-      () => vi.mocked(getDayPlays).mockResolvedValueOnce(down),
-    ],
-    [
-      "a day's month",
-      "2019-03-04",
-      () => vi.mocked(getTopArtists).mockResolvedValueOnce(down),
-    ],
-  ] as const)("should write nothing without %s", async (_, page, fail) => {
-    fail();
+  beforeEach(() => {
+    vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
+    reply("frog ate the week");
+  });
 
-    await expect(writeCommentary(page)).rejects.toThrow(
-      "Commentary is missing part of the page",
+  it("should write each page whose slot has no take yet, and yesterday", async () => {
+    await store("7day", "2026-10-31", "already here");
+
+    await writeScheduled(schedule());
+
+    expect(await stored()).toEqual(
+      expect.arrayContaining([
+        { page: "on-this-day", slot: "2026-10-31", text: "frog ate the week" },
+        { page: "day", slot: "2026-10-30", text: "frog ate the week" },
+        { page: "7day", slot: "2026-10-31", text: "already here" },
+      ]),
+    );
+    expect(finalText).toHaveBeenCalledTimes(periods.length + 1);
+    expect(tryLock).toHaveBeenCalledWith(
+      "commentary-schedule",
+      "replica",
+      expect.any(Number),
+    );
+    expect(releaseLock).toHaveBeenCalledWith("commentary-schedule", "replica");
+  });
+
+  it("should leave yesterday until it settles", async () => {
+    // Half past midnight in Stockholm.
+    vi.setSystemTime(new Date("2026-10-30T23:30:00Z"));
+
+    await writeScheduled(schedule());
+
+    expect(await stored()).not.toContainEqual(
+      expect.objectContaining({ page: "day" }),
+    );
+  });
+
+  it("should leave them to the replica holding the schedule", async () => {
+    vi.mocked(tryLock).mockImplementation(
+      async (name) => name !== "commentary-schedule",
+    );
+
+    await writeScheduled(schedule());
+
+    expect(finalText).not.toHaveBeenCalled();
+  });
+
+  it("should go on past a page that fails", async () => {
+    vi.mocked(finalText).mockRejectedValueOnce(new Error("overloaded"));
+
+    await writeScheduled(schedule());
+
+    expect(log.error).toHaveBeenCalledWith(
+      expect.objectContaining({ page: periods[0] }),
+      "Failed to write scheduled commentary",
+    );
+    expect(await stored()).toHaveLength(periods.length + 1);
+  });
+
+  it("should keep going when the schedule lock fails to release", async () => {
+    vi.mocked(releaseLock).mockRejectedValue(new Error("down"));
+
+    await writeScheduled(schedule());
+
+    expect(log.warn).toHaveBeenCalledWith(
+      { err: new Error("down") },
+      "Failed to release the commentary schedule lock",
+    );
+  });
+
+  it("should try a failed page again only after a while", async () => {
+    const state = schedule();
+    vi.mocked(finalText).mockRejectedValueOnce(new Error("overloaded"));
+    await writeScheduled(state);
+    vi.mocked(finalText).mockClear();
+
+    await writeScheduled(state);
+    expect(finalText).not.toHaveBeenCalled();
+
+    vi.setSystemTime(NOW.getTime() + 15 * 60_000);
+    await writeScheduled(state);
+    expect(finalText).toHaveBeenCalledOnce();
+  });
+});
+
+describe("startCommentarySchedule", () => {
+  it("should log a failed check and check again a minute later", async () => {
+    vi.useFakeTimers({ now: NOW });
+    reply("frog ate the week");
+    vi.mocked(query).mockRejectedValueOnce(new Error("down"));
+
+    startCommentarySchedule();
+    await vi.waitFor(() =>
+      expect(log.warn).toHaveBeenCalledWith(
+        { err: new Error("down") },
+        "Failed to check scheduled commentary",
+      ),
     );
     expect(finalText).not.toHaveBeenCalled();
-    expect(await stored()).toEqual([]);
-  });
 
-  it("should write nothing when a period's plays fail to read", async () => {
-    const read = vi.mocked(query).getMockImplementation();
-    vi.mocked(query).mockImplementation(async (statement) => {
-      if (statement.sql.includes("FROM scrobbles")) throw new Error("down");
-      return read!(statement);
-    });
-
-    await expect(writeCommentary("7day")).rejects.toThrow("down");
-    expect(finalText).not.toHaveBeenCalled();
-    expect(await stored()).toEqual([]);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(finalText).toHaveBeenCalled();
   });
+});
+
+describe("page facts", () => {
+  it.each(["7day", "on-this-day", "2019-03-04"] as const)(
+    "should write nothing for %s when its plays fail to read",
+    async (page) => {
+      const read = vi.mocked(query).getMockImplementation();
+      vi.mocked(query).mockImplementation(async (statement) => {
+        if (statement.sql.includes("FROM scrobbles")) throw new Error("down");
+        return read!(statement);
+      });
+
+      await expect(writeCommentary(page)).rejects.toThrow("down");
+      expect(finalText).not.toHaveBeenCalled();
+      expect(await stored()).toEqual([]);
+    },
+  );
 });

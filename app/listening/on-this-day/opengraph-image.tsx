@@ -1,8 +1,9 @@
 "use no memo";
 
-import { type DayInYear, getOnThisDay } from "@/actions/listening";
+import { getOnThisDay } from "@/actions/listening";
 import { formatPlays } from "@/lib/formatNumber";
 import { busiestYear } from "@/lib/onThisDay";
+import type { DayInYear } from "@/lib/scrobbles";
 import { color, Pane, shareCard } from "@/lib/shareCard";
 
 export { contentType, size } from "@/lib/shareCard";
