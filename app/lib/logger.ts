@@ -1,10 +1,8 @@
 import { format } from "node:util";
 
-import { type Level, type Logger, pino } from "pino";
+import { type Level, type Logger, type LoggerOptions, pino } from "pino";
 
 import { setLogger } from "@/lib/log";
-
-const isDev = process.env.NODE_ENV === "development";
 
 // Pino's own reads Date.now(), which fails a prerender, and Next logs its warnings from one.
 export const epochTime = () =>
@@ -12,16 +10,21 @@ export const epochTime = () =>
 
 /** Sends `log` and `console` to pino, from instrumentation.ts only: see log.ts. */
 export function startLogging(): void {
-  const logger = pino({
+  const logger = pino(loggerOptions());
+  setLogger(logger);
+  bridgeConsole(console, logger);
+}
+
+export function loggerOptions(): LoggerOptions {
+  const isDev = process.env.NODE_ENV === "development";
+  return {
     level: process.env["LOG_LEVEL"] ?? (isDev ? "debug" : "info"),
     formatters: { level: (label) => ({ level: label }) },
     timestamp: epochTime,
     transport: isDev
       ? { target: "pino-pretty", options: { colorize: true } }
       : undefined,
-  });
-  setLogger(logger);
-  bridgeConsole(console, logger);
+  };
 }
 
 const consoleLevels = [

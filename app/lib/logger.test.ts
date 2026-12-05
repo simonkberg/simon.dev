@@ -8,7 +8,12 @@ import { describe, expect, it, vi } from "vitest";
 import { getGlobal } from "@/lib/global";
 import { log } from "@/lib/log";
 
-import { bridgeConsole, epochTime, startLogging } from "./logger";
+import {
+  bridgeConsole,
+  epochTime,
+  loggerOptions,
+  startLogging,
+} from "./logger";
 
 function bridged() {
   const lines: Array<Record<string, unknown>> = [];
@@ -174,5 +179,21 @@ describe("startLogging", () => {
     expect(logger?.level).toBe("warn");
     expect(warn).toHaveBeenCalledWith({ key: "k" }, "w");
     expect(info).toHaveBeenCalledWith("c");
+  });
+});
+
+describe("loggerOptions", () => {
+  it.each([
+    [
+      "development",
+      "debug",
+      { target: "pino-pretty", options: { colorize: true } },
+    ],
+    ["production", "info", undefined],
+  ])("logs %s at %s by default", (nodeEnv, level, transport) => {
+    vi.stubEnv("NODE_ENV", nodeEnv);
+    vi.stubEnv("LOG_LEVEL", undefined);
+
+    expect(loggerOptions()).toMatchObject({ level, transport });
   });
 });
