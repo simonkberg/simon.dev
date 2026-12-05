@@ -17,6 +17,7 @@ export function setLogger(logger: Logger): void {
 function forward(level: Level): LogFn {
   return (...args) => {
     const { logger } = current();
+    // Before instrumentation starts pino (builds, tests) plain output reads better.
     if (logger) logger[level](...args);
     else console[level](...args);
   };

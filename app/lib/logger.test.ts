@@ -2,10 +2,13 @@
 
 import { Writable } from "node:stream";
 
-import { pino } from "pino";
+import { type Logger, pino } from "pino";
 import { describe, expect, it, vi } from "vitest";
 
-import { bridgeConsole, epochTime } from "./logger";
+import { getGlobal } from "@/lib/global";
+import { log } from "@/lib/log";
+
+import { bridgeConsole, epochTime, startLogging } from "./logger";
 
 function bridged() {
   const lines: Array<Record<string, unknown>> = [];
@@ -150,5 +153,26 @@ describe("epochTime", () => {
 
     expect(time).toBeGreaterThanOrEqual(before - 1);
     expect(time).toBeLessThan(before + 1000);
+  });
+});
+
+describe("startLogging", () => {
+  it("sends log and console to a pino logger at LOG_LEVEL", () => {
+    vi.stubEnv("LOG_LEVEL", "warn");
+    for (const method of ["error", "warn", "info", "log", "debug"] as const) {
+      vi.spyOn(console, method);
+    }
+    vi.mocked(log.warn).mockRestore();
+
+    startLogging();
+    const { logger } = getGlobal<{ logger?: Logger }>("logger", () => ({}));
+    const warn = vi.spyOn(logger!, "warn").mockImplementation(() => {});
+    const info = vi.spyOn(logger!, "info").mockImplementation(() => {});
+    log.warn({ key: "k" }, "w");
+    console.log("c");
+
+    expect(logger?.level).toBe("warn");
+    expect(warn).toHaveBeenCalledWith({ key: "k" }, "w");
+    expect(info).toHaveBeenCalledWith("c");
   });
 });
