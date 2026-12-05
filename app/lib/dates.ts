@@ -175,10 +175,14 @@ export const monthOf = (day: Day) => day.slice(0, 7) as Month;
 export const firstOfMonth = (month: Month): Day =>
   month === monthOf(firstDay) ? firstDay : `${month}-01`;
 
-/** When a "YYYY-MM" month ends: the next one's first midnight. */
-export function monthEnd(month: Month): Date {
-  const first = new Date(firstOfMonth(month));
-  return midnight(first.getUTCFullYear(), first.getUTCMonth() + 1, 1);
+/** A "YYYY-MM" month from its first day of the history until the next month's first midnight. */
+export function monthRange(month: Month): { from: Date; to: Date } {
+  const first = firstOfMonth(month);
+  const date = new Date(first);
+  return {
+    from: dayStart(first),
+    to: midnight(date.getUTCFullYear(), date.getUTCMonth() + 1, 1),
+  };
 }
 
 /** The day's place among its month's days of the history, from 0. */

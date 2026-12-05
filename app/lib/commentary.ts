@@ -18,11 +18,10 @@ import {
   type Day,
   dayLabel,
   dayStart,
-  firstOfMonth,
   fullDayLabel,
   inHistory,
   localDay,
-  monthEnd,
+  monthRange,
   monthOf,
   timeOfDay,
 } from "@/lib/dates";
@@ -165,15 +164,6 @@ export function parsePage(
 const textSchema = z.object({ text: z.string() });
 const takeSchema = z.object({ slot: z.string(), text: z.string() });
 
-async function readText(page: string, slot: string) {
-  const { rows } = await query({
-    sql: "SELECT text FROM commentary WHERE page = ? AND slot = ? AND version = ?",
-    args: [page, slot, VERSION],
-    rows: textSchema,
-  });
-  return rows[0]?.text;
-}
-
 async function readRecent() {
   const { rows } = await query({
     sql: "SELECT text FROM commentary WHERE version = ? ORDER BY written_at DESC LIMIT ?",
@@ -201,6 +191,9 @@ async function readLatest(
   });
   return rows[0];
 }
+
+const readText = async (page: string, slot: string) =>
+  (await readLatest(page, slot, "="))?.text;
 
 async function readPrevious(page: string, slot: string) {
   const row = await readLatest(page, slot, "<");
@@ -330,10 +323,10 @@ async function onThisDayFacts(at: Date): Promise<string[]> {
 }
 
 async function dayFacts(day: Day): Promise<string[]> {
-  const month = monthOf(day);
+  const month = monthRange(monthOf(day));
   const [plays, monthTops] = await Promise.all([
     playsIn(dayStart(day), dayStart(day, 1)),
-    tops(dayStart(firstOfMonth(month)), monthEnd(month)),
+    tops(month.from, month.to),
   ]);
   return [
     list(

@@ -12,7 +12,7 @@ import {
   firstOfMonth,
   inHistory,
   localDay,
-  monthEnd,
+  monthRange,
   nextMidnight,
   timeOfDay,
 } from "@/lib/dates";
@@ -93,8 +93,8 @@ function spanRange(span: Span, now: Date) {
     return { from: periodStart(span, now), to: now };
   }
   // Server actions take any string, and each one is its own cache entry.
-  const day = historyDay(firstOfMonth(span), now);
-  return { from: dayStart(day), to: monthEnd(span) };
+  historyDay(firstOfMonth(span), now);
+  return monthRange(span);
 }
 
 // A list reads every play in its span, and Turso bills rows read, so the longer ones are read once a day.
@@ -372,7 +372,6 @@ export async function getTopArtistByBucket(
   }
 }
 
-// The day's most played artist and their most played track, earliest first on ties.
 export interface OnThisDay {
   date: string;
   // Newest first.

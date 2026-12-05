@@ -266,6 +266,7 @@ function mostPlayed(
   return [...counts].sort((a, b) => b[1] - a[1])[0];
 }
 
+// The day's most played artist and their most played track, earliest first on ties.
 function topOfDay(played: readonly Play[]): TopOfDay | undefined {
   const [artist] = mostPlayed(played.map((play) => play.artist)) ?? [];
   const track = mostPlayed(
