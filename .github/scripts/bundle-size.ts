@@ -68,6 +68,7 @@ if (baseline === undefined) {
 const analyzerUrl = process.env["ANALYZER_URL"];
 if (analyzerUrl) {
   lines.push(
+    "",
     `[Bundle analyzer](${analyzerUrl}): unzip it and serve the folder, e.g. \`npx serve\`.`,
   );
 }
