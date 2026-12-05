@@ -250,8 +250,6 @@ async function prune(execute: Execute): Promise<void> {
 export function storeFromEnv(
   env: Record<string, string | undefined>,
 ): Store | undefined {
-  // A build reads other env values than the server (PORT among them), so its keys never match.
-  if (env["NEXT_PHASE"] === "phase-production-build") return undefined;
   // As a pair, so a token never goes to the other database's host.
   const own = env["CACHE_DATABASE_URL"] || env["CACHE_AUTH_TOKEN"];
   const [database = "", token] = own

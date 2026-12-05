@@ -14,7 +14,7 @@ import {
   type Reaction,
   searchChannelMessages,
 } from "@/lib/discord/api";
-import { env } from "@/lib/env";
+import { anthropicEnv } from "@/lib/env/anthropic";
 import { type Filters, playCounts, plays, top } from "@/lib/listeningQuery";
 import { log } from "@/lib/log";
 import {
@@ -731,7 +731,7 @@ async function attemptPost(
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        "x-api-key": env.ANTHROPIC_API_KEY,
+        "x-api-key": anthropicEnv.ANTHROPIC_API_KEY,
         "anthropic-version": "2023-06-01",
       },
       body,

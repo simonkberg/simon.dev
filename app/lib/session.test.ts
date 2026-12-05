@@ -1,18 +1,18 @@
 import { SignJWT } from "jose";
 import { describe, expect, it, vi } from "vitest";
 
-import { env } from "@/lib/env";
+import { sessionEnv } from "@/lib/env/session";
 import { log } from "@/lib/log";
 import { mockCookieJar } from "@/mocks/headers";
 
 import { decrypt, encrypt, getSession, SessionSchema } from "./session";
 
 vi.mock(import("next/headers"), () => ({ cookies: vi.fn() }));
-vi.mock(import("@/lib/env"), async (importOriginal) => {
-  const { env } = await importOriginal();
+vi.mock(import("@/lib/env/session"), async (importOriginal) => {
+  const { sessionEnv } = await importOriginal();
   return {
-    env: {
-      ...env,
+    sessionEnv: {
+      ...sessionEnv,
       get SESSION_SECRET_PREVIOUS(): string | undefined {
         return "previous_secret";
       },
@@ -77,7 +77,7 @@ describe("session", () => {
     it.each(["previous_secret", undefined])(
       "logs a token signed with another secret as an error when the previous secret is %j",
       async (previous) => {
-        vi.spyOn(env, "SESSION_SECRET_PREVIOUS", "get").mockReturnValue(
+        vi.spyOn(sessionEnv, "SESSION_SECRET_PREVIOUS", "get").mockReturnValue(
           previous,
         );
 

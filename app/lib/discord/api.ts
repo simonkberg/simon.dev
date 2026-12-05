@@ -4,7 +4,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { comparing, stringComparator } from "comparator.ts";
 import { z } from "zod";
 
-import { env } from "@/lib/env";
+import { discordEnv } from "@/lib/env/discord";
 import { getGlobal } from "@/lib/global";
 import { log } from "@/lib/log";
 import { stringToColor } from "@/lib/stringToColor";
@@ -60,8 +60,8 @@ type RouteParams<Route extends string> = Record<
 function fillRoute(route: string, params: Record<string, string>): string {
   const values = Object.entries({
     ...params,
-    "channel.id": env.DISCORD_CHANNEL_ID,
-    "guild.id": env.DISCORD_GUILD_ID,
+    "channel.id": discordEnv.DISCORD_CHANNEL_ID,
+    "guild.id": discordEnv.DISCORD_GUILD_ID,
   });
   return values.reduce(
     (path, [name, value]) =>
@@ -197,7 +197,7 @@ async function call<Route extends string, T extends z.ZodType>(
       body: method === "GET" ? undefined : JSON.stringify(data),
       headers: {
         "Content-Type": "application/json",
-        Authorization: `Bot ${env.DISCORD_BOT_TOKEN}`,
+        Authorization: `Bot ${discordEnv.DISCORD_BOT_TOKEN}`,
       },
       signal: AbortSignal.timeout(5000),
     });
@@ -574,7 +574,7 @@ export async function searchChannelMessages(params: {
     "/guilds/{guild.id}/messages/search",
     {},
     SearchGuildMessagesResponseSchema,
-    { channel_id: env.DISCORD_CHANNEL_ID, ...params },
+    { channel_id: discordEnv.DISCORD_CHANNEL_ID, ...params },
   );
 
   const hits = await Promise.all(
