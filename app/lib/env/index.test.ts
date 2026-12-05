@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, expectTypeOf, it, vi } from "vitest";
 
 import { mockEnv } from "@/mocks/env";
 
-import type { Env } from "./env";
+import type { Env } from ".";
 
 describe("env", () => {
   beforeEach(() => {
@@ -11,13 +11,13 @@ describe("env", () => {
 
   describe("successful validation", () => {
     it("should parse valid environment variables", async () => {
-      const { env } = await import("./env");
+      const { env } = await import(".");
 
       expect(env).toEqual(mockEnv);
     });
 
     it("should export Env type matching env object", async () => {
-      const { env } = await import("./env");
+      const { env } = await import(".");
 
       expectTypeOf<Env>(env).toEqualTypeOf<{
         SESSION_SECRET: string;
@@ -38,7 +38,7 @@ describe("env", () => {
         vi.stubEnv("NODE_ENV", "development");
         vi.stubEnv("SESSION_SECRET", value);
 
-        const { env } = await import("./env");
+        const { env } = await import(".");
 
         expect(env.SESSION_SECRET).toBe("unsafe_dev_secret");
       },
@@ -50,7 +50,7 @@ describe("env", () => {
         vi.stubEnv(key, undefined);
       }
 
-      const { env } = await import("./env");
+      const { env } = await import(".");
 
       expect(env).toEqual({});
     });
@@ -58,7 +58,7 @@ describe("env", () => {
     it("should treat an empty SKIP_ENV_VALIDATION as unset", async () => {
       vi.stubEnv("SKIP_ENV_VALIDATION", "");
 
-      const { env } = await import("./env");
+      const { env } = await import(".");
 
       expect(env).toEqual(mockEnv);
     });
@@ -67,7 +67,7 @@ describe("env", () => {
       vi.stubEnv("TURSO_DATABASE_URL", "libsql://{environment}-org.turso.io");
       vi.stubEnv("RAILWAY_ENVIRONMENT_NAME", "simon.dev-pr-2285");
 
-      const { env } = await import("./env");
+      const { env } = await import(".");
 
       expect(env.TURSO_DATABASE_URL).toBe(
         "libsql://simondev-pr-2285-org.turso.io",
@@ -78,7 +78,7 @@ describe("env", () => {
       vi.stubEnv("SKIP_ENV_VALIDATION", "true");
       vi.stubEnv("ANTHROPIC_API_KEY", "");
 
-      const { env } = await import("./env");
+      const { env } = await import(".");
 
       expect(env.ANTHROPIC_API_KEY).toBeUndefined();
     });
@@ -93,7 +93,7 @@ describe("env", () => {
       vi.stubEnv("NODE_ENV", "production");
       vi.stubEnv("SESSION_SECRET", undefined);
 
-      await expect(import("./env")).rejects.toThrow(
+      await expect(import(".")).rejects.toThrow(
         "Invalid environment variables",
       );
     });
@@ -103,7 +103,7 @@ describe("env", () => {
       async (key) => {
         vi.stubEnv(key, undefined);
 
-        await expect(import("./env")).rejects.toThrow(
+        await expect(import(".")).rejects.toThrow(
           "Invalid environment variables",
         );
       },
@@ -112,7 +112,7 @@ describe("env", () => {
     it("should throw when TURSO_DATABASE_URL is not a valid URL", async () => {
       vi.stubEnv("TURSO_DATABASE_URL", "not-a-url");
 
-      await expect(import("./env")).rejects.toThrow(
+      await expect(import(".")).rejects.toThrow(
         "Invalid environment variables",
       );
     });
@@ -120,7 +120,7 @@ describe("env", () => {
     it("should throw when TURSO_DATABASE_URL keeps {environment} outside Railway", async () => {
       vi.stubEnv("TURSO_DATABASE_URL", "libsql://{environment}-org.turso.io");
 
-      await expect(import("./env")).rejects.toThrow(
+      await expect(import(".")).rejects.toThrow(
         "Invalid environment variables",
       );
       expect(console.error).toHaveBeenCalledWith(
@@ -131,7 +131,7 @@ describe("env", () => {
     it("should throw when ANTHROPIC_API_KEY is empty", async () => {
       vi.stubEnv("ANTHROPIC_API_KEY", "");
 
-      await expect(import("./env")).rejects.toThrow(
+      await expect(import(".")).rejects.toThrow(
         "Invalid environment variables",
       );
     });

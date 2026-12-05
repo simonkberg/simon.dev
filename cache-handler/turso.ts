@@ -250,8 +250,6 @@ async function prune(execute: Execute): Promise<void> {
 export function storeFromEnv(
   env: Record<string, string | undefined>,
 ): Store | undefined {
-  // A build reads other env values than the server (PORT among them), so its keys never match.
-  if (env["NEXT_PHASE"] === "phase-production-build") return undefined;
   const database = env["TURSO_DATABASE_URL"] ?? "";
   const token = env["TURSO_AUTH_TOKEN"];
   const url = environmentDatabase(database, env["RAILWAY_ENVIRONMENT_NAME"]);

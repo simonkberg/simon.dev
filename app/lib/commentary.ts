@@ -12,7 +12,6 @@ import {
   PERSONALITY,
 } from "@/lib/anthropic";
 import { cacheUntil } from "@/lib/cacheUntil";
-import { TOP_ALBUMS } from "@/lib/covers";
 import {
   addDays,
   type Day,
@@ -36,6 +35,7 @@ import {
   type Period,
   periodLabels,
   periods,
+  TOP_ALBUMS,
 } from "@/lib/periods";
 import {
   type BucketUnit,

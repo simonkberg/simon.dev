@@ -3,7 +3,6 @@
 import { cacheLife, refresh } from "next/cache";
 
 import { cacheUntil } from "@/lib/cacheUntil";
-import { TOP_ALBUMS } from "@/lib/covers";
 import {
   type Day,
   type Month,
@@ -18,7 +17,7 @@ import {
 } from "@/lib/dates";
 import { albumGetInfo, type AlbumInfo, albumUrl, bulk } from "@/lib/lastfm";
 import { log } from "@/lib/log";
-import { isValidPeriod, type Period } from "@/lib/periods";
+import { isValidPeriod, type Period, TOP_ALBUMS } from "@/lib/periods";
 import {
   type ScrobbleBucket,
   monthBuckets,
