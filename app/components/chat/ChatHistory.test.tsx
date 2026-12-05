@@ -67,33 +67,31 @@ describe("ChatHistory", () => {
       );
     };
 
-    const history = (container: HTMLElement) =>
-      container.querySelector(".chat-history");
+    const scroller = (container: HTMLElement) =>
+      container.querySelector(".scrollable");
 
     it("fades only the edges with more to scroll", () => {
       scrolled(0, 300);
       const { container } = renderHistory([message("1", "Message")]);
 
-      expect(history(container)).toHaveAttribute("data-more-above");
-      expect(history(container)).not.toHaveAttribute("data-more-below");
+      expect(scroller(container)).toHaveAttribute("data-more-above");
+      expect(scroller(container)).not.toHaveAttribute("data-more-below");
 
       scrolled(-200, 300);
       act(() => {
-        container
-          .querySelector(".scrollable")
-          ?.dispatchEvent(new Event("scroll"));
+        scroller(container)?.dispatchEvent(new Event("scroll"));
       });
 
-      expect(history(container)).not.toHaveAttribute("data-more-above");
-      expect(history(container)).toHaveAttribute("data-more-below");
+      expect(scroller(container)).not.toHaveAttribute("data-more-above");
+      expect(scroller(container)).toHaveAttribute("data-more-below");
     });
 
     it("fades neither edge when nothing overflows", () => {
       scrolled(0, 100);
       const { container } = renderHistory([message("1", "Message")]);
 
-      expect(history(container)).not.toHaveAttribute("data-more-above");
-      expect(history(container)).not.toHaveAttribute("data-more-below");
+      expect(scroller(container)).not.toHaveAttribute("data-more-above");
+      expect(scroller(container)).not.toHaveAttribute("data-more-below");
     });
   });
 

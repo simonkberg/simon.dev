@@ -2316,22 +2316,6 @@ ul {
   flex: 1 1 auto;
   margin: var(--history-bleed);
   overflow: hidden;
-  mask-image: linear-gradient(
-    transparent,
-    #000 var(--fade-above),
-    #000 calc(100% - var(--fade-below)),
-    transparent
-  );
-  transition-property: --fade-above, --fade-below;
-  transition-duration: 0.15s;
-
-  &[data-more-above] {
-    --fade-above: var(--fade);
-  }
-
-  &[data-more-below] {
-    --fade-below: var(--fade);
-  }
 
   > .scrollable {
     display: flex;
@@ -2339,6 +2323,22 @@ ul {
     overflow: hidden auto;
     scrollbar-width: thin;
     scrollbar-color: var(--rule) transparent;
+    mask-image: linear-gradient(
+      transparent,
+      #000 var(--fade-above),
+      #000 calc(100% - var(--fade-below)),
+      transparent
+    );
+    transition-property: --fade-above, --fade-below;
+    transition-duration: 0.15s;
+
+    &[data-more-above] {
+      --fade-above: var(--fade);
+    }
+
+    &[data-more-below] {
+      --fade-below: var(--fade);
+    }
 
     > .content {
       margin: 0;
