@@ -15,7 +15,7 @@ import {
   useRef,
 } from "react";
 
-const LONG_PRESS_MS = 500;
+const LONG_PRESS_MS = 501;
 export const HOVER_DELAY_MS = 400;
 
 function useTooltip(anchorId?: string) {
