@@ -8,7 +8,9 @@ import { config } from "@/config";
 const nextConfig: NextConfig = {
   output: "standalone",
   cacheComponents: true,
-  cacheHandlers: { remote: join(import.meta.dirname, "cache-handler.mjs") },
+  cacheHandlers: {
+    remote: join(import.meta.dirname, "cache-handler/index.ts"),
+  },
   logging: { fetches: { fullUrl: true } },
   reactCompiler: true,
   turbopack: { root: import.meta.dirname },

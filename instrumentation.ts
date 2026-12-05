@@ -8,7 +8,6 @@ export async function register() {
     const { bridgeConsole, log } = await import("@/lib/log");
     const { runMigrationsUntilApplied } = await import("@/lib/migrations");
     const { markReady } = await import("@/lib/readiness");
-    const { startRemoteCache } = await import("@/lib/remoteCache");
     const { startScrobbleSync } = await import("@/lib/scrobbles");
     const { keepWarm } = await import("@/lib/turso");
 
@@ -20,7 +19,6 @@ export async function register() {
       .then(() => {
         markReady("migrations");
         keepWarm();
-        startRemoteCache();
         startScrobbleSync();
         startCommentarySchedule();
         watchOnline();
