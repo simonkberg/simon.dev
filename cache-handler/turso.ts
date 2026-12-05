@@ -4,8 +4,13 @@ import { base64Bytes, type Entry, type Store } from "./handler.ts";
 type Value = string | number | null;
 type Row = Record<string, Value>;
 export type Statement = { sql: string; args?: Value[] };
-/** Runs statements in one round trip, each in its own transaction, and returns their rows. */
-export type Execute = (statements: Statement[]) => Promise<Row[][]>;
+/**
+ * Runs statements in one round trip, each in its own transaction, and returns each one's rows
+ * or its error: one failing leaves the others applied.
+ */
+export type Execute = (
+  statements: Statement[],
+) => Promise<Array<Row[] | Error>>;
 
 const TIMEOUT_MS = 5000;
 const PRUNE_MS = 60 * 60 * 1000;
@@ -61,7 +66,7 @@ export function tursoExecute(url: string, token: string): Execute {
     return statements.map((_, index) => {
       const result = body.results?.[index];
       if (result?.type !== "ok") {
-        throw new Error(
+        return new Error(
           `Turso query error: ${result?.error.message ?? "no result"}`,
         );
       }
@@ -77,6 +82,7 @@ export function tursoExecute(url: string, token: string): Execute {
 
 async function run(execute: Execute, sql: string, args?: Value[]) {
   const [rows = []] = await execute([{ sql, args }]);
+  if (rows instanceof Error) throw rows;
   return rows;
 }
 
@@ -171,7 +177,9 @@ export function sqlStore(execute: Execute): Store {
   let ready: Promise<void> | undefined;
   const setup = () => {
     ready ??= (async () => {
-      await execute(SCHEMA.map((sql) => ({ sql })));
+      for (const result of await execute(SCHEMA.map((sql) => ({ sql })))) {
+        if (result instanceof Error) throw result;
+      }
       // Every replica prunes: an hourly indexed DELETE costs less than a lock round trip.
       setInterval(() => {
         prune(execute).catch((err: unknown) => {
@@ -191,7 +199,13 @@ export function sqlStore(execute: Execute): Store {
     queued = [];
     for (const batch of batches(writes)) {
       execute(batch.map((write) => write.statement)).then(
-        () => batch.forEach((write) => write.done.resolve()),
+        (results) => {
+          batch.forEach((write, index) => {
+            const result = results[index];
+            if (result instanceof Error) write.done.reject(result);
+            else write.done.resolve();
+          });
+        },
         (err: unknown) => batch.forEach((write) => write.done.reject(err)),
       );
     }

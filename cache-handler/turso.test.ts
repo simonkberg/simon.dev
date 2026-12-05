@@ -111,12 +111,15 @@ describe("tursoExecute", () => {
       "no such table",
     ],
     ["a body without results", {}, "no result"],
-  ])("throws on %s", async (_, body, message) => {
+  ])("returns %s as the statement's error", async (_, body, message) => {
     server.use(http.post(PIPELINE, () => HttpResponse.json(body)));
 
-    await expect(
-      tursoExecute("libsql://cache.turso.io", "token")([{ sql: "SELECT 1" }]),
-    ).rejects.toThrow(`Turso query error: ${message}`);
+    expect(
+      await tursoExecute(
+        "libsql://cache.turso.io",
+        "token",
+      )([{ sql: "SELECT 1" }]),
+    ).toEqual([new Error(`Turso query error: ${message}`)]);
   });
 });
 
@@ -182,7 +185,35 @@ describe("sqlStore", () => {
     ).toEqual([100, 2, 1]);
   });
 
-  it("fails each write of a batch that fails", async () => {
+  it("rejects a read whose statement fails", async () => {
+    const store = sqlStore(execute);
+    await store.read("k");
+    vi.mocked(execute).mockResolvedValueOnce([new Error("boom")]);
+
+    await expect(store.read("k")).rejects.toThrow("boom");
+  });
+
+  it("fails only the write whose statement fails", async () => {
+    const store = sqlStore(execute);
+    await store.read("k");
+    vi.mocked(execute).mockImplementationOnce(async (statements) => [
+      new Error("boom"),
+      ...(await sqlite(statements.slice(1))),
+    ]);
+
+    const writes = await Promise.allSettled([
+      store.write("a", stored),
+      store.write("b", stored),
+    ]);
+
+    expect(writes.map(({ status }) => status)).toEqual([
+      "rejected",
+      "fulfilled",
+    ]);
+    expect(await keys()).toEqual([{ key: "b" }]);
+  });
+
+  it("fails each write of a batch whose request fails", async () => {
     const store = sqlStore(execute);
     await store.read("k");
     vi.mocked(execute).mockRejectedValueOnce(new Error("boom"));
