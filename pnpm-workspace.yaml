@@ -2,8 +2,10 @@ allowBuilds:
   "@railway/cli": true
   esbuild: false
   msw: false
-  sharp: false
   unrs-resolver: false
+# Next optimises images with its sandboxed Rust decoders (experimental.imgOptSafeMode).
+ignoredOptionalDependencies:
+  - sharp
 peerDependencyRules:
   allowAny:
     - "react"

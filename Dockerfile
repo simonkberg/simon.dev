@@ -9,7 +9,7 @@ RUN apk add --no-cache libc6-compat
 COPY --from=ghcr.io/pnpm/pnpm:12.26.0-alpine@sha256:27ec6758679a25d204f28b9748be32bfc94c9267f19ca69d29f423bb55bdc58d /opt/pnpm /opt/pnpm
 ENV PATH=/opt/pnpm:$PATH
 WORKDIR /app
-COPY package.json pnpm-lock.yaml ./
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 
 # Cache the pnpm store and pnpm's metadata, which remembers verified lockfile entries.
 # The base image already has the Node that devEngines.runtime pins.
