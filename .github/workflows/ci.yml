@@ -13,6 +13,8 @@ jobs:
   test:
     name: Test & Build
     runs-on: ubuntu-latest
+    outputs:
+      bundle-size: ${{ steps.bundle-size.outputs.comment }}
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -26,11 +28,54 @@ jobs:
       - uses: ./.github/actions/setup
       - run: pnpm lint
       - run: pnpm test
-      - run: pnpm build
+      - run: pnpm build --analyze
         env:
           SKIP_ENV_VALIDATION: true
+      - id: analyzer
+        if: ${{ github.event_name == 'pull_request' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bundle-analyzer
+          path: .next/diagnostics/analyze
+          retention-days: 7
+      - id: main-sizes
+        if: ${{ github.event_name == 'pull_request' }}
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .next/bundle-sizes.json
+          key: bundle-sizes-${{ github.event.pull_request.base.sha }}
+          restore-keys: bundle-sizes-
+      - id: bundle-size
+        run: |
+          node .github/scripts/bundle-size.ts
+          cat .next/bundle-size.md >> "$GITHUB_STEP_SUMMARY"
+          { echo 'comment<<EOF'; cat .next/bundle-size.md; echo EOF; } >> "$GITHUB_OUTPUT"
+        env:
+          ANALYZER_URL: ${{ steps.analyzer.outputs.artifact-url }}
+          MAIN_KEY: ${{ steps.main-sizes.outputs.cache-matched-key }}
+      - if: ${{ github.ref == 'refs/heads/main' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .next/bundle-sizes.json
+          key: bundle-sizes-${{ github.sha }}
       - uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
       - if: ${{ !cancelled() }}
         uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         with:
           report_type: test_results
+
+  bundle-size:
+    name: Bundle size comment
+    needs: test
+    if: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: write
+
+    steps:
+      - run: gh pr comment "$PR" --edit-last --create-if-none --body "$BODY"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          BODY: ${{ needs.test.outputs.bundle-size }}
