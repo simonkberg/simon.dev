@@ -1,5 +1,5 @@
 import { environmentDatabase } from "./environment.ts";
-import type { Entry, Store } from "./handler.ts";
+import { base64Bytes, type Entry, type Store } from "./handler.ts";
 
 type Value = string | number | null;
 type Row = Record<string, Value>;
@@ -215,7 +215,7 @@ export function sqlStore(execute: Execute): Store {
       const done = Promise.withResolvers<void>();
       queued.push({
         statement: writeStatement(key, entry),
-        bytes: entry.value.byteLength,
+        bytes: base64Bytes(entry.value.byteLength),
         done,
       });
       return done.promise;

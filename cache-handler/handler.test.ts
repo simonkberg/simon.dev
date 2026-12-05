@@ -148,6 +148,20 @@ describe("createCacheHandler", () => {
     );
   });
 
+  it("skips the store for a while after it fails to read", async () => {
+    const cache = replica();
+    failing("SELECT");
+    await cache.get("a", []);
+    vi.mocked(execute).mockClear();
+
+    await cache.get("b", []);
+    expect(execute).not.toHaveBeenCalled();
+
+    vi.advanceTimersByTime(30_000);
+    await cache.get("b", []);
+    expect(execute).toHaveBeenCalled();
+  });
+
   it("serves its stale entry when the store fails to read", async () => {
     const cache = replica();
     await cache.set("k", entry("hello"));
