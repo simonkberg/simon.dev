@@ -125,3 +125,12 @@ export function sqliteBatch(run: typeof query): typeof batch {
     return done;
   };
 }
+
+// The remote cache's own client shape (cache-handler/turso.ts), over a fresh in-memory database.
+export function createSqliteExecute(): (
+  sql: string,
+  args?: Value[],
+) => Promise<Row[]> {
+  const run = createSqliteQuery();
+  return (sql, args) => selectRows(run, sql, args);
+}

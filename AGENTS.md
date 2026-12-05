@@ -70,7 +70,7 @@ set `builder`: Railway doesn't store it, so the plan never settles.
 
 ## Directory Structure
 
-All source lives in `app/` (App Router); test mocks in `mocks/`.
+All source lives in `app/` (App Router), except the remote cache handler in `cache-handler/`; test mocks in `mocks/`.
 
 **Convention:** Route-specific components live in `{route}/components/` rather than `app/components/`.
 
@@ -360,13 +360,13 @@ export async function getData(): Promise<Result> {
 
 Use `"minutes"` for frequently-changing data from an API, `"hours"` for aggregated data (top tracks).
 
-`"use cache: remote"` is shared by every replica and outlives deploys: memory in front of Turso's
-`cache_entries` (`app/lib/remoteCache.ts`), for entries that revalidate after 5 minutes or more;
-tags stay per replica, so tag none. Next loads `cache-handler.mjs`
-outside the bundle, so it forwards to the handler `instrumentation.ts` registers once migrations
-apply, and caches in memory until then and while building. Use it for what costs Turso rows or
-Last.fm calls to make again (settled bars, tops, album info, days), not for one replica's state
-(chat history follows its own `ChannelStore`).
+`"use cache: remote"` is shared by every replica and outlives deploys: `cache-handler/`, memory in
+front of Turso's `cache_entries`, for entries that revalidate after 5 minutes or more; tags stay
+per replica, so tag none. Next loads it outside the app's bundle and lifecycle, in builds too, so
+it imports no app code and makes its own table: `CACHE_DATABASE_URL` and `CACHE_AUTH_TOKEN` can
+point it at a database of its own, else it uses the app's, else it keeps to memory. Use it for
+what costs Turso rows or Last.fm calls to make again (settled bars, tops, album info, days), not
+for one replica's state (chat history follows its own `ChannelStore`).
 
 A cached function keeps its key across deploys only if its build manifest entry
 (`.next/server/server-reference-manifest.json`) has `durability`. That needs Turbopack to see every

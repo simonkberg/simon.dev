@@ -89,17 +89,6 @@ export const MIGRATIONS: readonly string[] = [
     PRIMARY KEY (page, slot)
   )`,
   `CREATE INDEX IF NOT EXISTS commentary_version_written_at ON commentary (version, written_at)`,
-  // "use cache: remote" entries, shared by replicas and deploys (app/lib/remoteCache.ts).
-  `CREATE TABLE IF NOT EXISTS cache_entries (
-    key TEXT PRIMARY KEY,
-    value TEXT NOT NULL,
-    tags TEXT NOT NULL,
-    stale INTEGER NOT NULL,
-    timestamp INTEGER NOT NULL,
-    revalidate INTEGER NOT NULL,
-    expires_at INTEGER
-  )`,
-  `CREATE INDEX IF NOT EXISTS cache_entries_expires_at ON cache_entries (expires_at)`,
 ];
 
 // Outside MIGRATIONS: the lock and the version list need these before it can run.
