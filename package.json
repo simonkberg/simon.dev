@@ -13,6 +13,7 @@
     "build": "next build --experimental-app-only",
     "dev": "next dev",
     "lint": "conc -g -c auto 'node:lint:*(!fix)'",
+    "lint:go": "gofmt -l app | (! grep .) && go vet ./app/api/now-playing.svg/*.go",
     "lint:fix": "node --run lint:oxlint:fix && node --run lint:oxfmt:fix",
     "lint:oxfmt": "oxfmt --check .",
     "lint:oxfmt:fix": "oxfmt .",
@@ -22,6 +23,7 @@
     "prepare": "husky && node --run typegen",
     "start": "next start",
     "test": "vitest",
+    "test:go": "go test ./app/api/now-playing.svg/*.go",
     "typegen": "SKIP_ENV_VALIDATION=1 next typegen"
   },
   "dependencies": {

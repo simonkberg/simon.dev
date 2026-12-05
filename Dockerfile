@@ -20,6 +20,9 @@ RUN --mount=type=cache,id=s/ef8993ce-cfd2-4811-8cd1-005564b52ee4-/root/.local/sh
 # Build the app
 FROM base AS builder
 WORKDIR /app
+# Next compiles the Go route handlers into one static binary, which the runner needs no Go for.
+COPY --from=golang:1.27.4-alpine@sha256:70bd7ddea8b6cbe5d6943cde279d6b67feb10cc924fb9100d1d8757c1575b280 /usr/local/go /usr/local/go
+ENV PATH=/usr/local/go/bin:$PATH
 ARG SESSION_SECRET
 ARG DISCORD_BOT_TOKEN
 ARG DISCORD_GUILD_ID
@@ -42,6 +45,7 @@ ENV NEXT_DEPLOYMENT_ID=${RAILWAY_GIT_COMMIT_SHA}
 # Turbopack cache is build-only and would just bloat the image.
 # Keyed by environment, since PR previews building into one cache corrupt it.
 RUN --mount=type=cache,id=s/ef8993ce-cfd2-4811-8cd1-005564b52ee4-${RAILWAY_ENVIRONMENT_ID}-/app/.next/cache,target=/app/.next/cache \
+    --mount=type=cache,id=s/ef8993ce-cfd2-4811-8cd1-005564b52ee4-/root/.cache/go-build,target=/root/.cache/go-build \
     node --run build && \
     cp -r /app/.next/cache /app/.next/build-cache && \
     rm -rf /app/.next/build-cache/turbopack

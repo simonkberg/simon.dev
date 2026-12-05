@@ -16,6 +16,7 @@ My personal website built with Next.js 16.
 Requirements:
 
 - pnpm, which installs the Node version in package.json
+- Go 1.24 or newer, for the Go route handler
 
 ```bash
 # Install pnpm if not already installed

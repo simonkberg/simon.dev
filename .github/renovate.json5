@@ -13,6 +13,8 @@
   pinDigest: { automerge: true },
   postUpdateOptions: ["pnpmDedupe"],
   packageRules: [
+    // CI's setup-go and the Dockerfile's golang image build the same Go routes.
+    { matchDepNames: ["go", "golang"], groupName: "go" },
     { matchDepTypes: ["packageManager"], automerge: true },
     // The Dockerfile copies pnpm from its image, so it moves with packageManager.
     // GHCR has no release dates, so take the newest for both and let npm's age hold the PR back:

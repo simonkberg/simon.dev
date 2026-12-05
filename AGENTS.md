@@ -22,6 +22,7 @@ This is a personal website built with Next.js 16 (App Router) that integrates wi
 
 - pnpm ([installation](https://pnpm.io/installation)). It follows `packageManager` and runs scripts on the
   Node that `devEngines.runtime` pins, downloading it on install.
+- Go 1.24 or newer on `PATH`, which `next dev` and `next build` need for Go route handlers.
 
 ## Development Commands
 
@@ -32,6 +33,7 @@ This is a personal website built with Next.js 16 (App Router) that integrates wi
 - `pnpm lint:fix` - Auto-fix Oxlint and Oxfmt issues
 - `pnpm test` - Run tests (auto-detects TTY; no `CI=true` prefix needed)
 - `pnpm test --coverage` - Run tests with coverage report
+- `pnpm test:go` - Run the Go route handler's tests (`pnpm lint` runs gofmt and go vet)
 
 > **Prefer `pnpm lint` and `pnpm lint:fix`** over individual commands (`lint:tsc`, `lint:oxlint`, `lint:oxfmt`). They run all checks in parallel and complete in seconds.
 
@@ -223,6 +225,12 @@ from `app/api/chat/sse/`), WakaTime, Last.fm and Anthropic. The non-obvious part
   `inlineCover` retries too, and a card draws a text sleeve.
   The listening share cards inline the 1x resizes from the replica's own `/_next/image`
   (`inlineCover`), since Satori fetches nothing from localhost, as JPEG or PNG: it draws no WebP backgrounds.
+- **Now playing badge:** `/api/now-playing.svg`, for Simon's GitHub profile, is a Go route
+  handler (`route.go`, `experimental.goRoutes`): one static binary that standalone copies, so
+  the runner needs no Go. It reads the mirror over Turso's HTTP pipeline itself, filling
+  `{environment}` as `env.ts` does. `badge.test.ts` holds its palette to panes' and runs its
+  SQL against the migrations, since Go can import neither. The Dockerfile copies Go from the
+  `golang` image.
 - **On this day:** `/listening/on-this-day`, a tab beside the periods, reads today's Stockholm
   date in each past year from the scrobble mirror; the home page teases the busiest year
   through the same cached call.
