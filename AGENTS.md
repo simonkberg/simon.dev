@@ -89,7 +89,9 @@ Key settings in `next.config.ts`:
 - `cacheComponents: true` — Next.js 16 Cache Components
 - `reactCompiler: true` — React Compiler (auto-memoization)
 - `typedRoutes: true` — type-safe `<Link>` hrefs
-- `experimental: { turbopackRustReactCompiler: true }` — native (Rust) React Compiler inside Turbopack
+- `experimental.turbopackRustReactCompiler` — native (Rust) React Compiler inside Turbopack
+- `experimental.imgOptSafeMode` — the image optimiser decodes Last.fm covers with sandboxed Rust decoders instead of sharp
+- `experimental.requestInsights` — dev only: a per-request timeline in the dev overlay and `TURBOPACK=1 next experimental-request-insights list` (without `TURBOPACK=1` the CLI rejects the Rust compiler option)
 
 > **`/` keeps cached data out of its static shell** by chaining the `"use cache"` calls on
 > `io()`, so the shell has no revalidate time and never goes stale. When a partially
@@ -506,3 +508,11 @@ agent — every line here is paid for on every run. Document only what an agent 
 readily infer from the codebase: commands, conventions, and the non-obvious decisions
 behind them. Leave out anything the code, types, or tests already say. When adding a
 section, look for one that has since become obsolete and remove it.
+
+<!-- BEGIN:nextjs-agent-upgrade -->
+
+## Next.js upgrade reminders
+
+Upgrade reminders emitted by this project's installed Next.js CLI during `next dev` or `next build` are part of the `experimental.agentUpgrade` workflow. Follow these reminders' instructions while respecting user instructions declining upgrades.
+
+<!-- END:nextjs-agent-upgrade -->
