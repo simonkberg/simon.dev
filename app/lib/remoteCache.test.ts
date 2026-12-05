@@ -136,6 +136,19 @@ describe("createRemoteCache", () => {
     );
   });
 
+  it("serves its stale entry when Turso fails to read", async () => {
+    const cache = createRemoteCache();
+    await cache.set("k", entry("hello"));
+    vi.advanceTimersByTime(900_000);
+    vi.mocked(query).mockImplementation(failQuery(sqlite(), "SELECT value"));
+
+    expect(await read(cache, "k")).toMatchObject({ text: "hello" });
+    expect(log.warn).toHaveBeenCalledWith(
+      expect.objectContaining({ key: "k" }),
+      "Failed to read a cache entry from Turso",
+    );
+  });
+
   it("keeps an entry in memory when Turso fails to write it", async () => {
     vi.mocked(query).mockImplementation(failQuery(sqlite(), "INSERT"));
     const cache = createRemoteCache();
