@@ -29,6 +29,7 @@ function serializeError(err: Error): Fields {
   };
   Object.assign(fields, err);
   if (err.cause !== undefined) fields["cause"] = err.cause;
+  if (err instanceof AggregateError) fields["errors"] = err.errors;
   return fields;
 }
 

@@ -80,6 +80,23 @@ describe("createLogger", () => {
     });
   });
 
+  it("keeps an AggregateError's errors", () => {
+    const { logger, json } = capture();
+
+    logger.error(
+      { err: new AggregateError([new Error("one")], "All failed") },
+      "Failed",
+    );
+
+    expect(json()[0]).toMatchObject({
+      err: {
+        type: "AggregateError",
+        message: "All failed",
+        errors: [{ message: "one" }],
+      },
+    });
+  });
+
   it("writes bigints as strings and cuts cycles, but keeps shared values", () => {
     const { logger, json } = capture();
     const loop: Record<string, unknown> = { id: 1n };
