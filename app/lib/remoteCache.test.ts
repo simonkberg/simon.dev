@@ -1,5 +1,7 @@
 // @vitest-environment node
 
+import { AsyncLocalStorage } from "node:async_hooks";
+
 import type { CacheEntry } from "next/cache";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -102,6 +104,25 @@ describe("createRemoteCache", () => {
     vi.advanceTimersByTime(120_000);
 
     expect(await cache.get("k", [])).toBeUndefined();
+  });
+
+  it("calls Turso outside the request it serves", async () => {
+    const request = new AsyncLocalStorage<string>();
+    const writer = createRemoteCache();
+    const reader = createRemoteCache();
+    const run = sqlite();
+    const stores: Array<string | undefined> = [];
+    vi.mocked(query).mockImplementation(async (statement) => {
+      stores.push(request.getStore());
+      return run(statement);
+    });
+
+    await request.run("request", async () => {
+      await writer.set("k", entry("hello"));
+      await reader.get("k", []);
+    });
+
+    expect(stores).toEqual([undefined, undefined]);
   });
 
   it("misses when Turso fails to read", async () => {

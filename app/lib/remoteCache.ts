@@ -1,4 +1,6 @@
 import "server-only";
+import { AsyncLocalStorage } from "node:async_hooks";
+
 import type { CacheEntry, CacheHandler } from "next/cache";
 import { LRUCache } from "next/dist/server/lib/lru-cache";
 import { z } from "zod";
@@ -94,6 +96,9 @@ export function createRemoteCache(memoryBytes = MEMORY_BYTES): CacheHandler {
   );
   const pending = new Map<string, Promise<unknown>>();
   const expirations = new Map<string, { stale: number; expired: number }>();
+  // Inside a request Next's fetch can hang to mark a prerender dynamic, so Turso is called
+  // from the context the handler was made in, at boot.
+  const outsideRequests = AsyncLocalStorage.snapshot();
 
   async function load(key: string): Promise<Stored | undefined> {
     await pending.get(key);
@@ -103,7 +108,7 @@ export function createRemoteCache(memoryBytes = MEMORY_BYTES): CacheHandler {
       cached = undefined;
     }
     if (cached && (isFresh(cached) || !isShared(cached))) return cached;
-    const stored = await readRow(key);
+    const stored = await outsideRequests(() => readRow(key));
     if (!stored || (cached && stored.timestamp <= cached.timestamp)) {
       return cached;
     }
@@ -159,7 +164,7 @@ export function createRemoteCache(memoryBytes = MEMORY_BYTES): CacheHandler {
       if (pending.get(key) === rendered) pending.delete(key);
       if (!entry || !isShared(entry)) return;
       try {
-        await writeRow(key, entry);
+        await outsideRequests(() => writeRow(key, entry));
       } catch (err) {
         log.warn({ err, key }, "Failed to write a cache entry to Turso");
       }
