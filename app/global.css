@@ -404,7 +404,7 @@
   --input-bleed: -2ch;
   --history-bleed: -1rem -2ch 0 0;
   /* Clears the heading the history bleeds under, so it fades there. */
-  --history-padding: calc(1rem + 4px) 4px 4px;
+  --history-padding: 0.5rem 4px 4px;
   --input-padding: 0.4rem 2ch 0.5rem;
   --prompt: "$";
   --buddy-size: 0.8rem;
