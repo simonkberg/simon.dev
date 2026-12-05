@@ -23,10 +23,9 @@ import {
   type ScrobbleBucket,
   monthBuckets,
   monthDayBuckets,
+  periodBuckets,
   periodStart,
   sameDayBuckets,
-  scrobbleBuckets,
-  yearBuckets,
 } from "@/lib/scrobbleBuckets";
 import {
   type ChartItem,
@@ -41,6 +40,7 @@ import {
   SETTLE_MS,
   topArtist,
   topArtists,
+  TOP_LIST,
   topPlayed,
 } from "@/lib/scrobbles";
 
@@ -78,8 +78,6 @@ export type GetTopTracksResult =
   | { status: "ok"; tracks: TopTrack[] }
   | { status: "error"; error: string };
 
-const TOP = 10;
-
 function historyDay(value: string, now: Date): Day {
   const day = inHistory(value, localDay(now));
   if (day === undefined) throw new Error(`Not a day of the history: ${value}`);
@@ -92,8 +90,7 @@ export type Span = Period | Month;
 /** What a span's top lists count: a period's chart until now, or the month from its first day of the history. */
 function spanRange(span: Span, now: Date) {
   if (isValidPeriod(span)) {
-    const from = span === "overall" ? new Date(0) : periodStart(span, now);
-    return { from, to: now };
+    return { from: periodStart(span, now), to: now };
   }
   // Server actions take any string, and each one is its own cache entry.
   const day = historyDay(firstOfMonth(span), now);
@@ -129,7 +126,7 @@ export async function getTopTracks(span: Span): Promise<GetTopTracksResult> {
 
   try {
     const tracks = ranked(
-      await topIn(span, (from, to) => topPlayed("track", from, to, TOP)),
+      await topIn(span, (from, to) => topPlayed("track", from, to, TOP_LIST)),
     );
     return { status: "ok", tracks };
   } catch (err) {
@@ -150,7 +147,7 @@ export async function getTopArtists(span: Span): Promise<GetTopArtistsResult> {
 
   try {
     const artists = ranked(
-      await topIn(span, (from, to) => topArtists(from, to, TOP)),
+      await topIn(span, (from, to) => topArtists(from, to, TOP_LIST)),
     );
     return { status: "ok", artists };
   } catch (err) {
@@ -225,9 +222,6 @@ export interface ScrobbleCount {
 export type GetScrobblesResult =
   | { status: "ok"; scrobbles: ScrobbleCount[] }
   | { status: "error"; error: string };
-
-const periodBuckets = (period: Period, now: Date) =>
-  period === "overall" ? yearBuckets(now) : scrobbleBuckets(period, now);
 
 const chartEnd = (buckets: readonly { to: Date }[]) =>
   Math.max(...buckets.map(({ to }) => to.getTime()));

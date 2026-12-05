@@ -7,12 +7,9 @@ import { z } from "zod";
 import {
   getDayPlays,
   getOnThisDay,
-  getScrobbles,
   getTopAlbums,
-  getTopArtistByBucket,
   getTopArtists,
   getTopTracks,
-  type Span,
 } from "@/actions/listening";
 import {
   buildSystem,
@@ -22,12 +19,14 @@ import {
   PERSONALITY,
 } from "@/lib/anthropic";
 import { cacheUntil } from "@/lib/cacheUntil";
+import { TOP_ALBUMS } from "@/lib/covers";
 import {
   type Day,
   dayStart,
   fullDayLabel,
   inHistory,
   localDay,
+  type Month,
   monthOf,
 } from "@/lib/dates";
 import { formatPlays } from "@/lib/formatNumber";
@@ -36,8 +35,23 @@ import { log } from "@/lib/log";
 import { buildMemoryContext, PUBLIC_CATEGORIES } from "@/lib/memory";
 import { topTrackPlays } from "@/lib/onThisDay";
 import { isValidPeriod, type Period, periodLabels } from "@/lib/periods";
-import { type BucketUnit, currentBucket } from "@/lib/scrobbleBuckets";
-import { hasSettled } from "@/lib/scrobbles";
+import {
+  type BucketUnit,
+  currentBucket,
+  periodBuckets,
+  periodStart,
+} from "@/lib/scrobbleBuckets";
+import {
+  type ChartItem,
+  countScrobbles,
+  hasSettled,
+  type Played,
+  SETTLE_MS,
+  TOP_LIST,
+  topArtist,
+  topArtists,
+  topPlayed,
+} from "@/lib/scrobbles";
 import { query } from "@/lib/turso";
 
 // Bump to have every page written again, after a change to the prompt.
@@ -97,14 +111,15 @@ const COMMENTARY_PROMPT = md`
 /** A listening page with a comment: a period, On this day, or a time travel day. */
 export type CommentaryPage = Period | "on-this-day" | Day;
 
-type Slot = { page: string; slot: string; end: Date | undefined };
+type Slot = { page: string; slot: string; start: Date; end: Date | undefined };
 
+// A period's take renews as each bar settles; all time's yearly bars would leave it a year old.
 const slotUnits = {
   "7day": "day",
   "on-this-day": "day",
-  "1month": "week",
-  "3month": "month",
-  "6month": "month",
+  "1month": "day",
+  "3month": "week",
+  "6month": "week",
   "12month": "month",
   overall: "month",
 } as const satisfies Record<Exclude<CommentaryPage, Day>, BucketUnit>;
@@ -116,12 +131,15 @@ const hasSlotUnit = (page: string): page is keyof typeof slotUnits =>
 export function slotOf(page: CommentaryPage, now: Date): Slot | undefined {
   if (hasSlotUnit(page)) {
     const unit = slotUnits[page];
-    const { from, to } = currentBucket(unit, now);
+    // A period's slot turns once its last bar has settled, keeping the one before until then.
+    const lag = isValidPeriod(page) ? SETTLE_MS : 0;
+    const { from, to } = currentBucket(unit, new Date(now.getTime() - lag));
     const day = localDay(from);
-    return { page, slot: unit === "month" ? monthOf(day) : day, end: to };
+    const slot = unit === "month" ? monthOf(day) : day;
+    return { page, slot, start: from, end: new Date(to.getTime() + lag) };
   }
   return hasSettled(dayStart(page, 1).getTime(), now)
-    ? { page: "day", slot: page, end: undefined }
+    ? { page: "day", slot: page, start: dayStart(page), end: undefined }
     : undefined;
 }
 
@@ -211,60 +229,72 @@ type Fact = string | false;
 const list = (tag: string, items: readonly string[], attributes = "") =>
   `<${tag}${attributes}>\n${items.map(escapeXml).join("\n")}\n</${tag}>`;
 
-async function spanFacts(span: Span): Promise<Fact[]> {
+const topLists = (
+  tracks: readonly Played[],
+  artists: readonly ChartItem[],
+  albums: readonly Played[],
+) => [
+  list(
+    "top_tracks",
+    tracks.map((t, i) => `${i + 1}. ${t.name} - ${t.artist}: ${t.playcount}`),
+  ),
+  list(
+    "top_artists",
+    artists.map((a, i) => `${i + 1}. ${a.name}: ${a.playcount}`),
+  ),
+  list(
+    "top_albums",
+    albums.map((a, i) => `${i + 1}. ${a.name} - ${a.artist}: ${a.playcount}`),
+  ),
+];
+
+async function monthFacts(month: Month): Promise<Fact[]> {
   const [tracks, artists, albums] = await Promise.all([
-    getTopTracks(span),
-    getTopArtists(span),
-    getTopAlbums(span),
+    getTopTracks(month),
+    getTopArtists(month),
+    getTopAlbums(month),
   ]);
-  return [
-    tracks.status === "ok" &&
-      list(
-        "top_tracks",
-        tracks.tracks.map(
-          (t) => `${t.rank}. ${t.name} - ${t.artist}: ${t.playcount}`,
-        ),
-      ),
-    artists.status === "ok" &&
-      list(
-        "top_artists",
-        artists.artists.map((a) => `${a.rank}. ${a.name}: ${a.playcount}`),
-      ),
-    albums.status === "ok" &&
-      list(
-        "top_albums",
-        albums.albums.map(
-          (a) => `${a.rank}. ${a.name} - ${a.artist}: ${a.playcount}`,
-        ),
-      ),
-  ];
+  if (
+    tracks.status === "error" ||
+    artists.status === "error" ||
+    albums.status === "error"
+  ) {
+    return [false];
+  }
+  return topLists(tracks.tracks, artists.artists, albums.albums);
 }
 
-async function periodFacts(period: Period): Promise<Fact[]> {
-  const [scrobbles, lanes, tops] = await Promise.all([
-    getScrobbles(period),
-    getTopArtistByBucket(period),
-    spanFacts(period),
-  ]);
-  if (scrobbles.status === "error" || lanes.status === "error") {
-    return [false, ...tops];
-  }
-  const artists = new Map(lanes.buckets.map((b) => [b.label, b.artist?.name]));
-  return [
-    list(
-      "scrobbles",
-      scrobbles.scrobbles.map(({ label, count, current }) =>
-        [
+/**
+ * A period's page as it stood when the slot began, so a take kept for the
+ * slot never rests on a bar that was still filling.
+ */
+async function periodFacts(period: Period, at: Date): Promise<Fact[]> {
+  const buckets = periodBuckets(period, at).filter(
+    (bucket) => bucket.from < at,
+  );
+  const from = periodStart(period, at);
+  const [bars, tracks, artists, albums] = await Promise.all([
+    Promise.all(
+      buckets.map(async ({ label, from, to }) => {
+        const end = to < at ? to : at;
+        const [count, artist] = await Promise.all([
+          countScrobbles(from, end),
+          topArtist(from, end),
+        ]);
+        return [
           `${label}: ${count}`,
-          artists.get(label) && `, mostly ${artists.get(label)}`,
-          current && " (so far)",
+          artist && `, mostly ${artist.name}`,
+          to > at && " (so far)",
         ]
           .filter(Boolean)
-          .join(""),
-      ),
+          .join("");
+      }),
     ),
-    ...tops,
-  ];
+    topPlayed("track", from, at, TOP_LIST),
+    topArtists(from, at, TOP_LIST),
+    topPlayed("album", from, at, TOP_ALBUMS),
+  ]);
+  return [list("scrobbles", bars), ...topLists(tracks, artists, albums)];
 }
 
 async function onThisDayFacts(): Promise<Fact[]> {
@@ -291,7 +321,7 @@ async function onThisDayFacts(): Promise<Fact[]> {
 async function dayFacts(day: Day): Promise<Fact[]> {
   const [plays, tops] = await Promise.all([
     getDayPlays(day),
-    spanFacts(monthOf(day)),
+    monthFacts(monthOf(day)),
   ]);
   return [
     plays.status === "ok" &&
@@ -305,13 +335,19 @@ async function dayFacts(day: Day): Promise<Fact[]> {
   ];
 }
 
+const sinceLabels = {
+  day: "today",
+  week: "this week",
+  month: "this month",
+} as const satisfies Record<(typeof slotUnits)[keyof typeof slotUnits], string>;
+
 function describe(page: CommentaryPage): string {
   if (isValidPeriod(page)) {
     const span =
       page === "overall"
         ? "all of Simon's listening"
         : `Simon's last ${periodLabels[page]}`;
-    return `${span}: scrobbles over time, with each bar's top artist, then his tops.`;
+    return `${span}, up to the start of ${sinceLabels[slotUnits[page]]}: scrobbles over time, with each bar's top artist, then his tops.`;
   }
   if (page === "on-this-day") {
     return "On this day: what Simon played on today's date in each year since he started, newest first.";
@@ -322,7 +358,7 @@ function describe(page: CommentaryPage): string {
 async function pageInput(page: CommentaryPage, slot: Slot): Promise<string> {
   const [facts, previous, recent] = await Promise.all([
     isValidPeriod(page)
-      ? periodFacts(page)
+      ? periodFacts(page, slot.start)
       : page === "on-this-day"
         ? onThisDayFacts()
         : dayFacts(page),

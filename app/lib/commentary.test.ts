@@ -4,9 +4,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   getDayPlays,
   getOnThisDay,
-  getScrobbles,
-  getTopAlbums,
-  getTopArtistByBucket,
   getTopArtists,
   getTopTracks,
 } from "@/actions/listening";
@@ -45,23 +42,6 @@ vi.mock(import("@/lib/locks"), async (importOriginal) => ({
 }));
 
 vi.mock(import("@/actions/listening"), () => ({
-  getScrobbles: vi.fn(async () => ({
-    status: "ok" as const,
-    scrobbles: [
-      { label: "Oct 25", count: 237, current: false },
-      { label: "Oct 31", count: 3, current: true },
-    ],
-  })),
-  getTopArtistByBucket: vi.fn(async () => ({
-    status: "ok" as const,
-    buckets: [
-      {
-        label: "Oct 25",
-        artist: { name: "The Mountain Goats", playcount: 90 },
-      },
-      { label: "Oct 31", artist: undefined },
-    ],
-  })),
   getTopTracks: vi.fn(async () => ({
     status: "ok" as const,
     tracks: [{ rank: 1, name: "Bones", artist: "Frog", playcount: 8 }],
@@ -110,6 +90,12 @@ function reply(text: string, end: LoopEnd = "end_turn") {
   vi.mocked(finalText).mockResolvedValue({ text, end });
 }
 
+const play = (at: string, artist: string, track: string, album: string) =>
+  query({
+    sql: "INSERT INTO scrobbles VALUES (?, ?, ?, ?)",
+    args: [new Date(at).getTime(), artist, track, album],
+  });
+
 const store = (
   page: string,
   slot: string,
@@ -146,18 +132,50 @@ describe("parsePage", () => {
 
 describe("slotOf", () => {
   it.each([
-    ["7day", "7day", "2026-10-31", "2026-10-31T23:00:00Z"],
-    ["on-this-day", "on-this-day", "2026-10-31", "2026-10-31T23:00:00Z"],
+    [
+      "7day",
+      "7day",
+      "2026-10-31",
+      "2026-10-30T23:00:00Z",
+      "2026-11-01T00:00:00Z",
+    ],
+    [
+      "on-this-day",
+      "on-this-day",
+      "2026-10-31",
+      "2026-10-30T23:00:00Z",
+      "2026-10-31T23:00:00Z",
+    ],
     // The week starts on Monday, and ends after summer time does.
-    ["1month", "1month", "2026-10-26", "2026-11-01T23:00:00Z"],
-    ["12month", "12month", "2026-10", "2026-10-31T23:00:00Z"],
-    ["2019-03-04", "day", "2019-03-04", undefined],
-  ] as const)("should give %s its slot", (page, key, slot, end) => {
+    [
+      "3month",
+      "3month",
+      "2026-10-26",
+      "2026-10-25T23:00:00Z",
+      "2026-11-02T00:00:00Z",
+    ],
+    [
+      "12month",
+      "12month",
+      "2026-10",
+      "2026-09-30T22:00:00Z",
+      "2026-11-01T00:00:00Z",
+    ],
+    ["2019-03-04", "day", "2019-03-04", "2019-03-03T23:00:00Z", undefined],
+  ] as const)("should give %s its slot", (page, key, slot, start, end) => {
     expect(slotOf(page, NOW)).toEqual({
       page: key,
       slot,
+      start: new Date(start),
       end: end === undefined ? undefined : new Date(end),
     });
+  });
+
+  it("should keep a period on its last slot while the bar that ended settles", () => {
+    // 00:30 on November 1st.
+    expect(slotOf("7day", new Date("2026-10-31T23:30:00Z"))?.slot).toBe(
+      "2026-10-31",
+    );
   });
 
   it("should leave a day without a slot while its plays come in", () => {
@@ -233,8 +251,23 @@ describe("writeCommentary", () => {
     reply("frog ate the week");
   });
 
-  it("should write a period's comment from its page and the last one", async () => {
+  it("should write a period's comment from its page as the slot began, and the last one", async () => {
     await store("7day", "2026-10-30", "goats <again>");
+    await play(
+      "2026-10-25T10:00:00Z",
+      "The Mountain Goats",
+      "Up the Wolves",
+      "The Sunset Tree",
+    );
+    await play(
+      "2026-10-25T10:05:00Z",
+      "The Mountain Goats",
+      "Up the Wolves",
+      "The Sunset Tree",
+    );
+    await play("2026-10-30T10:00:00Z", "Frog & Toad", "Bones", "Grimm Tales");
+    // Today's, which the slot started before.
+    await play("2026-10-31T10:00:00Z", "Smog", "Held", "Knock Knock");
 
     await expect(writeCommentary("7day")).resolves.toBe("frog ate the week");
 
@@ -248,19 +281,26 @@ describe("writeCommentary", () => {
       loop: "commentary",
     });
     expect(input()).toContain(
-      `<page description="Simon's last 7 days: scrobbles over time, with each bar's top artist, then his tops.">
+      `<page description="Simon's last 7 days, up to the start of today: scrobbles over time, with each bar's top artist, then his tops.">
 <scrobbles>
-Oct 25: 237, mostly The Mountain Goats
-Oct 31: 3 (so far)
+Oct 25: 2, mostly The Mountain Goats
+Oct 26: 0
+Oct 27: 0
+Oct 28: 0
+Oct 29: 0
+Oct 30: 1, mostly Frog &amp; Toad
 </scrobbles>
 <top_tracks>
-1. Bones - Frog: 8
+1. Up the Wolves - The Mountain Goats: 2
+2. Bones - Frog &amp; Toad: 1
 </top_tracks>
 <top_artists>
-1. Frog &amp; Toad: 76
+1. The Mountain Goats: 2
+2. Frog &amp; Toad: 1
 </top_artists>
 <top_albums>
-1. Grimm Tales - Frog: 39
+1. The Sunset Tree - The Mountain Goats: 2
+2. Grimm Tales - Frog &amp; Toad: 1
 </top_albums>
 </page>
 <previous slot="2026-10-30">goats &lt;again&gt;</previous>`,
@@ -275,12 +315,17 @@ Oct 31: 3 (so far)
     );
   });
 
-  it("should describe all time by its own words", async () => {
+  it("should describe all time, counting this year only up to the month", async () => {
+    await play("2026-09-29T10:00:00Z", "Smog", "Held", "Knock Knock");
+    // After the start of October, the month's slot.
+    await play("2026-10-02T10:00:00Z", "Smog", "Held", "Knock Knock");
+
     await writeCommentary("overall");
 
     expect(input()).toContain(
-      "<page description=\"all of Simon's listening: scrobbles",
+      "<page description=\"all of Simon's listening, up to the start of this month: scrobbles",
     );
+    expect(input()).toContain("2026: 1, mostly Smog (so far)\n</scrobbles>");
   });
 
   it("should write On this day from its years", async () => {
@@ -382,15 +427,20 @@ older
 
   it("should not store a comment that ran past its slot", async () => {
     vi.mocked(finalText).mockImplementation(async () => {
-      // Midnight in Stockholm passes while it writes.
-      vi.setSystemTime(new Date("2026-10-31T23:00:00Z"));
+      // The day's bar settles while it writes.
+      vi.setSystemTime(new Date("2026-11-01T00:00:00Z"));
       return { text: "frog ate the week", end: "end_turn" };
     });
 
     await expect(writeCommentary("7day")).resolves.toBe("frog ate the week");
     expect(await stored()).toEqual([]);
     expect(log.info).toHaveBeenCalledWith(
-      { page: "7day", slot: "2026-10-31", end: expect.any(Date) },
+      {
+        page: "7day",
+        slot: "2026-10-31",
+        start: expect.any(Date),
+        end: expect.any(Date),
+      },
       "Dropped commentary written past its slot",
     );
   });
@@ -427,21 +477,6 @@ describe("page facts", () => {
 
   it.each([
     [
-      "a period's chart",
-      "7day",
-      () => vi.mocked(getScrobbles).mockResolvedValueOnce(down),
-    ],
-    [
-      "a period's lanes",
-      "7day",
-      () => vi.mocked(getTopArtistByBucket).mockResolvedValueOnce(down),
-    ],
-    [
-      "a top list",
-      "7day",
-      () => vi.mocked(getTopAlbums).mockResolvedValueOnce(down),
-    ],
-    [
       "On this day's years",
       "on-this-day",
       () => vi.mocked(getOnThisDay).mockResolvedValueOnce(down),
@@ -462,6 +497,18 @@ describe("page facts", () => {
     await expect(writeCommentary(page)).rejects.toThrow(
       "Commentary is missing part of the page",
     );
+    expect(finalText).not.toHaveBeenCalled();
+    expect(await stored()).toEqual([]);
+  });
+
+  it("should write nothing when a period's plays fail to read", async () => {
+    const read = vi.mocked(query).getMockImplementation();
+    vi.mocked(query).mockImplementation(async (statement) => {
+      if (statement.sql.includes("FROM scrobbles")) throw new Error("down");
+      return read!(statement);
+    });
+
+    await expect(writeCommentary("7day")).rejects.toThrow("down");
     expect(finalText).not.toHaveBeenCalled();
     expect(await stored()).toEqual([]);
   });
