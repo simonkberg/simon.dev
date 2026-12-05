@@ -171,11 +171,13 @@ export async function prune(execute: Execute): Promise<void> {
 export function storeFromEnv(
   env: Record<string, string | undefined>,
 ): Store | undefined {
+  // As a pair, so a token never goes to the other database's host.
+  const own = env["CACHE_DATABASE_URL"] || env["CACHE_AUTH_TOKEN"];
+  const token = own ? env["CACHE_AUTH_TOKEN"] : env["TURSO_AUTH_TOKEN"];
   const url = environmentDatabase(
-    env["CACHE_DATABASE_URL"] ?? env["TURSO_DATABASE_URL"] ?? "",
+    (own ? env["CACHE_DATABASE_URL"] : env["TURSO_DATABASE_URL"]) ?? "",
     env["RAILWAY_ENVIRONMENT_NAME"],
   );
-  const token = env["CACHE_AUTH_TOKEN"] ?? env["TURSO_AUTH_TOKEN"];
   if (!url || !token || url.includes("{environment}")) return undefined;
   return sqlStore(tursoExecute(url, token));
 }
