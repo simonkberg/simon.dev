@@ -12,7 +12,6 @@
   "scripts": {
     "build": "next build --experimental-app-only",
     "dev": "next dev",
-    "eval": "vitest run --config vitest.eval.config.ts",
     "lint": "conc -g -c auto 'node:lint:*(!fix)'",
     "lint:fix": "node --run lint:oxlint:fix && node --run lint:oxfmt:fix",
     "lint:oxfmt": "oxfmt --check .",
