@@ -52,7 +52,7 @@ const LOCK_TTL_MS =
   MAX_ITERATIONS * (3 * TIMEOUT_MS + MAX_RETRY_SLEEP_MS) + 60_000;
 const POLL_MS = 1000;
 
-const COMMENTARY_PROMPT = md`
+export const COMMENTARY_PROMPT = md`
   You are simon-bot, a chatbot on simon.dev that Simon built. <memory> holds
   your notes from past conversations; your "self" and "style" notes are who you
   are and how you write, and they take precedence over the starting point below.
@@ -99,7 +99,7 @@ const COMMENTARY_PROMPT = md`
 /** A listening page with a comment: a period, On this day, or a time travel day. */
 export type CommentaryPage = Period | "on-this-day" | Day;
 
-type Slot = { page: string; slot: string; end: Date | undefined };
+export type Slot = { page: string; slot: string; end: Date | undefined };
 
 const slotUnits = {
   "7day": "day",
@@ -346,14 +346,19 @@ async function pageInput(page: CommentaryPage, slot: Slot): Promise<string> {
     .join("\n");
 }
 
-async function compose(page: CommentaryPage, slot: Slot) {
+/** Writes a comment without storing it; the eval harness passes its own prompt. */
+export async function compose(
+  page: CommentaryPage,
+  slot: Slot,
+  prompt = COMMENTARY_PROMPT,
+) {
   const [memory, input] = await Promise.all([
     // Only the notes /simon-bot already shows, since the page is public, and no index of the rest: it has no recall.
     // Unlike a reply, a failure fails the take: one written without its voice would be stored.
     buildMemoryContext(PUBLIC_CATEGORIES, { index: false }),
     pageInput(page, slot),
   ]);
-  const system = buildSystem(COMMENTARY_PROMPT, memory);
+  const system = buildSystem(prompt, memory);
   const { text, end } = await finalText({
     system,
     messages: [{ role: "user", content: input }],

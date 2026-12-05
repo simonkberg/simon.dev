@@ -14,3 +14,4 @@ tsconfig.tsbuildinfo
 coverage
 junit.xml
 docs/plans/
+evals/out
