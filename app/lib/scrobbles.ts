@@ -1,7 +1,9 @@
 import "server-only";
 import { z } from "zod";
 
+import type { DayInYear, TopOfDay } from "@/actions/listening";
 import { config } from "@/config";
+import { localDay } from "@/lib/dates";
 import { getGlobal, repeat } from "@/lib/global";
 import {
   bulk,
@@ -12,6 +14,7 @@ import {
 import { type Group, top } from "@/lib/listeningQuery";
 import { tryLock } from "@/lib/locks";
 import { log } from "@/lib/log";
+import { sameDayBuckets } from "@/lib/scrobbleBuckets";
 import { epochMs, flag } from "@/lib/sql";
 import { batch, query, type Statement, type Value } from "@/lib/turso";
 
@@ -244,6 +247,40 @@ export async function playsIn(from: Date, to: Date): Promise<Play[]> {
     rows: playSchema,
   });
   return rows;
+}
+
+function mostPlayed(
+  items: readonly string[],
+): [item: string, count: number] | undefined {
+  const counts = new Map<string, number>();
+  for (const item of items) counts.set(item, (counts.get(item) ?? 0) + 1);
+  // A map keeps first-seen order and sorting is stable, so ties go to the earliest.
+  return [...counts].sort((a, b) => b[1] - a[1])[0];
+}
+
+function topOfDay(played: readonly Play[]): TopOfDay | undefined {
+  const [artist] = mostPlayed(played.map((play) => play.artist)) ?? [];
+  const track = mostPlayed(
+    played.filter((play) => play.artist === artist).map((play) => play.track),
+  );
+  return artist === undefined || track === undefined
+    ? undefined
+    : { artist, track: track[0], plays: track[1] };
+}
+
+/** Today's Stockholm date in each past year, newest first. */
+export async function yearsOnThisDay(now: Date): Promise<DayInYear[]> {
+  return await Promise.all(
+    sameDayBuckets(now).map(async ({ label, from, to }) => {
+      const played = await playsIn(from, to);
+      return {
+        year: label,
+        day: localDay(from),
+        count: played.length,
+        top: topOfDay(played),
+      };
+    }),
+  );
 }
 
 export type { RecentTrack };

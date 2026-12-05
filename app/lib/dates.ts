@@ -55,6 +55,9 @@ const weekday = new Intl.DateTimeFormat("en-US", { timeZone, weekday: "long" });
 export const clockTime = (instant: Date) =>
   localDate(instant).toISOString().slice(0, 16).replace("T", " ");
 
+/** Stockholm's wall clock time of day, like "00:30". */
+export const timeOfDay = (instant: Date) => clockTime(instant).slice(11);
+
 /** The Stockholm date at `now`, as "YYYY-MM-DD". */
 export const localDay = (now: Date) => clockTime(now).slice(0, 10) as Day;
 
@@ -169,6 +172,12 @@ export const monthLabel = (month: Month) => monthFormat.format(new Date(month));
 export const monthOf = (day: Day) => day.slice(0, 7) as Month;
 
 /** The month's first day of the history: the first scrobble's month starts on that day. */
+/** When a "YYYY-MM" month ends: the next one's first midnight. */
+export function monthEnd(month: Month): Date {
+  const first = new Date(firstOfMonth(month));
+  return midnight(first.getUTCFullYear(), first.getUTCMonth() + 1, 1);
+}
+
 export const firstOfMonth = (month: Month): Day =>
   month === monthOf(firstDay) ? firstDay : `${month}-01`;
 

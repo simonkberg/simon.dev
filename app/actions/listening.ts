@@ -5,7 +5,6 @@ import { cacheLife, refresh } from "next/cache";
 import { cacheUntil } from "@/lib/cacheUntil";
 import { TOP_ALBUMS } from "@/lib/covers";
 import {
-  clockTime,
   type Day,
   type Month,
   dayLabel,
@@ -13,8 +12,9 @@ import {
   firstOfMonth,
   inHistory,
   localDay,
-  midnight,
+  monthEnd,
   nextMidnight,
+  timeOfDay,
 } from "@/lib/dates";
 import { albumGetInfo, type AlbumInfo, albumUrl, bulk } from "@/lib/lastfm";
 import { log } from "@/lib/log";
@@ -25,7 +25,6 @@ import {
   monthDayBuckets,
   periodBuckets,
   periodStart,
-  sameDayBuckets,
 } from "@/lib/scrobbleBuckets";
 import {
   type ChartItem,
@@ -42,6 +41,7 @@ import {
   topArtists,
   TOP_LIST,
   topPlayed,
+  yearsOnThisDay,
 } from "@/lib/scrobbles";
 
 export type GetRecentTracksResult =
@@ -94,9 +94,7 @@ function spanRange(span: Span, now: Date) {
   }
   // Server actions take any string, and each one is its own cache entry.
   const day = historyDay(firstOfMonth(span), now);
-  const first = new Date(day);
-  const [year, month] = [first.getUTCFullYear(), first.getUTCMonth()];
-  return { from: dayStart(day), to: midnight(year, month + 1, 1) };
+  return { from: dayStart(day), to: monthEnd(span) };
 }
 
 // A list reads every play in its span, and Turso bills rows read, so the longer ones are read once a day.
@@ -394,41 +392,12 @@ export type GetOnThisDayResult =
   | { status: "ok"; days: OnThisDay }
   | { status: "error"; error: string };
 
-function mostPlayed(
-  items: readonly string[],
-): [item: string, count: number] | undefined {
-  const counts = new Map<string, number>();
-  for (const item of items) counts.set(item, (counts.get(item) ?? 0) + 1);
-  // A map keeps first-seen order and sorting is stable, so ties go to the earliest.
-  return [...counts].sort((a, b) => b[1] - a[1])[0];
-}
-
-function topOfDay(played: readonly Play[]): TopOfDay | undefined {
-  const [artist] = mostPlayed(played.map((play) => play.artist)) ?? [];
-  const track = mostPlayed(
-    played.filter((play) => play.artist === artist).map((play) => play.track),
-  );
-  return artist === undefined || track === undefined
-    ? undefined
-    : { artist, track: track[0], plays: track[1] };
-}
-
 export async function getOnThisDay(): Promise<GetOnThisDayResult> {
   "use cache";
 
   try {
     const now = new Date();
-    const years = await Promise.all(
-      sameDayBuckets(now).map(async ({ label, from, to }) => {
-        const played = await playsIn(from, to);
-        return {
-          year: label,
-          day: localDay(from),
-          count: played.length,
-          top: topOfDay(played),
-        };
-      }),
-    );
+    const years = await yearsOnThisDay(now);
     // Every year shown has ended, so only the date changing can change them.
     cacheUntil(nextMidnight(now).getTime(), now);
     return { status: "ok", days: { date: dayLabel.format(now), years } };
@@ -464,7 +433,7 @@ export async function getDayPlays(date: Day): Promise<GetDayPlaysResult> {
       plays: played.map(({ track, artist, playedAt }) => ({
         name: track,
         artist,
-        time: clockTime(playedAt).slice(11),
+        time: timeOfDay(playedAt),
       })),
     };
   } catch (err) {

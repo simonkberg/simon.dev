@@ -5,13 +5,6 @@ import md from "string-dedent";
 import { z } from "zod";
 
 import {
-  getDayPlays,
-  getOnThisDay,
-  getTopAlbums,
-  getTopArtists,
-  getTopTracks,
-} from "@/actions/listening";
-import {
   buildSystem,
   escapeXml,
   LISTENING_TOOLS,
@@ -21,13 +14,17 @@ import {
 import { cacheUntil } from "@/lib/cacheUntil";
 import { TOP_ALBUMS } from "@/lib/covers";
 import {
+  addDays,
   type Day,
+  dayLabel,
   dayStart,
+  firstOfMonth,
   fullDayLabel,
   inHistory,
   localDay,
-  type Month,
+  monthEnd,
   monthOf,
+  timeOfDay,
 } from "@/lib/dates";
 import { formatPlays } from "@/lib/formatNumber";
 import { repeat } from "@/lib/global";
@@ -55,8 +52,10 @@ import {
   SETTLE_MS,
   TOP_LIST,
   topArtist,
+  playsIn,
   topArtists,
   topPlayed,
+  yearsOnThisDay,
 } from "@/lib/scrobbles";
 import { query } from "@/lib/turso";
 
@@ -246,8 +245,6 @@ export async function getCommentary(
   }
 }
 
-type Fact = string | false;
-
 const list = (tag: string, items: readonly string[], attributes = "") =>
   `<${tag}${attributes}>\n${items.map(escapeXml).join("\n")}\n</${tag}>`;
 
@@ -270,32 +267,25 @@ const topLists = (
   ),
 ];
 
-async function monthFacts(month: Month): Promise<Fact[]> {
+async function tops(from: Date, to: Date): Promise<string[]> {
   const [tracks, artists, albums] = await Promise.all([
-    getTopTracks(month),
-    getTopArtists(month),
-    getTopAlbums(month),
+    topPlayed("track", from, to, TOP_LIST),
+    topArtists(from, to, TOP_LIST),
+    topPlayed("album", from, to, TOP_ALBUMS),
   ]);
-  if (
-    tracks.status === "error" ||
-    artists.status === "error" ||
-    albums.status === "error"
-  ) {
-    return [false];
-  }
-  return topLists(tracks.tracks, artists.artists, albums.albums);
+  return topLists(tracks, artists, albums);
 }
 
 /**
  * A period's page as it stood when the slot began, so a take kept for the
  * slot never rests on a bar that was still filling.
  */
-async function periodFacts(period: Period, at: Date): Promise<Fact[]> {
+async function periodFacts(period: Period, at: Date): Promise<string[]> {
   const buckets = periodBuckets(period, at).filter(
     (bucket) => bucket.from < at,
   );
   const from = periodStart(period, at);
-  const [bars, tracks, artists, albums] = await Promise.all([
+  const [bars, top] = await Promise.all([
     Promise.all(
       buckets.map(async ({ label, from, to }) => {
         const end = to < at ? to : at;
@@ -312,48 +302,46 @@ async function periodFacts(period: Period, at: Date): Promise<Fact[]> {
           .join("");
       }),
     ),
-    topPlayed("track", from, at, TOP_LIST),
-    topArtists(from, at, TOP_LIST),
-    topPlayed("album", from, at, TOP_ALBUMS),
+    tops(from, at),
   ]);
-  return [list("scrobbles", bars), ...topLists(tracks, artists, albums)];
+  return [list("scrobbles", bars), ...top];
 }
 
-async function onThisDayFacts(): Promise<Fact[]> {
-  const result = await getOnThisDay();
+async function onThisDayFacts(at: Date): Promise<string[]> {
+  const years = await yearsOnThisDay(at);
   return [
-    result.status === "ok" &&
-      list(
-        "years",
-        result.days.years.map((day) =>
-          day.top
-            ? [
-                `${day.year}: ${formatPlays(day.count)} in all, the most by ${day.top.artist}, mostly ${day.top.track}`,
-                topTrackPlays(day),
-              ]
-                .filter(Boolean)
-                .join(" ")
-            : `${day.year}: nothing played`,
-        ),
-        ` date="${escapeXml(result.days.date)}"`,
+    list(
+      "years",
+      years.map((day) =>
+        day.top
+          ? [
+              `${day.year}: ${formatPlays(day.count)} in all, the most by ${day.top.artist}, mostly ${day.top.track}`,
+              topTrackPlays(day),
+            ]
+              .filter(Boolean)
+              .join(" ")
+          : `${day.year}: nothing played`,
       ),
+      ` date="${escapeXml(dayLabel.format(at))}"`,
+    ),
   ];
 }
 
-async function dayFacts(day: Day): Promise<Fact[]> {
-  const [plays, tops] = await Promise.all([
-    getDayPlays(day),
-    monthFacts(monthOf(day)),
+async function dayFacts(day: Day): Promise<string[]> {
+  const month = monthOf(day);
+  const [plays, monthTops] = await Promise.all([
+    playsIn(dayStart(day), dayStart(day, 1)),
+    tops(dayStart(firstOfMonth(month)), monthEnd(month)),
   ]);
   return [
-    plays.status === "ok" &&
-      list(
-        "plays",
-        plays.plays.map(
-          ({ time, name, artist }) => `${time} ${name} - ${artist}`,
-        ),
+    list(
+      "plays",
+      plays.map(
+        ({ playedAt, track, artist }) =>
+          `${timeOfDay(playedAt)} ${track} - ${artist}`,
       ),
-    !tops.includes(false) && `<month_tops>\n${tops.join("\n")}\n</month_tops>`,
+    ),
+    `<month_tops>\n${monthTops.join("\n")}\n</month_tops>`,
   ];
 }
 
@@ -382,15 +370,12 @@ async function pageInput(page: CommentaryPage, slot: Slot): Promise<string> {
     isValidPeriod(page)
       ? periodFacts(page, slot.start)
       : page === "on-this-day"
-        ? onThisDayFacts()
+        ? onThisDayFacts(slot.start)
         : dayFacts(page),
     // A day's slot is the day itself, so an earlier one is another day, not this page before.
     slot.page !== "day" && readPrevious(slot.page, slot.slot),
     readRecent(),
   ]);
-  // A comment is kept until its slot ends, a day's for good, so none is written from part of the page.
-  if (facts.includes(false))
-    throw new Error("Commentary is missing part of the page");
   return [
     `<page description="${escapeXml(describe(page))}">`,
     ...facts,
@@ -474,12 +459,16 @@ export async function writeCommentary(
   }
 }
 
-/** Writes each period's take as its slot turns, so visitors find it written. */
+/** Writes each page's take as its slot turns, and yesterday's once it settles, so visitors find them written. */
 export async function writeScheduled(owner: string): Promise<void> {
   const now = new Date();
-  // Periods only: the other pages read "use cache" actions, which run only inside a request.
+  const pages: CommentaryPage[] = [
+    ...periods,
+    "on-this-day",
+    addDays(localDay(now), -1),
+  ];
   // One at a time, so each take sees the last in <recent>.
-  for (const page of periods) {
+  for (const page of pages) {
     const slot = slotOf(page, now);
     if (slot === undefined) continue;
     if ((await readText(slot.page, slot.slot)) !== undefined) continue;
