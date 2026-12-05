@@ -51,10 +51,9 @@ export function tursoExecute(url: string, token: string): Execute {
         `Turso API error: ${response.status} ${response.statusText}`,
       );
     }
-    const { results } = (await response.json()) as {
-      results: PipelineResult[];
-    };
-    const [result] = results;
+    // A proxy's page answering 200 has no results, which reads as none.
+    const body = (await response.json()) as { results?: PipelineResult[] };
+    const result = body.results?.[0];
     if (result?.type !== "ok") {
       throw new Error(
         `Turso query error: ${result?.error.message ?? "no result"}`,
@@ -105,6 +104,7 @@ export function sqlStore(execute: Execute): Store {
   const setup = () => {
     ready ??= (async () => {
       for (const sql of SCHEMA) await execute(sql);
+      // Every replica prunes: an hourly indexed DELETE costs less than a lock round trip.
       setInterval(() => {
         prune(execute).catch((err: unknown) => {
           console.warn("Failed to prune the remote cache", err);

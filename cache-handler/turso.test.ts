@@ -107,12 +107,12 @@ describe("tursoExecute", () => {
   it.each([
     [
       "a statement's error",
-      [{ type: "error", error: { message: "no such table" } }],
+      { results: [{ type: "error", error: { message: "no such table" } }] },
       "no such table",
     ],
-    ["no result", [], "no result"],
-  ])("throws on %s", async (_, results, message) => {
-    server.use(http.post(PIPELINE, () => HttpResponse.json({ results })));
+    ["a body without results", {}, "no result"],
+  ])("throws on %s", async (_, body, message) => {
+    server.use(http.post(PIPELINE, () => HttpResponse.json(body)));
 
     await expect(
       tursoExecute("libsql://cache.turso.io", "token")("SELECT 1"),

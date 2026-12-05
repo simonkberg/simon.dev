@@ -215,6 +215,18 @@ describe("createCacheHandler", () => {
     expect(await read(cache, "k")).toMatchObject({ text: "slow" });
   });
 
+  it("keeps a newer render over an older one that finishes last", async () => {
+    const cache = replica();
+    const { promise, resolve } = Promise.withResolvers<CacheEntry>();
+    const older = cache.set("k", promise);
+    await cache.set("k", entry("new"));
+
+    resolve(await entry("old", { timestamp: NOW - 1000 }));
+    await older;
+
+    expect(await read(cache, "k")).toMatchObject({ text: "new" });
+  });
+
   it("waits for an entry being stored", async () => {
     const cache = replica();
     const { promise, resolve } = Promise.withResolvers<CacheEntry>();

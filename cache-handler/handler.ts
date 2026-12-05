@@ -81,7 +81,11 @@ export function createCacheHandler(
     try {
       const { value, ...rest } = await pendingEntry;
       const entry = { ...rest, value: await new Response(value).bytes() };
-      memory.set(key, entry);
+      // An older render finishing last mustn't replace a newer one, as in the store.
+      const current = memory.get(key);
+      if (!current || current.timestamp <= entry.timestamp) {
+        memory.set(key, entry);
+      }
       return entry;
     } catch (err) {
       // An entry whose render failed partway would serve a partial page.
