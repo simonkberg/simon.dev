@@ -46,6 +46,7 @@ import {
   countScrobbles,
   hasSettled,
   type Played,
+  SETTLE_MS,
   TOP_LIST,
   topArtist,
   topArtists,
@@ -130,10 +131,12 @@ const hasSlotUnit = (page: string): page is keyof typeof slotUnits =>
 export function slotOf(page: CommentaryPage, now: Date): Slot | undefined {
   if (hasSlotUnit(page)) {
     const unit = slotUnits[page];
-    const { from, to } = currentBucket(unit, now);
+    // A period's slot turns once its last bar has settled, keeping the one before until then.
+    const lag = isValidPeriod(page) ? SETTLE_MS : 0;
+    const { from, to } = currentBucket(unit, new Date(now.getTime() - lag));
     const day = localDay(from);
     const slot = unit === "month" ? monthOf(day) : day;
-    return { page, slot, start: from, end: to };
+    return { page, slot, start: from, end: new Date(to.getTime() + lag) };
   }
   return hasSettled(dayStart(page, 1).getTime(), now)
     ? { page: "day", slot: page, start: dayStart(page), end: undefined }

@@ -137,7 +137,7 @@ describe("slotOf", () => {
       "7day",
       "2026-10-31",
       "2026-10-30T23:00:00Z",
-      "2026-10-31T23:00:00Z",
+      "2026-11-01T00:00:00Z",
     ],
     [
       "on-this-day",
@@ -152,14 +152,14 @@ describe("slotOf", () => {
       "3month",
       "2026-10-26",
       "2026-10-25T23:00:00Z",
-      "2026-11-01T23:00:00Z",
+      "2026-11-02T00:00:00Z",
     ],
     [
       "12month",
       "12month",
       "2026-10",
       "2026-09-30T22:00:00Z",
-      "2026-10-31T23:00:00Z",
+      "2026-11-01T00:00:00Z",
     ],
     ["2019-03-04", "day", "2019-03-04", "2019-03-03T23:00:00Z", undefined],
   ] as const)("should give %s its slot", (page, key, slot, start, end) => {
@@ -169,6 +169,13 @@ describe("slotOf", () => {
       start: new Date(start),
       end: end === undefined ? undefined : new Date(end),
     });
+  });
+
+  it("should keep a period on its last slot while the bar that ended settles", () => {
+    // 00:30 on November 1st.
+    expect(slotOf("7day", new Date("2026-10-31T23:30:00Z"))?.slot).toBe(
+      "2026-10-31",
+    );
   });
 
   it("should leave a day without a slot while its plays come in", () => {
@@ -420,8 +427,8 @@ older
 
   it("should not store a comment that ran past its slot", async () => {
     vi.mocked(finalText).mockImplementation(async () => {
-      // Midnight in Stockholm passes while it writes.
-      vi.setSystemTime(new Date("2026-10-31T23:00:00Z"));
+      // The day's bar settles while it writes.
+      vi.setSystemTime(new Date("2026-11-01T00:00:00Z"));
       return { text: "frog ate the week", end: "end_turn" };
     });
 
