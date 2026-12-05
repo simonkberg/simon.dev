@@ -159,6 +159,22 @@ describe("createRemoteCache", () => {
     expect(await reading).toMatchObject({ text: "hello" });
   });
 
+  it("serves an entry from memory while Turso is still writing it", async () => {
+    const run = sqlite();
+    const { promise: written, resolve: finish } = Promise.withResolvers<void>();
+    vi.mocked(query).mockImplementation(async (statement) => {
+      if (statement.sql.startsWith("INSERT")) await written;
+      return run(statement);
+    });
+    const cache = createRemoteCache();
+
+    const storing = cache.set("k", entry("hello"));
+
+    expect(await read(cache, "k")).toMatchObject({ text: "hello" });
+    finish();
+    await storing;
+  });
+
   it("keeps a short-lived entry to memory", async () => {
     const cache = createRemoteCache();
 

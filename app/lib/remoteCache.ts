@@ -84,7 +84,7 @@ export function createRemoteCache(memoryBytes = MEMORY_BYTES): CacheHandler {
     memoryBytes,
     (entry) => entry.value.byteLength,
   );
-  const pending = new Map<string, Promise<void>>();
+  const pending = new Map<string, Promise<unknown>>();
   const expirations = new Map<string, { stale: number; expired: number }>();
 
   async function load(key: string): Promise<Stored | undefined> {
@@ -99,23 +99,19 @@ export function createRemoteCache(memoryBytes = MEMORY_BYTES): CacheHandler {
     return stored;
   }
 
-  async function store(key: string, pendingEntry: Promise<CacheEntry>) {
-    let entry: Stored;
+  async function render(
+    key: string,
+    pendingEntry: Promise<CacheEntry>,
+  ): Promise<Stored | undefined> {
     try {
       const { value, ...rest } = await pendingEntry;
-      entry = { ...rest, value: await new Response(value).bytes() };
+      const entry = { ...rest, value: await new Response(value).bytes() };
+      memory.set(key, entry);
+      return entry;
     } catch (err) {
       // An entry whose render failed partway would serve a partial page.
       log.warn({ err, key }, "Didn't cache an entry that failed to render");
-      return;
-    }
-    memory.set(key, entry);
-    if (entry.value.byteLength > MAX_ROW_BYTES) return;
-    if (entry.revalidate < MIN_SHARED_SECONDS) return;
-    try {
-      await writeRow(key, entry);
-    } catch (err) {
-      log.warn({ err, key }, "Failed to write a cache entry to Turso");
+      return undefined;
     }
   }
 
@@ -144,11 +140,18 @@ export function createRemoteCache(memoryBytes = MEMORY_BYTES): CacheHandler {
     },
 
     async set(key, pendingEntry) {
-      const write = store(key, pendingEntry).finally(() => {
-        if (pending.get(key) === write) pending.delete(key);
-      });
-      pending.set(key, write);
-      await write;
+      const rendered = render(key, pendingEntry);
+      pending.set(key, rendered);
+      const entry = await rendered;
+      // Reads wait only for the render: the Turso write needn't hold them up.
+      if (pending.get(key) === rendered) pending.delete(key);
+      if (!entry || entry.value.byteLength > MAX_ROW_BYTES) return;
+      if (entry.revalidate < MIN_SHARED_SECONDS) return;
+      try {
+        await writeRow(key, entry);
+      } catch (err) {
+        log.warn({ err, key }, "Failed to write a cache entry to Turso");
+      }
     },
 
     async refreshTags() {},
