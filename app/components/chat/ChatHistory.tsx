@@ -30,7 +30,7 @@ function setTabStop(root: Element, id: string | undefined) {
   }
 }
 
-// Marks the edges with more to scroll, to fade. Not a CSS scroll timeline: browsers disagree on where a column-reverse one starts.
+// Not a CSS scroll timeline: browsers disagree on where a column-reverse one starts.
 function fadeEdges(scroller: HTMLDivElement) {
   const update = () => {
     // A column-reverse scroller's scrollTop runs from 0 at the bottom to negative above.
