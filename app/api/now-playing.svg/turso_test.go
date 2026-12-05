@@ -88,6 +88,13 @@ func TestLatestPlay(t *testing.T) {
 		}
 	})
 
+	t.Run("missing columns", func(t *testing.T) {
+		serveTurso(t, http.StatusOK, rows(artist))
+		if _, err := latestPlay(context.Background()); err == nil || !strings.Contains(err.Error(), "4 columns") {
+			t.Errorf("err = %v, want a column count error", err)
+		}
+	})
+
 	t.Run("http error", func(t *testing.T) {
 		serveTurso(t, http.StatusUnauthorized, "")
 		if _, err := latestPlay(context.Background()); err == nil || !strings.Contains(err.Error(), "401") {

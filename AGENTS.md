@@ -30,7 +30,7 @@ This is a personal website built with Next.js 16 (App Router) that integrates wi
 - `pnpm build` - Build production bundle (requires all environment variables)
 - `pnpm start` - Start production server
 - `pnpm lint` - Run TypeScript, Oxlint, and Oxfmt checks
-- `pnpm lint:fix` - Auto-fix Oxlint and Oxfmt issues
+- `pnpm lint:fix` - Auto-fix Oxlint, Oxfmt and gofmt issues
 - `pnpm test` - Run tests (auto-detects TTY; no `CI=true` prefix needed)
 - `pnpm test --coverage` - Run tests with coverage report
 - `pnpm test:go` - Run the Go route handler's tests (`pnpm lint` runs gofmt and go vet)

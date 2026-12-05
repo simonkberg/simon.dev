@@ -57,6 +57,9 @@ func latestPlay(ctx context.Context) (*play, error) {
 		return nil, err
 	}
 	row := rows[0]
+	if len(row) < 4 {
+		return nil, fmt.Errorf("expected 4 columns, got %d", len(row))
+	}
 	p := &play{Artist: text(row[1]), Track: text(row[2]), Album: text(row[3])}
 	if row[0].Type == "integer" {
 		ms, err := strconv.ParseInt(text(row[0]), 10, 64)
