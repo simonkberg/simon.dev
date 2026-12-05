@@ -105,7 +105,6 @@ export function levelFrom(
 
 const isDev = process.env.NODE_ENV === "development";
 
-/** One JSON line per entry, so Railway indexes it. */
 export const log = createLogger({
   level: levelFrom(process.env["LOG_LEVEL"], isDev),
   pretty: isDev,
