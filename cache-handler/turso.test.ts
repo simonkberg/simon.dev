@@ -66,12 +66,12 @@ describe("tursoExecute", () => {
       }),
     );
 
-    const rows = await tursoExecute("libsql://cache.turso.io/", "token")(
-      "SELECT ?, ?, ?, ?",
-      [1, 1.5, "a", null],
-    );
+    const results = await tursoExecute(
+      "libsql://cache.turso.io/",
+      "token",
+    )([{ sql: "SELECT ?, ?, ?, ?", args: [1, 1.5, "a", null] }]);
 
-    expect(rows).toEqual([{ n: 1, f: 1.5, t: "a", x: null }]);
+    expect(results).toEqual([[{ n: 1, f: 1.5, t: "a", x: null }]]);
     expect(request).toEqual({
       authorization: "Bearer token",
       body: {
@@ -100,7 +100,7 @@ describe("tursoExecute", () => {
     );
 
     await expect(
-      tursoExecute("libsql://cache.turso.io", "token")("SELECT 1"),
+      tursoExecute("libsql://cache.turso.io", "token")([{ sql: "SELECT 1" }]),
     ).rejects.toThrow("Turso API error: 500");
   });
 
@@ -115,7 +115,7 @@ describe("tursoExecute", () => {
     server.use(http.post(PIPELINE, () => HttpResponse.json(body)));
 
     await expect(
-      tursoExecute("libsql://cache.turso.io", "token")("SELECT 1"),
+      tursoExecute("libsql://cache.turso.io", "token")([{ sql: "SELECT 1" }]),
     ).rejects.toThrow(`Turso query error: ${message}`);
   });
 });
@@ -123,10 +123,16 @@ describe("tursoExecute", () => {
 describe("sqlStore", () => {
   let execute: Execute;
 
+  let sqlite: Execute;
+  const keys = async () =>
+    (await sqlite([{ sql: "SELECT key FROM cache_entries ORDER BY key" }]))[0];
+
   beforeEach(() => {
-    vi.useFakeTimers({ now: NOW });
+    // setImmediate stays real: the store sends its writes on it.
+    vi.useFakeTimers({ now: NOW, toFake: ["Date", "setInterval"] });
     vi.spyOn(console, "warn").mockImplementation(() => {});
-    execute = vi.fn(createSqliteExecute());
+    sqlite = createSqliteExecute();
+    execute = vi.fn(sqlite);
   });
 
   it("makes its table once, then reads what it wrote", async () => {
@@ -140,12 +146,70 @@ describe("sqlStore", () => {
     expect(
       vi
         .mocked(execute)
-        .mock.calls.filter(([sql]) => sql.startsWith("CREATE TABLE")),
+        .mock.calls.filter(([statements]) =>
+          statements.some(({ sql }) => sql.startsWith("CREATE TABLE")),
+        ),
     ).toHaveLength(1);
   });
 
+  it("sends the writes made together in one request", async () => {
+    const store = sqlStore(execute);
+    await store.read("k");
+    vi.mocked(execute).mockClear();
+
+    await Promise.all([store.write("a", stored), store.write("b", stored)]);
+
+    expect(execute).toHaveBeenCalledOnce();
+    expect(await keys()).toEqual([{ key: "a" }, { key: "b" }]);
+  });
+
+  it("splits a batch past its statement or byte budget", async () => {
+    const store = sqlStore(execute);
+    await store.read("k");
+    vi.mocked(execute).mockClear();
+    const large = { ...stored, value: new Uint8Array(1024 * 1024) };
+
+    await Promise.all([
+      ...Array.from({ length: 101 }, (_, index) =>
+        store.write(`k${index}`, stored),
+      ),
+      store.write("large1", large),
+      store.write("large2", large),
+    ]);
+
+    expect(
+      vi.mocked(execute).mock.calls.map(([statements]) => statements.length),
+    ).toEqual([100, 2, 1]);
+  });
+
+  it("fails each write of a batch that fails", async () => {
+    const store = sqlStore(execute);
+    await store.read("k");
+    vi.mocked(execute).mockRejectedValueOnce(new Error("boom"));
+
+    const writes = await Promise.allSettled([
+      store.write("a", stored),
+      store.write("b", stored),
+    ]);
+
+    expect(writes.map(({ status }) => status)).toEqual([
+      "rejected",
+      "rejected",
+    ]);
+  });
+
+  it("stores whole milliseconds", async () => {
+    const store = sqlStore(execute);
+
+    await store.write("k", { ...stored, timestamp: NOW + 0.6 });
+
+    expect(await store.read("k")).toMatchObject({
+      timestamp: NOW,
+      expire: 3600,
+    });
+  });
+
   it("tries making its table again after a failure", async () => {
-    const sqlite = createSqliteExecute();
     vi.mocked(execute)
       .mockRejectedValueOnce(new Error("boom"))
       .mockImplementation(sqlite);
@@ -163,17 +227,16 @@ describe("sqlStore", () => {
     vi.advanceTimersByTime(60 * 60 * 1000);
 
     await vi.waitFor(async () => {
-      expect(await execute("SELECT key FROM cache_entries")).toEqual([
-        { key: "new" },
-      ]);
+      expect(await keys()).toEqual([{ key: "new" }]);
     });
   });
 
   it("logs a prune that fails", async () => {
-    const sqlite = createSqliteExecute();
-    vi.mocked(execute).mockImplementation(async (sql, args) => {
-      if (sql.startsWith("DELETE")) throw new Error("boom");
-      return sqlite(sql, args);
+    vi.mocked(execute).mockImplementation(async (statements) => {
+      if (statements.some(({ sql }) => sql.startsWith("DELETE"))) {
+        throw new Error("boom");
+      }
+      return sqlite(statements);
     });
     await sqlStore(execute).read("k");
 
@@ -181,8 +244,7 @@ describe("sqlStore", () => {
 
     await vi.waitFor(() => {
       expect(console.warn).toHaveBeenCalledWith(
-        "Failed to prune the remote cache",
-        expect.any(Error),
+        "Failed to prune the remote cache: Error: boom",
       );
     });
   });
@@ -190,7 +252,7 @@ describe("sqlStore", () => {
 
 describe("prune", () => {
   it("deletes only the entries past their expiry", async () => {
-    vi.useFakeTimers({ now: NOW });
+    vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
     const execute = createSqliteExecute();
     const store = sqlStore(execute);
     await store.write("old", { ...stored, expire: 60 });
@@ -199,8 +261,8 @@ describe("prune", () => {
 
     await prune(execute);
 
-    expect(await execute("SELECT key FROM cache_entries")).toEqual([
-      { key: "forever" },
+    expect(await execute([{ sql: "SELECT key FROM cache_entries" }])).toEqual([
+      [{ key: "forever" }],
     ]);
   });
 });
@@ -269,7 +331,10 @@ describe("storeFromEnv", () => {
       }),
     );
 
-    await storeFromEnv(env)?.read("k");
+    // Where the request went is all this checks.
+    await storeFromEnv(env)
+      ?.read("k")
+      .catch(() => {});
 
     expect(requests).toContainEqual({ url, authorization });
   });

@@ -64,7 +64,7 @@ export function createCacheHandler(
     try {
       stored = await outsideRequests(() => store.read(key));
     } catch (err) {
-      console.warn(`Failed to read cache entry ${key}`, err);
+      console.warn(`Failed to read cache entry ${key}: ${String(err)}`);
       return cached;
     }
     if (!stored || (cached && stored.timestamp <= cached.timestamp)) {
@@ -122,7 +122,7 @@ export function createCacheHandler(
       try {
         await outsideRequests(() => store.write(key, entry));
       } catch (err) {
-        console.warn(`Failed to write cache entry ${key}`, err);
+        console.warn(`Failed to write cache entry ${key}: ${String(err)}`);
       }
     },
 

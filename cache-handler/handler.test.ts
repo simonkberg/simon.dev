@@ -17,11 +17,12 @@ let execute: Execute;
 let store: Store;
 
 beforeEach(() => {
-  vi.useFakeTimers({ now: NOW });
+  // setImmediate stays real: the store sends its writes on it.
+  vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
   vi.spyOn(console, "warn").mockImplementation(() => {});
   sqlite = createSqliteExecute();
   execute = vi.fn(sqlite);
-  store = sqlStore((sql, args) => execute(sql, args));
+  store = sqlStore((statements) => execute(statements));
 });
 
 // A replica of its own, sharing the store.
@@ -29,9 +30,11 @@ const replica = (memoryBytes?: number) =>
   createCacheHandler(store, memoryBytes);
 
 function failing(prefix: string): void {
-  vi.mocked(execute).mockImplementation(async (sql, args) => {
-    if (sql.trimStart().startsWith(prefix)) throw new Error("boom");
-    return sqlite(sql, args);
+  vi.mocked(execute).mockImplementation(async (statements) => {
+    if (statements.some(({ sql }) => sql.trimStart().startsWith(prefix))) {
+      throw new Error("boom");
+    }
+    return sqlite(statements);
   });
 }
 
@@ -122,9 +125,9 @@ describe("createCacheHandler", () => {
     const writer = replica();
     const reader = replica();
     const stores: Array<string | undefined> = [];
-    vi.mocked(execute).mockImplementation(async (sql, args) => {
+    vi.mocked(execute).mockImplementation(async (statements) => {
       stores.push(request.getStore());
-      return sqlite(sql, args);
+      return sqlite(statements);
     });
 
     await request.run("request", async () => {
@@ -141,8 +144,7 @@ describe("createCacheHandler", () => {
 
     expect(await replica().get("k", [])).toBeUndefined();
     expect(console.warn).toHaveBeenCalledWith(
-      "Failed to read cache entry k",
-      expect.any(Error),
+      "Failed to read cache entry k: Error: boom",
     );
   });
 
@@ -163,8 +165,7 @@ describe("createCacheHandler", () => {
 
     expect(await read(cache, "k")).toMatchObject({ text: "hello" });
     expect(console.warn).toHaveBeenCalledWith(
-      "Failed to write cache entry k",
-      expect.any(Error),
+      "Failed to write cache entry k: Error: boom",
     );
   });
 
@@ -241,9 +242,11 @@ describe("createCacheHandler", () => {
 
   it("serves an entry from memory while the store is still writing it", async () => {
     const { promise: written, resolve: finish } = Promise.withResolvers<void>();
-    vi.mocked(execute).mockImplementation(async (sql, args) => {
-      if (sql.trimStart().startsWith("INSERT")) await written;
-      return sqlite(sql, args);
+    vi.mocked(execute).mockImplementation(async (statements) => {
+      if (statements.some(({ sql }) => sql.trimStart().startsWith("INSERT"))) {
+        await written;
+      }
+      return sqlite(statements);
     });
     const cache = replica();
 
