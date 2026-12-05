@@ -255,11 +255,11 @@ from `app/api/chat/sse/`), WakaTime, Last.fm and Anthropic. The non-obvious part
   takes traffic and the previous deploy keeps serving. Migrations retry with backoff until
   they apply, so a Turso blip at boot delays a deploy instead of failing it. The bot starts
   only after, since it hears Discord before the replica takes traffic.
-- **Logging:** pino, one JSON line per entry so Railway indexes it. Code logs through `log`
-  (`app/lib/log.ts`), which forwards to the pino logger `instrumentation.ts` starts
-  (`app/lib/logger.ts`), or to `console` before it has. `instrumentation.ts` also bridges
-  `console.*` into pino, so Next's own errors (and its `NEXT_PRIVATE_DEBUG_CACHE` output)
-  arrive structured too; `LOG_LEVEL` filters both.
+- **Logging:** `log` (`app/lib/log.ts`) writes one JSON line per entry to stdout so Railway
+  indexes it (coloured lines in dev). Our own rather than pino, whose transport code reads
+  `process.env` dynamically and so costs every cached function its durable key.
+  `instrumentation.ts` bridges `console.*` into it, so Next's own errors (and its
+  `NEXT_PRIVATE_DEBUG_CACHE` output) arrive structured too; `LOG_LEVEL` filters both.
 - **simon-bot:** `app/lib/anthropic.ts` calls Claude Haiku 5.5 (adaptive thinking, `medium` effort for replies,
   `high` for reflection) with raw `fetch`, no SDK; a "simon-bot" mention triggers it. It starts once at
   server boot from `instrumentation.ts` — one long-lived Gateway subscription, not
@@ -362,8 +362,8 @@ Use `"minutes"` for frequently-changing data from an API, `"hours"` for aggregat
 
 A cached function keeps its key across deploys only if its build manifest entry
 (`.next/server/server-reference-manifest.json`) has `durability`. That needs Turbopack to see every
-environment variable its imports read, so read each by name, as `env.ts` does: `process.env[name]`,
-`Object.entries(process.env)` and pino (kept to `instrumentation.ts`) all lose it. The key then
+environment variable its imports read, so read each by name, as `env.ts` does: `process.env[name]`
+and `Object.entries(process.env)`, in our code or a package's, lose it. The key then
 holds those variables' values, so rotating a secret starts the cache over.
 
 ### Promise Props with `use()` Hook
