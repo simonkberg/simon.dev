@@ -225,6 +225,7 @@
 
   --input-bleed: 0;
   --history-bleed: 0;
+  --history-padding: 0;
   --input-rule: 1px solid var(--rule);
   --prompt-weight: normal;
   --buddy-size: inherit;
@@ -390,7 +391,6 @@
   --control-maximize: "z";
   --status-dot: inline-block;
 
-  --history-padding: 1.25rem 0.75rem;
   --reply-glyph: "";
   --reply-glyph-left: -1.5ch;
   --reply-glyph-top: 0.5lh;
@@ -402,7 +402,9 @@
   --user-chroma: 0.15;
   --meta-size: 0.8rem;
   --input-bleed: -2ch;
-  --history-bleed: -1rem -2ch 0 0;
+  /* Under the heading, so messages fade there, and out to the section's edges. */
+  --history-bleed: -1rem -2ch 0 -2ch;
+  --history-padding: 0.5rem 2ch 0.4rem;
   --input-padding: 0.4rem 2ch 0.5rem;
   --prompt: "$";
   --buddy-size: 0.8rem;
@@ -536,6 +538,8 @@
   --terminal-border: 1px solid var(--rule);
   --terminal-radius: 3px;
   --terminal-inset: 0 1rem;
+  --history-bleed: 0 -1rem;
+  --history-padding: 0.6rem 1rem;
   --topbar-gap: 1ch;
   --topbar-padding: 0.4rem 1rem;
   --topbar-rule: 1px solid var(--rule);
@@ -546,7 +550,6 @@
   --controls-push: auto;
 
   --fade: 1rem;
-  --history-padding: 0.75rem;
   --message-gap: 0.35rem;
   --reply-margin: 0.15rem 0 0 0.5ch;
   --reply-padding: 2ch;
@@ -679,6 +682,8 @@
   --terminal-border: 1px solid var(--ink);
   --terminal-height: 25rem;
   --terminal-inset: 0 1ch;
+  --history-bleed: 0 -1ch;
+  --history-padding: 0.25lh 1ch;
   --topbar-justify: flex-end;
   --topbar-gap: 1.5ch;
   --topbar-padding: 0 1ch;
@@ -691,7 +696,6 @@
   --control-hover-bg: var(--ground);
 
   --fade: 0.5lh;
-  --history-padding: 0.5lh;
   --reply-margin: 0 0 0 3ch;
   --reply-glyph: "└─";
   --reply-glyph-left: -2.5ch;
@@ -1070,7 +1074,7 @@ section:has(> .terminal) {
   overflow: hidden;
   text-overflow: ellipsis;
   transition: color 0.15s;
-  /* Above a chat history bleeding into its section's padding, fade included. */
+  /* Above a chat history bleeding into its section's padding. */
   z-index: 2;
 
   &::before {
@@ -2298,34 +2302,24 @@ ul {
   }
 }
 
+@property --fade-above {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --fade-below {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
 .chat-history {
-  position: relative;
   display: flex;
   flex-direction: column;
   flex: 1 1 auto;
   margin: var(--history-bleed);
   overflow: hidden;
-
-  &::before,
-  &::after {
-    content: "";
-    position: absolute;
-    z-index: 1;
-    left: 0;
-    right: 0;
-    height: var(--fade);
-    pointer-events: none;
-  }
-
-  &::before {
-    top: 0;
-    background: linear-gradient(var(--surface), transparent);
-  }
-
-  &::after {
-    bottom: 0;
-    background: linear-gradient(transparent, var(--surface));
-  }
 
   > .scrollable {
     display: flex;
@@ -2333,12 +2327,27 @@ ul {
     overflow: hidden auto;
     scrollbar-width: thin;
     scrollbar-color: var(--rule) transparent;
+    mask-image: linear-gradient(
+      transparent,
+      #000 var(--fade-above),
+      #000 calc(100% - var(--fade-below)),
+      transparent
+    );
+    transition-property: --fade-above, --fade-below;
+    transition-duration: 0.15s;
+
+    &[data-more-above] {
+      --fade-above: var(--fade);
+    }
+
+    &[data-more-below] {
+      --fade-below: var(--fade);
+    }
 
     > .content {
       margin: 0;
-      padding-block: var(--history-padding);
-      /* Room for a focused message's outline, which the scroller would clip. */
-      padding-inline: 4px;
+      /* Insets the messages, not the scroller, so its scrollbar meets the frame. */
+      padding: var(--history-padding);
       animation-name: chat-appear;
 
       /* Longhands, since the minifier turns a nameless animation shorthand into none. */

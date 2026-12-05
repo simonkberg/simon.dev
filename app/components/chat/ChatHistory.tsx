@@ -30,6 +30,27 @@ function setTabStop(root: Element, id: string | undefined) {
   }
 }
 
+// Not a CSS scroll timeline: browsers disagree on where a column-reverse one starts.
+function fadeEdges(scroller: HTMLDivElement) {
+  const update = () => {
+    // A column-reverse scroller's scrollTop runs from 0 at the bottom to negative above.
+    const below = -scroller.scrollTop;
+    const above = scroller.scrollHeight - scroller.clientHeight - below;
+    scroller.toggleAttribute("data-more-above", above > 1);
+    scroller.toggleAttribute("data-more-below", below > 1);
+  };
+  update();
+  scroller.addEventListener("scroll", update, { passive: true });
+  const resized = new ResizeObserver(update);
+  for (const element of [scroller, ...scroller.children]) {
+    resized.observe(element);
+  }
+  return () => {
+    scroller.removeEventListener("scroll", update);
+    resized.disconnect();
+  };
+}
+
 interface ChatHistoryMessagesProps {
   messages: Message[];
   replyToId: string | null;
@@ -177,6 +198,15 @@ export const ChatHistory = ({
     return () => observer.disconnect();
   };
 
+  const scroller = (root: HTMLDivElement) => {
+    const stopRoving = rovingTabStop(root);
+    const stopFading = fadeEdges(root);
+    return () => {
+      stopRoving();
+      stopFading();
+    };
+  };
+
   const trackFocus = (event: FocusEvent<HTMLDivElement>) => {
     focus(event.target.closest<HTMLElement>(".chat-message")?.dataset["id"]);
   };
@@ -187,7 +217,7 @@ export const ChatHistory = ({
   return (
     <div className="chat-history">
       <div
-        ref={rovingTabStop}
+        ref={scroller}
         className="scrollable"
         role="presentation"
         onFocus={trackFocus}
