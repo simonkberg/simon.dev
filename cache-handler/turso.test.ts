@@ -163,11 +163,11 @@ describe("sqlStore", () => {
     expect(await keys()).toEqual([{ key: "a" }, { key: "b" }]);
   });
 
-  it("splits a batch past its statement or byte budget", async () => {
+  it("splits a batch past its statement or byte budget, counted as base64", async () => {
     const store = sqlStore(execute);
     await store.read("k");
     vi.mocked(execute).mockClear();
-    const large = { ...stored, value: new Uint8Array(1024 * 1024) };
+    const large = { ...stored, value: new Uint8Array(800 * 1024) };
 
     await Promise.all([
       ...Array.from({ length: 101 }, (_, index) =>

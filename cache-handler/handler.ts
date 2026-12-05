@@ -19,6 +19,11 @@ const MEMORY_BYTES = 50 * 1024 * 1024;
 const MAX_SHARED_BYTES = 1024 * 1024;
 // Shorter-lived entries stay in memory: a row read costs more than they save.
 const MIN_SHARED_SECONDS = 5 * 60;
+// After a failed read, lookups skip the store this long, so an outage costs one wait.
+const READ_BACKOFF_MS = 30 * 1000;
+
+/** How long `bytes` grow as base64, the form a store sends them in. */
+export const base64Bytes = (bytes: number) => Math.ceil(bytes / 3) * 4;
 
 const isFresh = (entry: Entry) =>
   entry.timestamp + entry.revalidate * 1000 > Date.now();
@@ -28,7 +33,7 @@ const isExpired = (entry: Entry) =>
 
 const isShared = (entry: Entry) =>
   entry.revalidate >= MIN_SHARED_SECONDS &&
-  Math.ceil(entry.value.byteLength / 3) * 4 <= MAX_SHARED_BYTES;
+  base64Bytes(entry.value.byteLength) <= MAX_SHARED_BYTES;
 
 /**
  * A `"use cache: remote"` handler: memory in front of an optional store. A stale memory
@@ -49,6 +54,7 @@ export function createCacheHandler(
   // Inside a request Next's fetch can hang to mark a prerender dynamic, so the store is
   // called from the context the handler was made in, as Next loads it.
   const outsideRequests = AsyncLocalStorage.snapshot();
+  let readsResumeAt = 0;
 
   async function load(key: string): Promise<Entry | undefined> {
     await pending.get(key);
@@ -57,13 +63,18 @@ export function createCacheHandler(
       memory.remove(key);
       cached = undefined;
     }
-    if (!store || (cached && (isFresh(cached) || !isShared(cached)))) {
+    if (
+      !store ||
+      Date.now() < readsResumeAt ||
+      (cached && (isFresh(cached) || !isShared(cached)))
+    ) {
       return cached;
     }
     let stored: Entry | undefined;
     try {
       stored = await outsideRequests(() => store.read(key));
     } catch (err) {
+      readsResumeAt = Date.now() + READ_BACKOFF_MS;
       console.warn(`Failed to read cache entry ${key}: ${String(err)}`);
       return cached;
     }
