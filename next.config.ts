@@ -1,3 +1,5 @@
+import { join } from "node:path";
+
 import type { NextConfig } from "next";
 
 import "@/lib/env";
@@ -6,6 +8,7 @@ import { config } from "@/config";
 const nextConfig: NextConfig = {
   output: "standalone",
   cacheComponents: true,
+  cacheHandlers: { remote: join(import.meta.dirname, "cache-handler.mjs") },
   logging: { fetches: { fullUrl: true } },
   reactCompiler: true,
   turbopack: { root: import.meta.dirname },

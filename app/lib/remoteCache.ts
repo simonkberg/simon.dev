@@ -1,0 +1,199 @@
+import "server-only";
+import type { CacheEntry, CacheHandler } from "next/cache";
+import { LRUCache } from "next/dist/server/lib/lru-cache";
+import { z } from "zod";
+
+import { getGlobal, repeat } from "@/lib/global";
+import { log } from "@/lib/log";
+import { query } from "@/lib/turso";
+
+export const REMOTE_CACHE_KEY = "remote-cache";
+
+const MEMORY_BYTES = 50 * 1024 * 1024;
+// Larger entries stay in memory: Turso takes each as one statement's argument.
+const MAX_ROW_BYTES = 1024 * 1024;
+// Shorter-lived entries stay in memory: a row read costs more than they save.
+const MIN_SHARED_SECONDS = 5 * 60;
+const PRUNE_MS = 60 * 60 * 1000;
+
+type Stored = Omit<CacheEntry, "value"> & { value: Uint8Array<ArrayBuffer> };
+
+const storedRow = z
+  .object({
+    value: z.string(),
+    tags: z.string(),
+    stale: z.number(),
+    timestamp: z.number(),
+    revalidate: z.number(),
+    expiresAt: z.number().nullable(),
+  })
+  .transform(({ value, tags, expiresAt, ...rest }) => ({
+    ...rest,
+    value: Uint8Array.from(Buffer.from(value, "base64")),
+    tags: z.array(z.string()).parse(JSON.parse(tags)),
+    expire: expiresAt === null ? Infinity : (expiresAt - rest.timestamp) / 1000,
+  }));
+
+async function readRow(key: string): Promise<Stored | undefined> {
+  const { rows } = await query({
+    sql: `SELECT value, tags, stale, timestamp, revalidate, expires_at AS expiresAt
+      FROM cache_entries WHERE key = ? AND (expires_at IS NULL OR expires_at > ?)`,
+    args: [key, Date.now()],
+    rows: storedRow,
+  });
+  return rows[0];
+}
+
+async function writeRow(key: string, entry: Stored): Promise<void> {
+  const { value } = entry;
+  const expiresAt = Number.isFinite(entry.expire)
+    ? entry.timestamp + entry.expire * 1000
+    : null;
+  await query({
+    sql: `INSERT INTO cache_entries
+      (key, value, tags, stale, timestamp, revalidate, expires_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT (key) DO UPDATE SET value = excluded.value, tags = excluded.tags,
+        stale = excluded.stale, timestamp = excluded.timestamp,
+        revalidate = excluded.revalidate, expires_at = excluded.expires_at`,
+    args: [
+      key,
+      Buffer.from(value.buffer, value.byteOffset, value.byteLength).toString(
+        "base64",
+      ),
+      JSON.stringify(entry.tags),
+      entry.stale,
+      entry.timestamp,
+      entry.revalidate,
+      expiresAt,
+    ],
+  });
+}
+
+const isFresh = (entry: Stored) =>
+  entry.timestamp + entry.revalidate * 1000 > Date.now();
+
+/**
+ * A `"use cache: remote"` handler shared by every replica and deploy: memory in front of
+ * Turso's `cache_entries`. A stale memory entry checks Turso first, since another replica
+ * may have renewed it. Turso failures read as misses. Tags stay per replica, as in Next's
+ * own handler, since no remote entry is tagged yet.
+ */
+export function createRemoteCache(memoryBytes = MEMORY_BYTES): CacheHandler {
+  const memory = new LRUCache<Stored>(
+    memoryBytes,
+    (entry) => entry.value.byteLength,
+  );
+  const pending = new Map<string, Promise<void>>();
+  const expirations = new Map<string, { stale: number; expired: number }>();
+
+  async function load(key: string): Promise<Stored | undefined> {
+    await pending.get(key);
+    const cached = memory.get(key);
+    if (cached && isFresh(cached)) return cached;
+    const stored = await readRow(key);
+    if (!stored || (cached && stored.timestamp <= cached.timestamp)) {
+      return cached;
+    }
+    memory.set(key, stored);
+    return stored;
+  }
+
+  async function store(key: string, pendingEntry: Promise<CacheEntry>) {
+    let entry: Stored;
+    try {
+      const { value, ...rest } = await pendingEntry;
+      entry = { ...rest, value: await new Response(value).bytes() };
+    } catch (err) {
+      // An entry whose render failed partway would serve a partial page.
+      log.warn({ err, key }, "Didn't cache an entry that failed to render");
+      return;
+    }
+    memory.set(key, entry);
+    if (entry.value.byteLength > MAX_ROW_BYTES) return;
+    if (entry.revalidate < MIN_SHARED_SECONDS) return;
+    try {
+      await writeRow(key, entry);
+    } catch (err) {
+      log.warn({ err, key }, "Failed to write a cache entry to Turso");
+    }
+  }
+
+  return {
+    async get(key) {
+      let entry: Stored | undefined;
+      try {
+        entry = await load(key);
+      } catch (err) {
+        log.warn({ err, key }, "Failed to read a cache entry from Turso");
+        return undefined;
+      }
+      if (!entry) return undefined;
+
+      let { revalidate } = entry;
+      const now = Date.now();
+      for (const tag of entry.tags) {
+        const state = expirations.get(tag);
+        if (!state) continue;
+        if (state.expired > entry.timestamp && state.expired <= now) {
+          return undefined;
+        }
+        if (state.stale > entry.timestamp) revalidate = -1;
+      }
+      return { ...entry, revalidate, value: new Response(entry.value).body! };
+    },
+
+    async set(key, pendingEntry) {
+      const write = store(key, pendingEntry).finally(() => {
+        if (pending.get(key) === write) pending.delete(key);
+      });
+      pending.set(key, write);
+      await write;
+    },
+
+    async refreshTags() {},
+
+    async getExpiration(tags) {
+      return Math.max(
+        0,
+        ...tags.map((tag) => expirations.get(tag)?.expired ?? 0),
+      );
+    },
+
+    async updateTags(tags, durations) {
+      const now = Date.now();
+      for (const tag of tags) {
+        const state = expirations.get(tag) ?? { stale: 0, expired: 0 };
+        if (durations) {
+          state.stale = now;
+          if (durations.expire !== undefined) {
+            state.expired = now + durations.expire * 1000;
+          }
+        } else {
+          state.expired = now;
+        }
+        expirations.set(tag, state);
+      }
+    },
+  };
+}
+
+/** Drops entries past their expiry, which nothing would read again. */
+export async function pruneRemoteCache(): Promise<void> {
+  const { rowsAffected } = await query({
+    sql: "DELETE FROM cache_entries WHERE expires_at <= ?",
+    args: [Date.now()],
+  });
+  if (rowsAffected > 0) log.info({ rowsAffected }, "Pruned the remote cache");
+}
+
+/** Hands cache-handler.mjs the Turso-backed handler, once migrations have made its table. */
+export function startRemoteCache(): void {
+  getGlobal(REMOTE_CACHE_KEY, () => createRemoteCache());
+  repeat("remote-cache-prune", async () => {
+    await pruneRemoteCache().catch((err: unknown) => {
+      log.warn({ err }, "Failed to prune the remote cache");
+    });
+    return PRUNE_MS;
+  });
+}

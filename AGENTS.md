@@ -360,6 +360,14 @@ export async function getData(): Promise<Result> {
 
 Use `"minutes"` for frequently-changing data from an API, `"hours"` for aggregated data (top tracks).
 
+`"use cache: remote"` is shared by every replica and outlives deploys: memory in front of Turso's
+`cache_entries` (`app/lib/remoteCache.ts`), for entries that revalidate after 5 minutes or more;
+tags stay per replica, so tag none. Next loads `cache-handler.mjs`
+outside the bundle, so it forwards to the handler `instrumentation.ts` registers once migrations
+apply, and caches in memory until then and while building. Use it for what costs Turso rows or
+Last.fm calls to make again (settled bars, tops, album info, days), not for one replica's state
+(chat history follows its own `ChannelStore`).
+
 A cached function keeps its key across deploys only if its build manifest entry
 (`.next/server/server-reference-manifest.json`) has `durability`. That needs Turbopack to see every
 environment variable its imports read, so read each by name, as `env.ts` does: `process.env[name]`
