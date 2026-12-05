@@ -1,51 +1,30 @@
-import { format } from "node:util";
+import { getGlobal } from "@/lib/global";
 
-import { type Level, type Logger, pino } from "pino";
+export const levels = ["error", "warn", "info", "debug"] as const;
 
-const isDev = process.env.NODE_ENV === "development";
+type Level = (typeof levels)[number];
+type LogFn = (...args: [objOrMsg: unknown, msg?: string]) => void;
+type Logger = Record<Level, LogFn>;
 
-// Pino's own reads Date.now(), which fails a prerender, and Next logs its warnings from one.
-export const epochTime = () =>
-  `,"time":${Math.round(performance.timeOrigin + performance.now())}`;
+// pino reads process.env dynamically, so a cached function that imports it gets a
+// per-deploy cache key. Only instrumentation.ts imports it, through logger.ts.
+const current = () => getGlobal<{ logger?: Logger }>("logger", () => ({}));
 
-export const log = pino({
-  level: process.env["LOG_LEVEL"] ?? (isDev ? "debug" : "info"),
-  formatters: { level: (label) => ({ level: label }) },
-  timestamp: epochTime,
-  transport: isDev
-    ? { target: "pino-pretty", options: { colorize: true } }
-    : undefined,
-});
-
-const consoleLevels = [
-  ["error", "error"],
-  ["warn", "warn"],
-  ["info", "info"],
-  ["log", "info"],
-  ["debug", "debug"],
-] as const satisfies ReadonlyArray<readonly [keyof Console, Level]>;
-
-function formatArgs(args: unknown[]): string {
-  const [first, ...rest] = args;
-  return args.length === 0 ? "" : format(first, ...rest).trim();
+export function setLogger(logger: Logger): void {
+  current().logger = logger;
 }
 
-/** Next.js and dependencies print through `console`; Railway only indexes JSON lines. */
-export function bridgeConsole(target: Console = console, logger: Logger = log) {
-  for (const [method, level] of consoleLevels) {
-    target[method] = (...args: unknown[]) => {
-      const err = args.find((arg): arg is Error => arg instanceof Error);
-      if (!err) {
-        logger[level](formatArgs(args));
-        return;
-      }
-      const messages = args.map((arg) =>
-        arg instanceof Error ? arg.message : arg,
-      );
-      // A message in the template slot must not be parsed for % directives
-      const template =
-        args[0] instanceof Error ? ["%s", ...messages] : messages;
-      logger[level]({ err }, formatArgs(template));
-    };
-  }
+function forward(level: Level): LogFn {
+  return (...args) => {
+    const { logger } = current();
+    if (logger) logger[level](...args);
+    else console[level](...args);
+  };
 }
+
+export const log: Logger = {
+  error: forward("error"),
+  warn: forward("warn"),
+  info: forward("info"),
+  debug: forward("debug"),
+};

@@ -5,13 +5,14 @@ export async function register() {
     const { refreshIpDenyList } = await import("@/lib/ipDenyList");
     const { startCommentarySchedule } = await import("@/lib/commentary");
     const { localOrigin, warmCovers } = await import("@/lib/covers");
-    const { bridgeConsole, log } = await import("@/lib/log");
+    const { log } = await import("@/lib/log");
+    const { startLogging } = await import("@/lib/logger");
     const { runMigrationsUntilApplied } = await import("@/lib/migrations");
     const { markReady } = await import("@/lib/readiness");
     const { startScrobbleSync } = await import("@/lib/scrobbles");
     const { keepWarm } = await import("@/lib/turso");
 
-    bridgeConsole();
+    startLogging();
     void refreshIpDenyList();
 
     // Not awaited, so /health can answer 503 while Turso is out.
