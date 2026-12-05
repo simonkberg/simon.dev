@@ -505,6 +505,17 @@ describe("writeScheduled", () => {
     expect(releaseLock).toHaveBeenCalledWith("commentary-schedule", "replica");
   });
 
+  it("should leave yesterday until it settles", async () => {
+    // Half past midnight in Stockholm.
+    vi.setSystemTime(new Date("2026-10-30T23:30:00Z"));
+
+    await writeScheduled(schedule());
+
+    expect(await stored()).not.toContainEqual(
+      expect.objectContaining({ page: "day" }),
+    );
+  });
+
   it("should leave them to the replica holding the schedule", async () => {
     vi.mocked(tryLock).mockImplementation(
       async (name) => name !== "commentary-schedule",
