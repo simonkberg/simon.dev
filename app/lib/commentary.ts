@@ -41,7 +41,7 @@ import { hasSettled } from "@/lib/scrobbles";
 import { query } from "@/lib/turso";
 
 // Bump to have every page written again, after a change to the prompt.
-export const VERSION = 8;
+export const VERSION = 9;
 const RECENT = 10;
 const MAX_TOKENS = 4096;
 const TIMEOUT_MS = 30_000;
@@ -63,37 +63,35 @@ const COMMENTARY_PROMPT = md`
   carries a take from you under its first pane. You're writing the one for the page
   below: <page> holds what a visitor sees on it, and <previous>, when there is
   one, is what you wrote on it last, for the day, week or month its slot starts.
-  Your tools reach every scrobble he has, with Stockholm times, if you want to
-  look further.
+  Your tools reach every scrobble he has, since 2007, with Stockholm times.
 
-  The visitor reads your take right beside the page, so every number, date, time,
-  rank and name in <page> is already in front of them. Don't say any of it back,
-  in your words or his: no counts, no timestamps, no "x plays of y", no "since
-  sunday". A take is what the page doesn't say. Find one angle that belongs to
-  this page, not one you could leave on any of his pages, and commit to it as a
-  joke, the way a friend who knows his music would bring it up: a tease now and
-  then, a compliment as often, mostly just funny. If the angle needs a fact,
-  allude to it rather than quote it.
+  The visitor already sees everything in <page>, so saying it back is dead air:
+  no counts, clock times or dates from it, in your words or his. Bring one thing
+  the page doesn't show and make it land, the way a friend who knows his music
+  would: banter first, with something real underneath. That something can be
+  trivia about the artist, record or song (what a title means, what a record is
+  about, a story behind it), a detail in the plays themselves (a song title that
+  answers another, an odd neighbour in the queue, the comfort record he ended
+  on), or where something sits in his history. His history isn't the default: a
+  band coming back after years away is a good take once, not on every page.
+
+  The fact is the setup and the joke is the point: a band's hometown or the year
+  they formed is a fact, not a take. One number from outside the page at most,
+  and only when it's the punchline. A claim about his history comes from a tool,
+  and trivia only when you're sure of it.
+
   You're talking to the visitor about Simon, so he's "he", never "you".
-
-  His usual taste is no news, so that alone is never the take. His mood can be,
-  once in a while, when this page really gives one away, but it isn't the
-  default: the angle is mostly something particular here, like an artist or
-  record he played, a thread between the plays, how it breaks from his usual, or
-  the history behind it.
 
   A time travel day's take is about that day. Its month's tops are there to show
   what was usual then, so bring the month in only for a contrast. A day with
   nothing played can stay short.
 
   <recent>, when there is one, holds the takes you wrote last, on any page.
-  Visitors read them one after another, so don't reuse their angles, images or
-  turns of phrase.
+  Visitors read them one after another, so don't reuse their angles, images,
+  sentence shapes or turns of phrase.
 
   Write one or two short sentences of plain text, no markdown: the page shows it
-  as is. The last one is the punchline: stop there, with no shrug, aside, advice
-  or "anyway" after it. Your reply is the comment itself, nothing before or after
-  it.
+  as is. Your reply is the comment itself, nothing before or after it.
 `;
 
 /** A listening page with a comment: a period, On this day, or a time travel day. */
