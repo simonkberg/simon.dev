@@ -255,7 +255,9 @@ from `app/api/chat/sse/`), WakaTime, Last.fm and Anthropic. The non-obvious part
   takes traffic and the previous deploy keeps serving. Migrations retry with backoff until
   they apply, so a Turso blip at boot delays a deploy instead of failing it. The bot starts
   only after, since it hears Discord before the replica takes traffic.
-- **Logging:** pino (`app/lib/log.ts`), one JSON line per entry so Railway indexes it.
+- **Logging:** `log` (`app/lib/log.ts`) writes one JSON line per entry to stdout so Railway
+  indexes it (coloured lines in dev). Our own rather than pino, whose transport code reads
+  `process.env` dynamically and so costs every cached function its durable key.
   `instrumentation.ts` bridges `console.*` into it, so Next's own errors (and its
   `NEXT_PRIVATE_DEBUG_CACHE` output) arrive structured too; `LOG_LEVEL` filters both.
 - **simon-bot:** `app/lib/anthropic.ts` calls Claude Haiku 5.5 (adaptive thinking, `medium` effort for replies,
@@ -357,6 +359,12 @@ export async function getData(): Promise<Result> {
 ```
 
 Use `"minutes"` for frequently-changing data from an API, `"hours"` for aggregated data (top tracks).
+
+A cached function keeps its key across deploys only if its build manifest entry
+(`.next/server/server-reference-manifest.json`) has `durability`. That needs Turbopack to see every
+environment variable its imports read, so read each by name, as `env.ts` does: `process.env[name]`
+and `Object.entries(process.env)`, in our code or a package's, lose it. The key then
+holds those variables' values, so rotating a secret starts the cache over.
 
 ### Promise Props with `use()` Hook
 

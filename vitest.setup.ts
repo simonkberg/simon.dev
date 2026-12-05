@@ -3,7 +3,7 @@ import { cleanup, configure } from "@testing-library/react";
 import { afterAll, afterEach, beforeAll, beforeEach, vi } from "vitest";
 
 import { resetGlobals } from "@/lib/global";
-import { log } from "@/lib/log";
+import { levels, log } from "@/lib/log";
 import { server } from "@/mocks/node";
 
 configure({ reactStrictMode: true });
@@ -36,14 +36,7 @@ beforeAll(() => {
 beforeEach(() => {
   resetGlobals();
   // Tests assert on log calls through vi.mocked(log.<level>); none should print.
-  for (const level of [
-    "fatal",
-    "error",
-    "warn",
-    "info",
-    "debug",
-    "trace",
-  ] as const) {
+  for (const level of levels) {
     vi.spyOn(log, level).mockImplementation(() => {});
   }
 });
