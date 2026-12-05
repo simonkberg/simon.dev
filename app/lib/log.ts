@@ -6,8 +6,7 @@ type Level = (typeof levels)[number];
 type LogFn = (...args: [objOrMsg: unknown, msg?: string]) => void;
 type Logger = Record<Level, LogFn>;
 
-// pino reads process.env dynamically, so a cached function that imports it gets a
-// per-deploy cache key. Only instrumentation.ts imports it, through logger.ts.
+// pino reads process.env dynamically, giving cached functions a per-deploy key: only logger.ts imports it.
 const current = () => getGlobal<{ logger?: Logger }>("logger", () => ({}));
 
 export function setLogger(logger: Logger): void {

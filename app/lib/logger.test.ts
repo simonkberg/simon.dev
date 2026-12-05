@@ -160,7 +160,7 @@ describe("startLogging", () => {
   it("sends log and console to a pino logger at LOG_LEVEL", () => {
     vi.stubEnv("LOG_LEVEL", "warn");
     for (const method of ["error", "warn", "info", "log", "debug"] as const) {
-      vi.spyOn(console, method);
+      vi.spyOn(console, method).mockImplementation(() => {});
     }
     vi.mocked(log.warn).mockRestore();
 

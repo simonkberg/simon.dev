@@ -27,8 +27,7 @@ export const env = parseAndValidateEnv(
     ),
     TURSO_AUTH_TOKEN: z.string().min(1, "TURSO_AUTH_TOKEN is required"),
   },
-  // Read one by one: Turbopack keys a cached function on the variables it reads, and
-  // gives one that reads all of process.env a key that a deploy throws away.
+  // Read by name: Turbopack keys cached functions on what they read, per deploy if it can't tell.
   {
     SESSION_SECRET: process.env["SESSION_SECRET"],
     SESSION_SECRET_PREVIOUS: process.env["SESSION_SECRET_PREVIOUS"],
