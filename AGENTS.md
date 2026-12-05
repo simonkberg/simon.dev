@@ -364,7 +364,7 @@ Use `"minutes"` for frequently-changing data from an API, `"hours"` for aggregat
 front of Turso's `cache_entries`, for entries that revalidate after 5 minutes or more; tags stay
 per replica, so tag none. Next loads it outside the app's bundle and lifecycle, in builds too, so
 it imports no app code and makes its own table: `CACHE_DATABASE_URL` and `CACHE_AUTH_TOKEN` can
-point it at a database of its own, else it uses the app's, else it keeps to memory. Use it for
+point it at a database of its own, else it uses the app's (`TURSO_*`, chosen as a pair), else it keeps to memory. Use it for
 what costs Turso rows or Last.fm calls to make again (settled bars, tops, album info, days), not
 for one replica's state (chat history follows its own `ChannelStore`).
 

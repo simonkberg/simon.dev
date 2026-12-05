@@ -210,6 +210,14 @@ describe("storeFromEnv", () => {
     ["no database", {}],
     ["no token", { TURSO_DATABASE_URL: "libsql://app.turso.io" }],
     [
+      "half of its own database",
+      {
+        CACHE_DATABASE_URL: "libsql://cache.turso.io",
+        TURSO_DATABASE_URL: "libsql://app.turso.io",
+        TURSO_AUTH_TOKEN: "app-token",
+      },
+    ],
+    [
       "a per-environment URL outside an environment",
       {
         TURSO_DATABASE_URL: "libsql://{environment}.turso.io",
