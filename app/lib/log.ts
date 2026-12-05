@@ -61,7 +61,18 @@ function prettyLine(
   const line = `[${clock}] ${label}: ${msg}`;
   return Object.keys(fields).length === 0
     ? line
-    : `${line} ${inspect(fields, { colors: true, depth: 4, breakLength: Infinity })}`;
+    : `${line} ${inspect(fields, { colors: process.stdout.hasColors?.() ?? false, depth: 4, breakLength: Infinity })}`;
+}
+
+function jsonLine(level: Level, time: number, fields: Fields, msg: string) {
+  try {
+    // Assigned again after the fields, so a field can't take a reserved key's place.
+    const entry = Object.assign({ level, time }, fields, { level, time, msg });
+    return JSON.stringify(entry, replacer());
+  } catch (error) {
+    // A throwing getter or toJSON must not fail the caller, which may be Next's console.
+    return JSON.stringify({ level, time, msg, logError: String(error) });
+  }
 }
 
 export function createLogger({ level, pretty, write }: Options): Logger {
@@ -75,7 +86,7 @@ export function createLogger({ level, pretty, write }: Options): Logger {
       write(
         pretty
           ? prettyLine(name, time, fields, msg)
-          : JSON.stringify({ level: name, time, ...fields, msg }, replacer()),
+          : jsonLine(name, time, fields, msg),
       );
     };
   }

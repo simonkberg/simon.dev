@@ -98,6 +98,37 @@ describe("createLogger", () => {
     });
   });
 
+  it("keeps its own keys over fields of the same name", () => {
+    const { logger, json } = capture();
+
+    logger.warn({ level: 3, time: "then", msg: "theirs", id: 1 }, "ours");
+
+    expect(json()[0]).toEqual({
+      level: "warn",
+      time: expect.any(Number),
+      id: 1,
+      msg: "ours",
+    });
+  });
+
+  it("writes the message alone when the fields can't be written", () => {
+    const { logger, json } = capture();
+    const fields = {
+      get broken() {
+        throw new Error("getter");
+      },
+    };
+
+    logger.error(fields, "Failed");
+
+    expect(json()[0]).toEqual({
+      level: "error",
+      time: expect.any(Number),
+      msg: "Failed",
+      logError: "Error: getter",
+    });
+  });
+
   it("writes a readable line when pretty", () => {
     const { logger, lines } = capture("debug", true);
 
