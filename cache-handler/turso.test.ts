@@ -317,6 +317,14 @@ describe("storeFromEnv", () => {
         TURSO_AUTH_TOKEN: "t",
       },
     ],
+    [
+      "a build",
+      {
+        TURSO_DATABASE_URL: "libsql://app.turso.io",
+        TURSO_AUTH_TOKEN: "t",
+        NEXT_PHASE: "phase-production-build",
+      },
+    ],
   ])("keeps to memory with %s", (_, env) => {
     expect(storeFromEnv(env)).toBeUndefined();
   });
