@@ -12,6 +12,7 @@ import { releaseLock, tryLock } from "@/lib/locks";
 import { log } from "@/lib/log";
 import { buildMemoryContext, PUBLIC_CATEGORIES } from "@/lib/memory";
 import { BOOTSTRAP, MIGRATIONS } from "@/lib/migrations";
+import { periods } from "@/lib/periods";
 import { query } from "@/lib/turso";
 import { topAlbum } from "@/mocks/listening";
 import { sqliteBeforeEach, selectRows } from "@/mocks/sqlite";
@@ -21,6 +22,7 @@ import {
   parsePage,
   slotOf,
   writeCommentary,
+  writeScheduled,
   VERSION,
 } from "./commentary";
 
@@ -214,6 +216,25 @@ describe("getCommentary", () => {
     expect(cacheLife).toHaveBeenCalledWith(
       expect.objectContaining({ revalidate: 60 * 60 }),
     );
+  });
+
+  it("should keep a period's last take, rereading soon, until the next is written", async () => {
+    await store("7day", "2026-10-30", "yesterday's");
+
+    await expect(getCommentary("7day")).resolves.toEqual({
+      status: "ok",
+      text: "yesterday's",
+    });
+    expect(cacheLife).toHaveBeenCalledWith("seconds");
+  });
+
+  it("should leave On this day without yesterday's take", async () => {
+    await store("on-this-day", "2026-10-30", "another date");
+
+    await expect(getCommentary("on-this-day")).resolves.toEqual({
+      status: "ok",
+      text: undefined,
+    });
   });
 
   it("should reread soon when none matches the prompt's version", async () => {
@@ -469,6 +490,49 @@ older
       { err },
       "Failed to release the commentary lock",
     );
+  });
+});
+
+describe("writeScheduled", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
+    reply("frog ate the week");
+  });
+
+  it("should write each period whose slot has no take yet", async () => {
+    await store("7day", "2026-10-31", "already here");
+
+    await writeScheduled("replica");
+
+    expect(finalText).toHaveBeenCalledTimes(periods.length - 1);
+    expect(await stored()).toHaveLength(periods.length);
+    expect(tryLock).toHaveBeenCalledWith(
+      "commentary-schedule",
+      "replica",
+      expect.any(Number),
+    );
+  });
+
+  it("should leave them to the replica holding the schedule", async () => {
+    vi.mocked(tryLock).mockImplementation(
+      async (name) => name !== "commentary-schedule",
+    );
+
+    await writeScheduled("replica");
+
+    expect(finalText).not.toHaveBeenCalled();
+  });
+
+  it("should go on past a period that fails", async () => {
+    vi.mocked(finalText).mockRejectedValueOnce(new Error("overloaded"));
+
+    await writeScheduled("replica");
+
+    expect(log.error).toHaveBeenCalledWith(
+      expect.objectContaining({ page: periods[0] }),
+      "Failed to write scheduled commentary",
+    );
+    expect(await stored()).toHaveLength(periods.length - 1);
   });
 });
 

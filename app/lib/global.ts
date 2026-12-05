@@ -18,3 +18,12 @@ export function resetGlobals(): void {
     }
   }
 }
+
+/** Runs `tick` now and again once each run settles, once per process, after the delay it returns. */
+export function repeat(key: string, tick: () => Promise<number>): void {
+  getGlobal(key, () => {
+    const run = () => void tick().then((ms) => setTimeout(run, ms).unref());
+    run();
+    return true;
+  });
+}

@@ -30,11 +30,17 @@ import {
   monthOf,
 } from "@/lib/dates";
 import { formatPlays } from "@/lib/formatNumber";
+import { repeat } from "@/lib/global";
 import { releaseLock, tryLock } from "@/lib/locks";
 import { log } from "@/lib/log";
 import { buildMemoryContext, PUBLIC_CATEGORIES } from "@/lib/memory";
 import { topTrackPlays } from "@/lib/onThisDay";
-import { isValidPeriod, type Period, periodLabels } from "@/lib/periods";
+import {
+  isValidPeriod,
+  type Period,
+  periodLabels,
+  periods,
+} from "@/lib/periods";
 import {
   type BucketUnit,
   currentBucket,
@@ -65,6 +71,8 @@ const MAX_ITERATIONS = 6;
 const LOCK_TTL_MS =
   MAX_ITERATIONS * (3 * TIMEOUT_MS + MAX_RETRY_SLEEP_MS) + 60_000;
 const POLL_MS = 1000;
+const SCHEDULE_MS = 60_000;
+const SCHEDULE_LOCK = "commentary-schedule";
 
 const COMMENTARY_PROMPT = md`
   You are simon-bot, a chatbot on simon.dev that Simon built. <memory> holds
@@ -154,7 +162,7 @@ export function parsePage(
 }
 
 const textSchema = z.object({ text: z.string() });
-const previousSchema = z.object({ slot: z.string(), text: z.string() });
+const takeSchema = z.object({ slot: z.string(), text: z.string() });
 
 async function readText(page: string, slot: string) {
   const { rows } = await query({
@@ -180,13 +188,21 @@ async function readRecent() {
   );
 }
 
-async function readPrevious(page: string, slot: string) {
+async function readLatest(
+  page: string,
+  slot: string,
+  compare: "<" | "<=" | "=",
+) {
   const { rows } = await query({
-    sql: "SELECT slot, text FROM commentary WHERE page = ? AND slot < ? AND version = ? ORDER BY slot DESC LIMIT 1",
+    sql: `SELECT slot, text FROM commentary WHERE page = ? AND slot ${compare} ? AND version = ? ORDER BY slot DESC LIMIT 1`,
     args: [page, slot, VERSION],
-    rows: previousSchema,
+    rows: takeSchema,
   });
-  const row = rows[0];
+  return rows[0];
+}
+
+async function readPrevious(page: string, slot: string) {
+  const row = await readLatest(page, slot, "<");
   return (
     row !== undefined &&
     `<previous slot="${escapeXml(row.slot)}">${escapeXml(row.text)}</previous>`
@@ -211,9 +227,15 @@ export async function getCommentary(
       cacheLife("seconds");
       return { status: "early" };
     }
-    const text = await readText(slot.page, slot.slot);
+    // A period keeps its last take until the schedule writes the next one.
+    const take = await readLatest(
+      slot.page,
+      slot.slot,
+      isValidPeriod(page) ? "<=" : "=",
+    );
+    const text = take?.text;
     // A miss is reread soon, since a replica's tag can't reach the others.
-    if (text === undefined) cacheLife("seconds");
+    if (take?.slot !== slot.slot) cacheLife("seconds");
     // An hour at most, so a deleted row is written again the same day.
     else cacheUntil(slot.end?.getTime() ?? Infinity, now, 60 * 60);
     return { status: "ok", text };
@@ -450,4 +472,34 @@ export async function writeCommentary(
       log.warn({ err }, "Failed to release the commentary lock");
     });
   }
+}
+
+/** Writes each period's take as its slot turns, so visitors find it written. */
+export async function writeScheduled(owner: string): Promise<void> {
+  const now = new Date();
+  // Periods only: the other pages read "use cache" actions, which run only inside a request.
+  // One at a time, so each take sees the last in <recent>.
+  for (const page of periods) {
+    const slot = slotOf(page, now);
+    if (slot === undefined) continue;
+    if ((await readText(slot.page, slot.slot)) !== undefined) continue;
+    // Taken again before each page, so one replica writes them while the others skip.
+    if (!(await tryLock(SCHEDULE_LOCK, owner, LOCK_TTL_MS))) return;
+    try {
+      await writeCommentary(page);
+    } catch (err) {
+      log.error({ err, page }, "Failed to write scheduled commentary");
+    }
+  }
+}
+
+export function startCommentarySchedule(): void {
+  const owner = crypto.randomUUID();
+  repeat("commentary-schedule-timer", () =>
+    writeScheduled(owner)
+      .catch((err: unknown) => {
+        log.warn({ err }, "Failed to check scheduled commentary");
+      })
+      .then(() => SCHEDULE_MS),
+  );
 }

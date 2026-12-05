@@ -3,6 +3,7 @@ export async function register() {
     const { startBotSubscription } = await import("@/lib/discord/bot");
     const { watchOnline } = await import("@/lib/discord/online");
     const { refreshIpDenyList } = await import("@/lib/ipDenyList");
+    const { startCommentarySchedule } = await import("@/lib/commentary");
     const { localOrigin, warmCovers } = await import("@/lib/covers");
     const { bridgeConsole, log } = await import("@/lib/log");
     const { runMigrationsUntilApplied } = await import("@/lib/migrations");
@@ -19,6 +20,7 @@ export async function register() {
         markReady("migrations");
         keepWarm();
         startScrobbleSync();
+        startCommentarySchedule();
         watchOnline();
         // After migrations, so new bot code never meets an old schema.
         return startBotSubscription();
