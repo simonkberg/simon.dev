@@ -225,7 +225,7 @@
 
   --input-bleed: 0;
   --history-bleed: 0;
-  --history-padding: 4px;
+  --history-padding: 0;
   --input-rule: 1px solid var(--rule);
   --prompt-weight: normal;
   --buddy-size: inherit;
@@ -402,9 +402,9 @@
   --user-chroma: 0.15;
   --meta-size: 0.8rem;
   --input-bleed: -2ch;
-  --history-bleed: -1rem -2ch 0 0;
-  /* Clears the heading the history bleeds under, so it fades there. */
-  --history-padding: 0.5rem 4px 4px;
+  /* Under the heading, so messages fade there, and out to the section's edges. */
+  --history-bleed: -1rem -2ch 0 -2ch;
+  --history-padding: 0.5rem 2ch 0.4rem;
   --input-padding: 0.4rem 2ch 0.5rem;
   --prompt: "$";
   --buddy-size: 0.8rem;
@@ -538,6 +538,8 @@
   --terminal-border: 1px solid var(--rule);
   --terminal-radius: 3px;
   --terminal-inset: 0 1rem;
+  --history-bleed: 0 -1rem;
+  --history-padding: 0.6rem 1rem;
   --topbar-gap: 1ch;
   --topbar-padding: 0.4rem 1rem;
   --topbar-rule: 1px solid var(--rule);
@@ -680,6 +682,8 @@
   --terminal-border: 1px solid var(--ink);
   --terminal-height: 25rem;
   --terminal-inset: 0 1ch;
+  --history-bleed: 0 -1ch;
+  --history-padding: 0.25lh 1ch;
   --topbar-justify: flex-end;
   --topbar-gap: 1.5ch;
   --topbar-padding: 0 1ch;
@@ -2342,7 +2346,7 @@ ul {
 
     > .content {
       margin: 0;
-      /* Room for a focused message's outline, which the scroller would clip. */
+      /* Insets the messages, not the scroller, so its scrollbar meets the frame. */
       padding: var(--history-padding);
       animation-name: chat-appear;
 
