@@ -1,3 +1,4 @@
+import { environmentDatabase } from "./environment.ts";
 import type { Entry, Store } from "./handler.ts";
 
 type Value = string | number | null;
@@ -170,15 +171,11 @@ export async function prune(execute: Execute): Promise<void> {
 export function storeFromEnv(
   env: Record<string, string | undefined>,
 ): Store | undefined {
-  const url = env["CACHE_DATABASE_URL"] ?? env["TURSO_DATABASE_URL"];
-  const token = env["CACHE_AUTH_TOKEN"] ?? env["TURSO_AUTH_TOKEN"];
-  if (!url || !token) return undefined;
-  // Testing's URL names its database per environment, as app/lib/env.ts fills it.
-  const environment = env["RAILWAY_ENVIRONMENT_NAME"]
-    ?.toLowerCase()
-    .replace(/[^a-z0-9-]/g, "");
-  if (url.includes("{environment}") && !environment) return undefined;
-  return sqlStore(
-    tursoExecute(url.replace("{environment}", environment ?? ""), token),
+  const url = environmentDatabase(
+    env["CACHE_DATABASE_URL"] ?? env["TURSO_DATABASE_URL"] ?? "",
+    env["RAILWAY_ENVIRONMENT_NAME"],
   );
+  const token = env["CACHE_AUTH_TOKEN"] ?? env["TURSO_AUTH_TOKEN"];
+  if (!url || !token || url.includes("{environment}")) return undefined;
+  return sqlStore(tursoExecute(url, token));
 }

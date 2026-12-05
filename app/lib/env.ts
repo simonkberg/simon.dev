@@ -1,5 +1,7 @@
 import z from "zod";
 
+import { environmentDatabase } from "../../cache-handler/environment.ts";
+
 export const env = parseAndValidateEnv(
   {
     SESSION_SECRET: z.preprocess(
@@ -43,12 +45,9 @@ export const env = parseAndValidateEnv(
 
 export type Env = typeof env;
 
-// PR previews each reach their own fork, which preview-database.yml names the same way.
 function withEnvironmentDatabase(value: unknown): unknown {
-  const environment = process.env["RAILWAY_ENVIRONMENT_NAME"];
-  if (typeof value !== "string" || !environment) return value;
-  const database = environment.toLowerCase().replace(/[^a-z0-9-]/g, "");
-  return value.replace("{environment}", database);
+  if (typeof value !== "string") return value;
+  return environmentDatabase(value, process.env["RAILWAY_ENVIRONMENT_NAME"]);
 }
 
 function parseAndValidateEnv<T extends Record<string, z.ZodTypeAny>>(
