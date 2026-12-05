@@ -38,7 +38,8 @@ jobs:
           name: bundle-analyzer
           path: .next/diagnostics/analyze
           retention-days: 7
-      - if: ${{ github.event_name == 'pull_request' }}
+      - id: main-sizes
+        if: ${{ github.event_name == 'pull_request' }}
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .next/bundle-sizes.json
@@ -51,6 +52,7 @@ jobs:
           { echo 'comment<<EOF'; cat .next/bundle-size.md; echo EOF; } >> "$GITHUB_OUTPUT"
         env:
           ANALYZER_URL: ${{ steps.analyzer.outputs.artifact-url }}
+          MAIN_KEY: ${{ steps.main-sizes.outputs.cache-matched-key }}
       - if: ${{ github.ref == 'refs/heads/main' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:

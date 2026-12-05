@@ -59,8 +59,12 @@ for (const route of Object.keys(baseline ?? {})) {
   if (!(route in sizes)) lines.push(`| \`${route}\` | | removed |`);
 }
 lines.push("");
-if (baseline === undefined)
+const mainSha = process.env["MAIN_KEY"]?.replace("bundle-sizes-", "");
+if (baseline === undefined) {
   lines.push("No sizes from main to compare with yet.");
+} else if (mainSha) {
+  lines.push(`Compared with main at ${mainSha.slice(0, 7)}.`);
+}
 const analyzerUrl = process.env["ANALYZER_URL"];
 if (analyzerUrl) {
   lines.push(
