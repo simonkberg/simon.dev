@@ -7,8 +7,14 @@ import { log } from "@/lib/log";
 import { query } from "@/lib/turso";
 import { failQuery, selectRows, sqliteBeforeEach } from "@/mocks/sqlite";
 
+import remoteCache from "../../cache-handler.mjs";
+import { getGlobal } from "./global";
 import { MIGRATIONS } from "./migrations";
-import { createRemoteCache, pruneRemoteCache } from "./remoteCache";
+import {
+  REMOTE_CACHE_KEY,
+  createRemoteCache,
+  pruneRemoteCache,
+} from "./remoteCache";
 
 vi.mock(import("@/lib/turso"), async () =>
   (await import("@/mocks/sqlite")).mockTurso(),
@@ -124,10 +130,10 @@ describe("createRemoteCache", () => {
     );
   });
 
-  it("keeps an entry over a megabyte to memory", async () => {
+  it("keeps an entry over a megabyte in base64 to memory", async () => {
     const cache = createRemoteCache();
 
-    await cache.set("k", entry("x".repeat(1024 * 1024 + 1)));
+    await cache.set("k", entry("x".repeat(786_433)));
 
     expect(await cache.get("k", [])).toBeDefined();
     expect(await createRemoteCache().get("k", [])).toBeUndefined();
@@ -184,6 +190,23 @@ describe("createRemoteCache", () => {
     expect(await createRemoteCache().get("k", [])).toBeUndefined();
   });
 
+  it("doesn't read Turso for a stale entry it keeps to memory", async () => {
+    const cache = createRemoteCache();
+    await cache.set("k", entry("hello", { revalidate: 60 }));
+    vi.advanceTimersByTime(60_000);
+    vi.mocked(query).mockClear();
+
+    expect(await read(cache, "k")).toMatchObject({ text: "hello" });
+    expect(query).not.toHaveBeenCalled();
+  });
+
+  it("keeps a newer row over an older render", async () => {
+    await createRemoteCache().set("k", entry("new"));
+    await createRemoteCache().set("k", entry("old", { timestamp: NOW - 1000 }));
+
+    expect(await read(createRemoteCache(), "k")).toMatchObject({ text: "new" });
+  });
+
   it("takes another replica's renewal once its own entry is stale", async () => {
     const cache = createRemoteCache();
     await cache.set("k", entry("old"));
@@ -232,5 +255,24 @@ describe("pruneRemoteCache", () => {
     expect(
       await selectRows(query, "SELECT key FROM cache_entries ORDER BY key"),
     ).toEqual([{ key: "forever" }, { key: "new" }]);
+  });
+});
+
+describe("cache-handler.mjs", () => {
+  it("forwards to the handler registered at boot", async () => {
+    const registered = getGlobal(REMOTE_CACHE_KEY, () => createRemoteCache());
+
+    await remoteCache.set("k", entry("hello"));
+
+    expect(await read(registered, "k")).toMatchObject({ text: "hello" });
+  });
+
+  it("caches in memory until one is registered", async () => {
+    await remoteCache.set("k", entry("hello"));
+
+    expect(await read(remoteCache, "k")).toMatchObject({ text: "hello" });
+    expect(await selectRows(query, "SELECT key FROM cache_entries")).toEqual(
+      [],
+    );
   });
 });

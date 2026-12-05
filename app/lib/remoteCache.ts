@@ -10,7 +10,7 @@ import { query } from "@/lib/turso";
 export const REMOTE_CACHE_KEY = "remote-cache";
 
 const MEMORY_BYTES = 50 * 1024 * 1024;
-// Larger entries stay in memory: Turso takes each as one statement's argument.
+// Larger entries (base64) stay in memory: Turso takes each as one statement's argument.
 const MAX_ROW_BYTES = 1024 * 1024;
 // Shorter-lived entries stay in memory: a row read costs more than they save.
 const MIN_SHARED_SECONDS = 5 * 60;
@@ -55,7 +55,8 @@ async function writeRow(key: string, entry: Stored): Promise<void> {
       VALUES (?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT (key) DO UPDATE SET value = excluded.value, tags = excluded.tags,
         stale = excluded.stale, timestamp = excluded.timestamp,
-        revalidate = excluded.revalidate, expires_at = excluded.expires_at`,
+        revalidate = excluded.revalidate, expires_at = excluded.expires_at
+      WHERE excluded.timestamp >= cache_entries.timestamp`,
     args: [
       key,
       Buffer.from(value.buffer, value.byteOffset, value.byteLength).toString(
@@ -72,6 +73,10 @@ async function writeRow(key: string, entry: Stored): Promise<void> {
 
 const isFresh = (entry: Stored) =>
   entry.timestamp + entry.revalidate * 1000 > Date.now();
+
+const isShared = (entry: Stored) =>
+  entry.revalidate >= MIN_SHARED_SECONDS &&
+  Math.ceil(entry.value.byteLength / 3) * 4 <= MAX_ROW_BYTES;
 
 /**
  * A `"use cache: remote"` handler shared by every replica and deploy: memory in front of
@@ -90,7 +95,7 @@ export function createRemoteCache(memoryBytes = MEMORY_BYTES): CacheHandler {
   async function load(key: string): Promise<Stored | undefined> {
     await pending.get(key);
     const cached = memory.get(key);
-    if (cached && isFresh(cached)) return cached;
+    if (cached && (isFresh(cached) || !isShared(cached))) return cached;
     const stored = await readRow(key);
     if (!stored || (cached && stored.timestamp <= cached.timestamp)) {
       return cached;
@@ -145,8 +150,7 @@ export function createRemoteCache(memoryBytes = MEMORY_BYTES): CacheHandler {
       const entry = await rendered;
       // Reads wait only for the render: the Turso write needn't hold them up.
       if (pending.get(key) === rendered) pending.delete(key);
-      if (!entry || entry.value.byteLength > MAX_ROW_BYTES) return;
-      if (entry.revalidate < MIN_SHARED_SECONDS) return;
+      if (!entry || !isShared(entry)) return;
       try {
         await writeRow(key, entry);
       } catch (err) {
