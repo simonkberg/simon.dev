@@ -19,8 +19,8 @@ const MEMORY_BYTES = 50 * 1024 * 1024;
 const MAX_SHARED_BYTES = 1024 * 1024;
 // Shorter-lived entries stay in memory: a row read costs more than they save.
 const MIN_SHARED_SECONDS = 5 * 60;
-// After a failed read, lookups skip the store this long, so an outage costs one wait.
-const READ_BACKOFF_MS = 30 * 1000;
+// After a failure, the store is skipped this long, so an outage costs one wait.
+const BACKOFF_MS = 30 * 1000;
 
 /** How long `bytes` grow as base64, the form a store sends them in. */
 export const base64Bytes = (bytes: number) => Math.ceil(bytes / 3) * 4;
@@ -54,7 +54,7 @@ export function createCacheHandler(
   // Inside a request Next's fetch can hang to mark a prerender dynamic, so the store is
   // called from the context the handler was made in, as Next loads it.
   const outsideRequests = AsyncLocalStorage.snapshot();
-  let readsResumeAt = 0;
+  let storeResumesAt = 0;
 
   async function load(key: string): Promise<Entry | undefined> {
     await pending.get(key);
@@ -65,7 +65,7 @@ export function createCacheHandler(
     }
     if (
       !store ||
-      Date.now() < readsResumeAt ||
+      Date.now() < storeResumesAt ||
       (cached && (isFresh(cached) || !isShared(cached)))
     ) {
       return cached;
@@ -74,7 +74,7 @@ export function createCacheHandler(
     try {
       stored = await outsideRequests(() => store.read(key));
     } catch (err) {
-      readsResumeAt = Date.now() + READ_BACKOFF_MS;
+      storeResumesAt = Date.now() + BACKOFF_MS;
       console.warn(`Failed to read cache entry ${key}: ${String(err)}`);
       return cached;
     }
@@ -129,10 +129,13 @@ export function createCacheHandler(
       const entry = await rendered;
       // Reads wait only for the render: the store's write needn't hold them up.
       if (pending.get(key) === rendered) pending.delete(key);
-      if (!store || !entry || !isShared(entry)) return;
+      if (!store || !entry || !isShared(entry) || Date.now() < storeResumesAt) {
+        return;
+      }
       try {
         await outsideRequests(() => store.write(key, entry));
       } catch (err) {
+        storeResumesAt = Date.now() + BACKOFF_MS;
         console.warn(`Failed to write cache entry ${key}: ${String(err)}`);
       }
     },

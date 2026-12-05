@@ -162,6 +162,17 @@ describe("createCacheHandler", () => {
     expect(execute).toHaveBeenCalled();
   });
 
+  it("skips the store for a while after it fails to write", async () => {
+    const cache = replica();
+    failing("INSERT");
+    await cache.set("a", entry("hello"));
+    vi.mocked(execute).mockClear();
+
+    await cache.set("b", entry("hello"));
+    await cache.get("c", []);
+    expect(execute).not.toHaveBeenCalled();
+  });
+
   it("serves its stale entry when the store fails to read", async () => {
     const cache = replica();
     await cache.set("k", entry("hello"));
