@@ -12,6 +12,8 @@ import type {
   Value,
 } from "@/lib/turso";
 
+import type { Execute } from "../cache-handler/turso.ts";
+
 export const emptyResult: QueryResult = {
   rows: [],
   rowsAffected: 0,
@@ -126,13 +128,10 @@ export function sqliteBatch(run: typeof query): typeof batch {
   };
 }
 
-// The remote cache's own client shape (cache-handler/turso.ts), over a fresh in-memory database.
-export function createSqliteExecute(): (
-  statements: { sql: string; args?: Value[] }[],
-) => Promise<Array<Row[] | Error>> {
-  const run = createSqliteQuery();
+// The remote cache's own client, over a query (a fresh in-memory database by default).
+export function createSqliteExecute(run = createSqliteQuery()): Execute {
   return async (statements) => {
-    const results: Array<Row[] | Error> = [];
+    const results: Awaited<ReturnType<Execute>> = [];
     for (const { sql, args } of statements) {
       try {
         results.push(await selectRows(run, sql, args));

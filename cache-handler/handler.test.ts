@@ -5,13 +5,18 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import type { CacheEntry } from "next/cache";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { createSqliteExecute } from "@/mocks/sqlite";
+import {
+  createSqliteExecute,
+  createSqliteQuery,
+  failQuery,
+} from "@/mocks/sqlite";
 
 import { createCacheHandler, type Store } from "./handler.ts";
 import { type Execute, sqlStore } from "./turso.ts";
 
 const NOW = 1_000_000_000;
 
+let database: ReturnType<typeof createSqliteQuery>;
 let sqlite: Execute;
 let execute: Execute;
 let store: Store;
@@ -20,22 +25,19 @@ beforeEach(() => {
   // setImmediate stays real: the store sends its writes on it.
   vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
   vi.spyOn(console, "warn").mockImplementation(() => {});
-  sqlite = createSqliteExecute();
+  database = createSqliteQuery();
+  sqlite = createSqliteExecute(database);
   execute = vi.fn(sqlite);
   store = sqlStore((statements) => execute(statements));
 });
 
 // A replica of its own, sharing the store.
-const replica = (memoryBytes?: number) =>
-  createCacheHandler(store, memoryBytes);
+const replica = () => createCacheHandler(store);
 
 function failing(prefix: string): void {
-  vi.mocked(execute).mockImplementation(async (statements) => {
-    if (statements.some(({ sql }) => sql.trimStart().startsWith(prefix))) {
-      throw new Error("boom");
-    }
-    return sqlite(statements);
-  });
+  vi.mocked(execute).mockImplementation(
+    createSqliteExecute(failQuery(database, prefix)),
+  );
 }
 
 function entry(
@@ -99,12 +101,6 @@ describe("createCacheHandler", () => {
     expect(execute).not.toHaveBeenCalled();
   });
 
-  it("keeps an entry that never expires", async () => {
-    await replica().set("k", entry("hello", { expire: Infinity }));
-
-    expect(await replica().get("k", [])).toMatchObject({ expire: Infinity });
-  });
-
   it("misses an entry past its expiry", async () => {
     await replica().set("k", entry("hello", { expire: 60 }));
     vi.advanceTimersByTime(60_000);
@@ -137,6 +133,16 @@ describe("createCacheHandler", () => {
 
     expect(stores.length).toBeGreaterThan(0);
     expect(new Set(stores)).toEqual(new Set([undefined]));
+  });
+
+  it("shares one store read between concurrent lookups of a key", async () => {
+    await replica().set("k", entry("hello"));
+    const cache = replica();
+    vi.mocked(execute).mockClear();
+
+    await Promise.all([cache.get("k", []), cache.get("k", [])]);
+
+    expect(execute).toHaveBeenCalledOnce();
   });
 
   it("misses when the store fails to read", async () => {
@@ -214,18 +220,6 @@ describe("createCacheHandler", () => {
 
     expect(await cache.get("k", [])).toBeDefined();
     expect(await replica().get("k", [])).toBeUndefined();
-  });
-
-  it("drops the least recently used entries past its memory budget", async () => {
-    const cache = createCacheHandler(undefined, 8);
-    await cache.set("a", entry("aaaa"));
-    await cache.set("b", entry("bbbb"));
-    await read(cache, "a");
-
-    await cache.set("c", entry("cccc"));
-
-    expect(await read(cache, "a")).toBeDefined();
-    expect(await read(cache, "b")).toBeUndefined();
   });
 
   it("keeps the render that finishes last", async () => {
@@ -339,19 +333,9 @@ describe("createCacheHandler", () => {
       expect(await read(cache, "k")).toEqual({ text: "hello", revalidate: -1 });
 
       await cache.updateTags(["a"]);
-      expect(await cache.get("k", [])).toBeUndefined();
-    });
-
-    it("misses an entry whose tag expired", async () => {
-      const cache = replica();
-      await cache.set("k", entry("hello", { tags: ["a"] }));
-      vi.advanceTimersByTime(1000);
-
-      await cache.updateTags(["a"]);
-
+      await cache.refreshTags();
       expect(await cache.get("k", [])).toBeUndefined();
       expect(await cache.getExpiration(["a", "b"])).toBe(NOW + 1000);
-      await cache.refreshTags();
     });
 
     it("serves an entry whose tag went stale for revalidation", async () => {

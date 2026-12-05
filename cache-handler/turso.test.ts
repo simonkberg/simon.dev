@@ -4,16 +4,14 @@ import { http, HttpResponse } from "msw";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { server } from "@/mocks/node";
-import { createSqliteExecute } from "@/mocks/sqlite";
+import {
+  createSqliteExecute,
+  createSqliteQuery,
+  failQuery,
+} from "@/mocks/sqlite";
 
 import handler from "./index.ts";
-import {
-  type Execute,
-  prune,
-  sqlStore,
-  storeFromEnv,
-  tursoExecute,
-} from "./turso.ts";
+import { type Execute, sqlStore, storeFromEnv, tursoExecute } from "./turso.ts";
 
 const NOW = 1_000_000_000;
 const PIPELINE = "https://cache.turso.io/v2/pipeline";
@@ -126,15 +124,25 @@ describe("tursoExecute", () => {
 describe("sqlStore", () => {
   let execute: Execute;
 
+  let database: ReturnType<typeof createSqliteQuery>;
   let sqlite: Execute;
   const keys = async () =>
     (await sqlite([{ sql: "SELECT key FROM cache_entries ORDER BY key" }]))[0];
+
+  // A store with its table made, counting only the calls after.
+  async function readyStore() {
+    const store = sqlStore(execute);
+    await store.read("k");
+    vi.mocked(execute).mockClear();
+    return store;
+  }
 
   beforeEach(() => {
     // setImmediate stays real: the store sends its writes on it.
     vi.useFakeTimers({ now: NOW, toFake: ["Date", "setInterval"] });
     vi.spyOn(console, "warn").mockImplementation(() => {});
-    sqlite = createSqliteExecute();
+    database = createSqliteQuery();
+    sqlite = createSqliteExecute(database);
     execute = vi.fn(sqlite);
   });
 
@@ -156,9 +164,7 @@ describe("sqlStore", () => {
   });
 
   it("sends the writes made together in one request", async () => {
-    const store = sqlStore(execute);
-    await store.read("k");
-    vi.mocked(execute).mockClear();
+    const store = await readyStore();
 
     await Promise.all([store.write("a", stored), store.write("b", stored)]);
 
@@ -167,9 +173,7 @@ describe("sqlStore", () => {
   });
 
   it("splits a batch past its statement or byte budget, counted as base64", async () => {
-    const store = sqlStore(execute);
-    await store.read("k");
-    vi.mocked(execute).mockClear();
+    const store = await readyStore();
     const large = { ...stored, value: new Uint8Array(800 * 1024) };
 
     await Promise.all([
@@ -185,17 +189,22 @@ describe("sqlStore", () => {
     ).toEqual([100, 2, 1]);
   });
 
+  it("reads nothing from a response short of its statement", async () => {
+    const store = await readyStore();
+    vi.mocked(execute).mockResolvedValueOnce([]);
+
+    expect(await store.read("k")).toBeUndefined();
+  });
+
   it("rejects a read whose statement fails", async () => {
-    const store = sqlStore(execute);
-    await store.read("k");
+    const store = await readyStore();
     vi.mocked(execute).mockResolvedValueOnce([new Error("boom")]);
 
     await expect(store.read("k")).rejects.toThrow("boom");
   });
 
   it("fails only the write whose statement fails", async () => {
-    const store = sqlStore(execute);
-    await store.read("k");
+    const store = await readyStore();
     vi.mocked(execute).mockImplementationOnce(async (statements) => [
       new Error("boom"),
       ...(await sqlite(statements.slice(1))),
@@ -214,8 +223,7 @@ describe("sqlStore", () => {
   });
 
   it("fails each write of a batch whose request fails", async () => {
-    const store = sqlStore(execute);
-    await store.read("k");
+    const store = await readyStore();
     vi.mocked(execute).mockRejectedValueOnce(new Error("boom"));
 
     const writes = await Promise.allSettled([
@@ -255,20 +263,18 @@ describe("sqlStore", () => {
     const store = sqlStore(execute);
     await store.write("old", { ...stored, expire: 60 });
     await store.write("new", { ...stored, expire: 7200 });
+    await store.write("forever", { ...stored, expire: Infinity });
     vi.advanceTimersByTime(60 * 60 * 1000);
 
     await vi.waitFor(async () => {
-      expect(await keys()).toEqual([{ key: "new" }]);
+      expect(await keys()).toEqual([{ key: "forever" }, { key: "new" }]);
     });
   });
 
   it("logs a prune that fails", async () => {
-    vi.mocked(execute).mockImplementation(async (statements) => {
-      if (statements.some(({ sql }) => sql.startsWith("DELETE"))) {
-        throw new Error("boom");
-      }
-      return sqlite(statements);
-    });
+    vi.mocked(execute).mockImplementation(
+      createSqliteExecute(failQuery(database, "DELETE")),
+    );
     await sqlStore(execute).read("k");
 
     vi.advanceTimersByTime(60 * 60 * 1000);
@@ -278,23 +284,6 @@ describe("sqlStore", () => {
         "Failed to prune the remote cache: Error: boom",
       );
     });
-  });
-});
-
-describe("prune", () => {
-  it("deletes only the entries past their expiry", async () => {
-    vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
-    const execute = createSqliteExecute();
-    const store = sqlStore(execute);
-    await store.write("old", { ...stored, expire: 60 });
-    await store.write("forever", { ...stored, expire: Infinity });
-    vi.advanceTimersByTime(60_000);
-
-    await prune(execute);
-
-    expect(await execute([{ sql: "SELECT key FROM cache_entries" }])).toEqual([
-      [{ key: "forever" }],
-    ]);
   });
 });
 
