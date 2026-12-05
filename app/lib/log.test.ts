@@ -80,14 +80,22 @@ describe("createLogger", () => {
     });
   });
 
-  it("writes bigints as strings and cuts cycles", () => {
+  it("writes bigints as strings and cuts cycles, but keeps shared values", () => {
     const { logger, json } = capture();
     const loop: Record<string, unknown> = { id: 1n };
     loop["self"] = loop;
+    const err = new Error("again");
+    err.cause = err;
+    const shared = { n: 1 };
 
-    logger.info({ loop }, "Odd values");
+    logger.info({ loop, err, a: shared, b: shared }, "Odd values");
 
-    expect(json()[0]?.["loop"]).toEqual({ id: "1", self: "[Circular]" });
+    expect(json()[0]).toMatchObject({
+      loop: { id: "1", self: "[Circular]" },
+      err: { message: "again", cause: "[Circular]" },
+      a: { n: 1 },
+      b: { n: 1 },
+    });
   });
 
   it("writes a readable line when pretty", () => {

@@ -33,13 +33,20 @@ function serializeError(err: Error): Fields {
 }
 
 function replacer() {
-  const seen = new WeakSet<object>();
-  return (_key: string, value: unknown) => {
+  // Only an ancestor makes a cycle: a value seen in another branch is just shared.
+  const ancestors: Array<{ value: object; holder: object }> = [];
+  return function (this: unknown, _key: string, value: unknown) {
     if (typeof value === "bigint") return value.toString();
     if (typeof value !== "object" || value === null) return value;
-    if (seen.has(value)) return "[Circular]";
-    seen.add(value);
-    return value instanceof Error ? serializeError(value) : value;
+    while (ancestors.length > 0 && ancestors.at(-1)?.holder !== this) {
+      ancestors.pop();
+    }
+    if (ancestors.some((ancestor) => ancestor.value === value)) {
+      return "[Circular]";
+    }
+    const holder = value instanceof Error ? serializeError(value) : value;
+    ancestors.push({ value, holder });
+    return holder;
   };
 }
 
