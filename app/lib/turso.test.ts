@@ -214,6 +214,70 @@ describe("query", () => {
   );
 });
 
+describe("queries from one turn of the event loop", () => {
+  it("should share a request, each with its own result or error", async () => {
+    const requests = capture({
+      results: [
+        pipelineResponse().results[0],
+        { type: "error", error: { message: "no such table: nope" } },
+        { type: "ok", response: { type: "close" } },
+      ],
+    });
+
+    const [found, missing] = await Promise.allSettled([
+      query({ sql: "SELECT 1" }),
+      query({ sql: "SELECT * FROM nope" }),
+    ]);
+
+    expect(requests).toHaveLength(1);
+    expect(found).toMatchObject({ status: "fulfilled" });
+    expect(missing).toMatchObject({
+      status: "rejected",
+      reason: new Error("Turso query error: no such table: nope"),
+    });
+  });
+
+  it("should fail every query in a failed request", async () => {
+    server.use(
+      http.post(PIPELINE_URL, () =>
+        HttpResponse.text("nope", { status: 500, statusText: "Server Error" }),
+      ),
+    );
+
+    const results = await Promise.allSettled([
+      query({ sql: "SELECT 1" }),
+      query({ sql: "SELECT 2" }),
+    ]);
+
+    expect(results).toEqual([
+      {
+        status: "rejected",
+        reason: new Error("Turso API error: 500 Server Error"),
+      },
+      {
+        status: "rejected",
+        reason: new Error("Turso API error: 500 Server Error"),
+      },
+    ]);
+  });
+
+  it("should go out at most 100 to a request", async () => {
+    const requests = capture({
+      results: Array.from({ length: 101 }, () => pipelineResponse().results[0]),
+    });
+
+    await Promise.all(
+      Array.from({ length: 101 }, () => query({ sql: "SELECT 1" })),
+    );
+
+    // Each ends with its close.
+    expect(requests.map(({ body }) => body)).toMatchObject([
+      { requests: { length: 101 } },
+      { requests: { length: 2 } },
+    ]);
+  });
+});
+
 describe("batch", () => {
   // A step without a value returns no rows, as BEGIN, COMMIT and writes do.
   function stmtResult(value?: number) {
