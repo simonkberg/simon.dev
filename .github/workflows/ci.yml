@@ -28,9 +28,18 @@ jobs:
       - uses: ./.github/actions/setup
       - run: pnpm lint
       - run: pnpm test
+      # Testing's secrets, against the PR's database fork (testing's on main), so the prerender reads real data.
       - run: pnpm build --analyze
         env:
-          SKIP_ENV_VALIDATION: true
+          RAILWAY_ENVIRONMENT_NAME: ${{ github.event_name == 'pull_request' && format('simon.dev-pr-{0}', github.event.number) || 'testing' }}
+          SESSION_SECRET: ${{ secrets.SESSION_SECRET }}
+          DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
+          DISCORD_GUILD_ID: ${{ secrets.DISCORD_GUILD_ID }}
+          DISCORD_CHANNEL_ID: ${{ secrets.DISCORD_CHANNEL_ID }}
+          LAST_FM_API_KEY: ${{ secrets.LAST_FM_API_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
+          TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
       - id: analyzer
         if: ${{ github.event_name == 'pull_request' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
