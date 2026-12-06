@@ -12,7 +12,7 @@ import {
 } from "@/mocks/sqlite";
 
 import { log } from "../app/lib/log.ts";
-import { createCacheHandler, type Store } from "./handler.ts";
+import { createCacheHandler, mergeTags, type Store } from "./handler.ts";
 import { type Execute, sqlStore } from "./turso.ts";
 
 const NOW = 1_000_000_000;
@@ -38,6 +38,16 @@ function failing(prefix: string): void {
   vi.mocked(execute).mockImplementation(
     createSqliteExecute(failQuery(database, prefix)),
   );
+}
+
+// Tag writes go out in the background, after updateTags returns.
+async function tagsWritten(): Promise<void> {
+  for (let round = 0; round < 2; round++) {
+    await new Promise((resolve) => setImmediate(resolve));
+    await Promise.allSettled(
+      vi.mocked(execute).mock.results.map(({ value }) => value),
+    );
+  }
 }
 
 function entry(
@@ -85,10 +95,13 @@ describe("createCacheHandler", () => {
 
   it("caches in memory alone without a store", async () => {
     const cache = createCacheHandler();
-    await cache.set("k", entry("hello"));
+    await cache.set("k", entry("hello", { tags: ["a"] }));
     vi.advanceTimersByTime(900_000);
-
     expect(await read(cache, "k")).toMatchObject({ text: "hello" });
+
+    await cache.updateTags(["a"]);
+    await cache.refreshTags();
+    expect(await cache.get("k", [])).toBeUndefined();
   });
 
   it("serves a stored entry from memory, a fresh stream each time", async () => {
@@ -340,6 +353,131 @@ describe("createCacheHandler", () => {
       expect(await cache.getExpiration(["a", "b"])).toBe(NOW + 1000);
     });
 
+    it("learns another replica's tag updates when it refreshes", async () => {
+      const cache = replica();
+      await cache.set("k", entry("hello", { tags: ["a"] }));
+      vi.advanceTimersByTime(1000);
+
+      await replica().updateTags(["a"]);
+      await tagsWritten();
+      await cache.refreshTags();
+
+      expect(await cache.get("k", [])).toBeUndefined();
+    });
+
+    it("refreshes in the background, at most once a second, once it has read the tags", async () => {
+      const cache = replica();
+      await cache.set("k", entry("hello", { tags: ["a"] }));
+      await cache.refreshTags();
+      vi.advanceTimersByTime(1000);
+      await replica().updateTags(["a"]);
+      await tagsWritten();
+      vi.mocked(execute).mockClear();
+
+      await Promise.all([cache.refreshTags(), cache.refreshTags()]);
+      expect(await read(cache, "k")).toMatchObject({ text: "hello" });
+
+      await vi.waitFor(async () => {
+        expect(await cache.get("k", [])).toBeUndefined();
+      });
+      await cache.refreshTags();
+      expect(execute).toHaveBeenCalledOnce();
+    });
+
+    it("keeps reading entries while tags back off", async () => {
+      await replica().set("k", entry("hello"));
+      const cache = replica();
+      failing("SELECT tag");
+      await cache.refreshTags();
+
+      expect(await read(cache, "k")).toMatchObject({ text: "hello" });
+    });
+
+    it("keeps reading tags while its tag writes back off", async () => {
+      const cache = replica();
+      await cache.set("k", entry("hello", { tags: ["a"] }));
+      vi.advanceTimersByTime(1000);
+      failing("INSERT OR REPLACE INTO cache_tags");
+      await cache.updateTags(["b"]);
+      await tagsWritten();
+      vi.mocked(execute).mockImplementation(sqlite);
+      await replica().updateTags(["a"]);
+      await tagsWritten();
+
+      await cache.refreshTags();
+
+      expect(await cache.get("k", [])).toBeUndefined();
+    });
+
+    it("keeps tags to itself when the store fails to write them", async () => {
+      const cache = replica();
+      await cache.set("k", entry("hello", { tags: ["a"] }));
+      vi.advanceTimersByTime(1000);
+      failing("INSERT OR REPLACE INTO cache_tags");
+
+      await cache.updateTags(["a"]);
+      await tagsWritten();
+
+      expect(await cache.get("k", [])).toBeUndefined();
+      expect(log.warn).toHaveBeenCalledWith(
+        { err: new Error("boom"), tags: ["a"] },
+        "Failed to write cache tags",
+      );
+    });
+
+    it("keeps an update it failed to store over an older one it reads later", async () => {
+      const cache = replica();
+      await cache.set("k", entry("hello", { tags: ["a"] }));
+      vi.advanceTimersByTime(1000);
+      await replica().updateTags(["a"], { expire: 60 });
+      await tagsWritten();
+      vi.advanceTimersByTime(1000);
+      failing("INSERT OR REPLACE INTO cache_tags");
+      await cache.updateTags(["a"]);
+      await tagsWritten();
+
+      vi.advanceTimersByTime(30_000);
+      await cache.refreshTags();
+
+      expect(await cache.get("k", [])).toBeUndefined();
+    });
+
+    it("sends an update the store failed to take once it backs off no more", async () => {
+      const cache = replica();
+      failing("INSERT OR REPLACE INTO cache_tags");
+      await cache.updateTags(["a"]);
+      await tagsWritten();
+      vi.mocked(execute).mockImplementation(sqlite);
+
+      vi.advanceTimersByTime(30_000);
+      await cache.refreshTags();
+      await tagsWritten();
+
+      const other = replica();
+      await other.set(
+        "k",
+        entry("hello", { tags: ["a"], timestamp: NOW - 1000 }),
+      );
+      await other.refreshTags();
+      expect(await other.get("k", [])).toBeUndefined();
+    });
+
+    it("waits on tags until a first read lands", async () => {
+      const cache = replica();
+      await cache.set("k", entry("hello", { tags: ["a"] }));
+      vi.advanceTimersByTime(1000);
+      await replica().updateTags(["a"]);
+      await tagsWritten();
+      failing("SELECT tag");
+      await cache.refreshTags();
+      vi.mocked(execute).mockImplementation(sqlite);
+
+      vi.advanceTimersByTime(30_000);
+      await cache.refreshTags();
+
+      expect(await cache.get("k", [])).toBeUndefined();
+    });
+
     it("serves an entry whose tag went stale for revalidation", async () => {
       const cache = replica();
       await cache.set("k", entry("hello", { tags: ["a"] }));
@@ -349,6 +487,37 @@ describe("createCacheHandler", () => {
 
       expect(await read(cache, "k")).toEqual({ text: "hello", revalidate: -1 });
       expect(await cache.getExpiration(["a"])).toBe(NOW + 61_000);
+    });
+  });
+});
+
+describe("mergeTags", () => {
+  it.each([
+    [
+      "the later expiry update",
+      { expired: 4, expiredAt: 6 },
+      { expired: 4, expiredAt: 6 },
+    ],
+    [
+      "the sooner expiry on a tie",
+      { expired: 4, expiredAt: 1 },
+      { expired: 4, expiredAt: 1 },
+    ],
+    [
+      "the later update's expiry over an earlier, longer one",
+      { expired: 20, expiredAt: 0 },
+      { expired: 10, expiredAt: 1 },
+    ],
+  ])("keeps the latest stale and %s", (_, update, expected) => {
+    const state = { stale: 5, expired: 10, expiredAt: 1 };
+
+    expect(mergeTags(state, { stale: 3, ...update })).toEqual({
+      stale: 5,
+      ...expected,
+    });
+    expect(mergeTags({ stale: 3, ...update }, state)).toEqual({
+      stale: 5,
+      ...expected,
     });
   });
 });

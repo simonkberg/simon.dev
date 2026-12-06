@@ -9,10 +9,38 @@ export type Entry = Omit<CacheEntry, "value"> & {
   value: Uint8Array<ArrayBuffer>;
 };
 
-/** Where entries outlive the process: shared by replicas and deploys. */
+/**
+ * When a tag's entries went stale and when they expire, in epoch ms, and when the update that
+ * set `expired` ran: the later update's expiry wins, sooner or not, and of two at once the
+ * sooner.
+ */
+export type TagState = { stale: number; expired: number; expiredAt: number };
+
+/** A tag's state as stored, under the id of its last update: later updates get higher ids. */
+export type StoredTag = TagState & { id: number };
+
+/** Combines two states of a tag the same in any order, so replicas agree whatever they read. */
+export function mergeTags(a: TagState, b: TagState): TagState {
+  const later =
+    b.expiredAt > a.expiredAt ||
+    (b.expiredAt === a.expiredAt && b.expired < a.expired)
+      ? b
+      : a;
+  return {
+    stale: Math.max(a.stale, b.stale),
+    expired: later.expired,
+    expiredAt: later.expiredAt,
+  };
+}
+
+/** Where entries and tags outlive the process: shared by replicas and deploys. */
 export type Store = {
   read(key: string): Promise<Entry | undefined>;
   write(key: string, entry: Entry): Promise<void>;
+  /** Tags whose last update's id is past `cursor`. */
+  readTags(cursor: number): Promise<Map<string, StoredTag>>;
+  /** Merges each update into its tag's stored state. */
+  writeTags(updates: Map<string, TagState>): Promise<void>;
 };
 
 const MEMORY_BYTES = 50 * 1024 * 1024;
@@ -22,6 +50,8 @@ const MAX_SHARED_BYTES = 1024 * 1024;
 const MIN_SHARED_SECONDS = 5 * 60;
 // After a failure, the store is skipped this long, so an outage costs one wait.
 const BACKOFF_MS = 30 * 1000;
+// Requests refresh tags in the background, a read a second at most, once a first has landed.
+const TAGS_REFRESH_MS = 1000;
 
 /** How long `bytes` grow as base64, the form a store sends them in. */
 export const base64Bytes = (bytes: number) => Math.ceil(bytes / 3) * 4;
@@ -39,8 +69,8 @@ const isShared = (entry: Entry) =>
 /**
  * A `"use cache: remote"` handler: memory in front of an optional store. A stale memory
  * entry checks the store first, since another replica may have renewed it. Store failures
- * read as misses. Tags stay per replica, as in Next's own handler, since no remote entry is
- * tagged yet.
+ * read as misses. Tag updates go to the store, and each replica reads the others' at most a
+ * second late.
  */
 export function createCacheHandler(store?: Store): CacheHandler {
   const memory = new MemoryCache<Entry>(
@@ -49,24 +79,70 @@ export function createCacheHandler(store?: Store): CacheHandler {
   );
   const pending = new Map<string, Promise<unknown>>();
   const reading = new Map<string, Promise<Entry | undefined>>();
-  const expirations = new Map<string, { stale: number; expired: number }>();
+  const expirations = new Map<string, TagState>();
   // Inside a request Next's fetch can hang to mark a prerender dynamic, so the store is
   // called from the context the handler was made in, as Next loads it.
   const outsideRequests = AsyncLocalStorage.snapshot();
-  let storeResumesAt = 0;
+  // Each backs off apart, so one failing call doesn't stall the others.
+  const resumesAt = { entries: 0, tagReads: 0, tagWrites: 0 };
+  let tagsCursor = 0;
+  let tagsReadAt = -Infinity;
+  let tagsLoaded = false;
+  let refreshing: Promise<void> | undefined;
+  // Updates the store hasn't taken yet, sent again until it does: merging makes that safe.
+  const unsent = new Map<string, TagState>();
 
   async function fromStore<T>(
-    verb: "read" | "write",
-    key: string,
+    kind: keyof typeof resumesAt,
+    failure: string,
+    fields: Record<string, unknown>,
     call: (store: Store) => Promise<T>,
   ): Promise<T | undefined> {
-    if (!store || Date.now() < storeResumesAt) return undefined;
+    if (!store || Date.now() < resumesAt[kind]) return undefined;
     try {
       return await outsideRequests(() => call(store));
     } catch (err) {
-      storeResumesAt = Date.now() + BACKOFF_MS;
-      log.warn({ err, key }, `Failed to ${verb} cache entry`);
+      resumesAt[kind] = Date.now() + BACKOFF_MS;
+      log.warn({ err, ...fields }, failure);
       return undefined;
+    }
+  }
+
+  function merge(tags: Map<string, TagState>, tag: string, state: TagState) {
+    const current = tags.get(tag);
+    tags.set(tag, current ? mergeTags(current, state) : state);
+  }
+
+  async function sendTags(): Promise<void> {
+    if (unsent.size === 0) return;
+    const updates = new Map(unsent);
+    unsent.clear();
+    const sent = await fromStore(
+      "tagWrites",
+      "Failed to write cache tags",
+      { tags: [...updates.keys()] },
+      async (store) => {
+        await store.writeTags(updates);
+        return true;
+      },
+    );
+    if (sent) return;
+    for (const [tag, state] of updates) merge(unsent, tag, state);
+  }
+
+  async function readTags(): Promise<void> {
+    const changed = await fromStore(
+      "tagReads",
+      "Failed to read cache tags",
+      {},
+      (store) => store.readTags(tagsCursor),
+    );
+    tagsReadAt = Date.now();
+    if (!changed) return;
+    tagsLoaded = true;
+    for (const [tag, { id, ...state }] of changed) {
+      tagsCursor = Math.max(tagsCursor, id);
+      merge(expirations, tag, state);
     }
   }
 
@@ -74,9 +150,12 @@ export function createCacheHandler(store?: Store): CacheHandler {
   function readOnce(key: string): Promise<Entry | undefined> {
     let read = reading.get(key);
     if (!read) {
-      read = fromStore("read", key, (store) => store.read(key)).finally(() =>
-        reading.delete(key),
-      );
+      read = fromStore(
+        "entries",
+        "Failed to read cache entry",
+        { key },
+        (store) => store.read(key),
+      ).finally(() => reading.delete(key));
       reading.set(key, read);
     }
     return read;
@@ -143,11 +222,25 @@ export function createCacheHandler(store?: Store): CacheHandler {
       // Reads wait only for the render: the store's write needn't hold them up.
       if (pending.get(key) === rendered) pending.delete(key);
       if (entry && isShared(entry)) {
-        await fromStore("write", key, (store) => store.write(key, entry));
+        await fromStore(
+          "entries",
+          "Failed to write cache entry",
+          { key },
+          (store) => store.write(key, entry),
+        );
       }
     },
 
-    async refreshTags() {},
+    async refreshTags() {
+      if (!store) return;
+      void sendTags();
+      // Until a read lands, requests wait on one: they'd serve what any tag invalidated.
+      if (tagsLoaded && Date.now() - tagsReadAt < TAGS_REFRESH_MS) return;
+      refreshing ??= readTags().finally(() => {
+        refreshing = undefined;
+      });
+      if (!tagsLoaded) await refreshing;
+    },
 
     async getExpiration(tags) {
       return Math.max(
@@ -158,18 +251,23 @@ export function createCacheHandler(store?: Store): CacheHandler {
 
     async updateTags(tags, durations) {
       const now = Date.now();
-      for (const tag of tags) {
-        const state = expirations.get(tag) ?? { stale: 0, expired: 0 };
-        if (durations) {
-          state.stale = now;
-          if (durations.expire !== undefined) {
-            state.expired = now + durations.expire * 1000;
-          }
+      const update: TagState = { stale: 0, expired: now, expiredAt: now };
+      if (durations) {
+        update.stale = now;
+        if (durations.expire === undefined) {
+          update.expired = 0;
+          update.expiredAt = 0;
         } else {
-          state.expired = now;
+          update.expired = now + durations.expire * 1000;
         }
-        expirations.set(tag, state);
       }
+      for (const tag of tags) {
+        merge(expirations, tag, update);
+        if (store) merge(unsent, tag, update);
+      }
+      // Next awaits this in the request that revalidated: this replica already applies it,
+      // and the others read it a second late anyway.
+      void sendTags();
     },
   };
 }

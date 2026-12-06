@@ -7,9 +7,13 @@ import {
   pipeline,
   type Row,
   type Statement,
-  type Value,
 } from "../app/lib/tursoPipeline.ts";
-import { base64Bytes, type Entry, type Store } from "./handler.ts";
+import {
+  base64Bytes,
+  type Entry,
+  type Store,
+  type StoredTag,
+} from "./handler.ts";
 
 /**
  * Runs statements in one round trip, each in its own transaction, and returns each one's rows
@@ -23,6 +27,8 @@ const PRUNE_MS = 60 * 60 * 1000;
 // A key in use is renewed once read stale; one left this long past it is dead, such as a
 // function's whose code changed.
 const UNRENEWED_SECONDS = 7 * 24 * 60 * 60;
+// Longer than any entry lives: Next's longest cacheLife expires in a year.
+const TAG_RETENTION_MS = 365 * 24 * 60 * 60 * 1000;
 // A page's cached calls finish in a burst; one request each would queue past the timeout.
 const MAX_BATCH_STATEMENTS = 100;
 const MAX_BATCH_BYTES = 2 * 1024 * 1024;
@@ -48,12 +54,6 @@ export function tursoExecute(url: string, token: string): Execute {
   };
 }
 
-async function run(execute: Execute, sql: string, args?: Value[]) {
-  const [rows = []] = await execute([{ sql, args }]);
-  if (rows instanceof Error) throw rows;
-  return rows;
-}
-
 const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS cache_entries (
     key TEXT PRIMARY KEY,
@@ -65,6 +65,14 @@ const SCHEMA = [
     expires_at INTEGER
   )`,
   `CREATE INDEX IF NOT EXISTS cache_entries_expires_at ON cache_entries (expires_at)`,
+  // A replaced row takes a new, never reused id, so replicas read what changed by id.
+  `CREATE TABLE IF NOT EXISTS cache_tags (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    tag TEXT NOT NULL UNIQUE,
+    stale INTEGER NOT NULL,
+    expired INTEGER NOT NULL,
+    expired_at INTEGER NOT NULL
+  )`,
 ];
 
 function toEntry(row: Row): Entry {
@@ -77,6 +85,19 @@ function toEntry(row: Row): Entry {
     revalidate: Number(row["revalidate"]),
     expire: (Number(row["expiresAt"]) - timestamp) / 1000,
   };
+}
+
+function toTags(rows: Row[]): Map<string, StoredTag> {
+  const tags = new Map<string, StoredTag>();
+  for (const row of rows) {
+    tags.set(String(row["tag"]), {
+      id: Number(row["id"]),
+      stale: Number(row["stale"]),
+      expired: Number(row["expired"]),
+      expiredAt: Number(row["expiredAt"]),
+    });
+  }
+  return tags;
 }
 
 function writeStatement(key: string, entry: Entry): Statement {
@@ -121,9 +142,9 @@ async function transaction(execute: Execute, statements: Statement[]) {
 }
 
 /**
- * Keeps entries in a `cache_entries` table it makes itself, so the cache needs nothing from
- * the app's migrations. Reads go out as they come; writes wait for the batch before and
- * commit together. Prunes expired rows hourly.
+ * Keeps entries in `cache_entries` and tags in `cache_tags`, tables it makes itself, so the
+ * cache needs nothing from the app's migrations. Reads go out as they come; writes wait for
+ * the batch before and commit together. Prunes expired rows hourly.
  */
 export function sqlStore(execute: Execute): Store {
   let ready: Promise<void> | undefined;
@@ -180,14 +201,52 @@ export function sqlStore(execute: Execute): Store {
         base64Bytes(entry.value.byteLength),
       );
     },
+
+    async readTags(cursor) {
+      return toTags(
+        await read({
+          sql: `SELECT tag, id, stale, expired, expired_at AS expiredAt
+            FROM cache_tags WHERE id > ?`,
+          args: [cursor],
+        }),
+      );
+    },
+
+    async writeTags(updates) {
+      await Promise.all(
+        updates.entries().map(([tag, { stale, expired, expiredAt }]) =>
+          // As mergeTags, in SQL; REPLACE gives the row a new id, so other replicas read it.
+          write({
+            sql: `INSERT OR REPLACE INTO cache_tags (tag, stale, expired, expired_at)
+              SELECT u.tag, max(u.stale, coalesce(t.stale, 0)),
+                iif(t.tag IS NULL OR (u.expired_at, -u.expired) > (t.expired_at, -t.expired),
+                  u.expired, t.expired),
+                max(u.expired_at, coalesce(t.expired_at, 0))
+              FROM (SELECT ? AS tag, ? AS stale, ? AS expired, ? AS expired_at) AS u
+              LEFT JOIN cache_tags AS t ON t.tag = u.tag`,
+            args: [tag, stale, expired, expiredAt],
+          }),
+        ),
+      );
+    },
   };
 }
 
-/** Drops entries past their expiry, which nothing would read again. */
+/**
+ * Drops entries past their expiry, which nothing would read again, and tags older than any
+ * entry: they can't invalidate anything, whether or not a replica still holds them.
+ */
 async function prune(execute: Execute): Promise<void> {
-  await run(execute, "DELETE FROM cache_entries WHERE expires_at <= ?", [
-    Date.now(),
+  const now = Date.now();
+  const results = await execute([
+    { sql: "DELETE FROM cache_entries WHERE expires_at <= ?", args: [now] },
+    {
+      sql: "DELETE FROM cache_tags WHERE max(stale, expired) <= ?",
+      args: [now - TAG_RETENTION_MS],
+    },
   ]);
+  const failed = results.find((result) => result instanceof Error);
+  if (failed) throw failed;
 }
 
 /** The app's database, memory only without it. */
