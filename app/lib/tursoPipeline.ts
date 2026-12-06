@@ -133,7 +133,11 @@ export async function pipeline<const T extends readonly PipelineRequest[]>(
   );
   // Each distinct statement once: the cache handler batches a hundred of the same.
   attributes["db.query.text"] = [...new Set(queries)].join(";\n");
-  const operation = operationName(queries);
+  const [first] = requests;
+  const operation =
+    requests.length === 1 && first?.type === "execute"
+      ? verbOf(first.stmt.sql)
+      : batchName(queries);
   attributes["db.operation.name"] = operation;
   if (queries.length > 1)
     attributes["db.operation.batch.size"] = queries.length;
@@ -155,15 +159,16 @@ export async function pipeline<const T extends readonly PipelineRequest[]>(
 
 const TRANSACTION = new Set(["BEGIN", "COMMIT", "ROLLBACK", "END"]);
 
-// As OpenTelemetry names them: a lone statement's verb, BATCH and the verb its statements share, or BATCH.
-function operationName(queries: readonly string[]): string {
-  const verbs = queries.map(
-    (sql) => /^\s*([a-z]+)/i.exec(sql)?.[1]?.toUpperCase() ?? "QUERY",
+const verbOf = (sql: string) =>
+  /^\s*([a-z]+)/i.exec(sql)?.[1]?.toUpperCase() ?? "QUERY";
+
+// As OpenTelemetry names a batch: by the verb its statements share, if they do.
+function batchName(queries: readonly string[]): string {
+  const verbs = new Set(
+    queries.map(verbOf).filter((verb) => !TRANSACTION.has(verb)),
   );
-  if (verbs.length === 1) return verbs[0] ?? "QUERY";
-  const shared = new Set(verbs.filter((verb) => !TRANSACTION.has(verb)));
-  const [verb] = shared;
-  return shared.size === 1 ? `BATCH ${verb}` : "BATCH";
+  const [verb] = verbs;
+  return verbs.size === 1 ? `BATCH ${verb}` : "BATCH";
 }
 
 async function send<const T extends readonly PipelineRequest[]>(

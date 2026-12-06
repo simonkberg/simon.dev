@@ -70,7 +70,7 @@ it("marks a failed request", async () => {
   ).rejects.toThrow("Turso API error: 500");
 
   const [span] = exporter.getFinishedSpans();
-  expect(span?.name).toBe("SELECT simon-dev-simonkberg");
+  expect(span?.name).toBe("BATCH SELECT simon-dev-simonkberg");
   expect(span?.status).toEqual({
     code: SpanStatusCode.ERROR,
     message: "Error: Turso API error: 500 Internal Server Error",
