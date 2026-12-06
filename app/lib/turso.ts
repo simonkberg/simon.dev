@@ -1,7 +1,7 @@
 import "server-only";
 import { z } from "zod";
 
-import { env } from "@/lib/env";
+import { tursoEnv } from "@/lib/env/turso";
 import { getGlobal } from "@/lib/global";
 import { log } from "@/lib/log";
 
@@ -78,7 +78,7 @@ function decodeValue(value: z.infer<typeof valueSchema>): Value {
 }
 
 function pipelineUrl(): string {
-  const base = env.TURSO_DATABASE_URL.replace(
+  const base = tursoEnv.TURSO_DATABASE_URL.replace(
     /^(libsql|turso):/,
     "https:",
   ).replace(/\/$/, "");
@@ -162,7 +162,7 @@ async function pipeline(request: PipelineRequest) {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
-      Authorization: `Bearer ${env.TURSO_AUTH_TOKEN}`,
+      Authorization: `Bearer ${tursoEnv.TURSO_AUTH_TOKEN}`,
     },
     body: JSON.stringify({ requests: [request, { type: "close" }] }),
     signal: AbortSignal.timeout(TIMEOUT_MS),

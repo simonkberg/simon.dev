@@ -35,7 +35,7 @@ This is a personal website built with Next.js 16 (App Router) that integrates wi
 
 > **Prefer `pnpm lint` and `pnpm lint:fix`** over individual commands (`lint:tsc`, `lint:oxlint`, `lint:oxfmt`). They run all checks in parallel and complete in seconds.
 
-> **Lint and test need no env vars.** `pnpm typegen` sets `SKIP_ENV_VALIDATION` itself; a bare `next typegen` (or `next build`) fails on the Zod env check because `next.config.ts` imports `app/lib/env.ts`.
+> **Lint and test need no env vars.** `pnpm typegen` sets `SKIP_ENV_VALIDATION` itself; a bare `next typegen` (or `next build`) fails on the Zod env check because `next.config.ts` imports `app/lib/env/`.
 
 ### MCP Tools
 
@@ -62,7 +62,7 @@ config still run the old one.
 
 Each preview gets its own Turso database: `.github/workflows/preview-database.yml` forks
 testing's as `simondev-pr-<N>` when a PR opens and deletes it on close. Testing's
-`TURSO_DATABASE_URL` holds `{environment}`, which `env.ts` fills from `RAILWAY_ENVIRONMENT_NAME`,
+`TURSO_DATABASE_URL` holds `{environment}`, which `app/lib/env/turso.ts` fills from `RAILWAY_ENVIRONMENT_NAME`,
 and its `TURSO_AUTH_TOKEN` is a group token, so it reaches every fork.
 
 Variables are `managed`, so a new env var must be added there too or apply deletes it. Don't
@@ -114,7 +114,8 @@ suggests, and if you cannot find one, raise it rather than silencing it.
 
 ### Environment Variables
 
-Validation via Zod in `app/lib/env.ts`. Required variables:
+Validation via Zod in `app/lib/env/`, one module per consumer, so a cached function's key holds only the
+variables its imports read; `next.config.ts` imports them all. Required variables:
 
 | Variable             | Description                                                        |
 | -------------------- | ------------------------------------------------------------------ |
@@ -362,15 +363,15 @@ Use `"minutes"` for frequently-changing data from an API, `"hours"` for aggregat
 
 `"use cache: remote"` is shared by every replica and outlives deploys: `cache-handler/`, memory in
 front of Turso's `cache_entries`, for entries that revalidate after 5 minutes or more; tags stay
-per replica, so tag none. Next loads it outside the app's bundle and lifecycle, so
-it imports no app code and makes its own table; builds keep to memory, as their keys hold other env values. It uses the app's
-database (`TURSO_*`), or keeps to memory without one. Use it for
+per replica, so tag none. Next loads it outside the app's bundle and lifecycle, in builds too, so
+it imports no app code and makes its own table. It uses the app's database (`TURSO_*`), or keeps
+to memory without one. Use it for
 what costs Turso rows or Last.fm calls to make again (settled bars, tops, album info, days), not
 for one replica's state (chat history follows its own `ChannelStore`).
 
 A cached function keeps its key across deploys only if its build manifest entry
 (`.next/server/server-reference-manifest.json`) has `durability`. That needs Turbopack to see every
-environment variable its imports read, so read each by name, as `env.ts` does: `process.env[name]`
+environment variable its imports read, so read each by name, as `app/lib/env/` does: `process.env[name]`
 and `Object.entries(process.env)`, in our code or a package's, lose it. The key then
 holds those variables' values, so rotating a secret starts the cache over.
 

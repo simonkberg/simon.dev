@@ -9,6 +9,9 @@ export const periods = [
 
 export type Period = (typeof periods)[number];
 
+// The listening page shows this many albums, the first one or two as large tiles.
+export const TOP_ALBUMS = 10;
+
 export const periodLabels = {
   "7day": "7 days",
   "1month": "1 month",

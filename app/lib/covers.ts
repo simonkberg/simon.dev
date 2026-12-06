@@ -6,9 +6,6 @@ import { getGlobal } from "@/lib/global";
 import { log } from "@/lib/log";
 import { periods } from "@/lib/periods";
 
-// The listening page shows this many, the first one or two as large tiles.
-export const TOP_ALBUMS = 10;
-
 const WARM_MS = 60 * 60 * 1000;
 const WARM_CONCURRENCY = 2;
 const WARM_TIMEOUT_MS = 30_000;

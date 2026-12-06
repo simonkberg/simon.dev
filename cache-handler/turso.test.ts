@@ -189,6 +189,80 @@ describe("sqlStore", () => {
     ).toEqual([100, 2, 1]);
   });
 
+  it("sends a batch only once the one before it is answered", async () => {
+    const store = await readyStore();
+    const first = Promise.withResolvers<void>();
+    vi.mocked(execute).mockImplementationOnce(async (statements) => {
+      await first.promise;
+      return sqlite(statements);
+    });
+
+    const writes = Promise.all(
+      Array.from({ length: 101 }, (_, index) =>
+        store.write(`k${index}`, stored),
+      ),
+    );
+    await vi.waitFor(() => expect(execute).toHaveBeenCalledOnce());
+    await new Promise(setImmediate);
+    expect(execute).toHaveBeenCalledOnce();
+
+    first.resolve();
+    await writes;
+    expect(execute).toHaveBeenCalledTimes(2);
+  });
+
+  it("sends a tick's read batches together", async () => {
+    const store = await readyStore();
+    const first = Promise.withResolvers<void>();
+    vi.mocked(execute).mockImplementationOnce(async (statements) => {
+      await first.promise;
+      return sqlite(statements);
+    });
+
+    const reads = Promise.all(
+      Array.from({ length: 101 }, (_, index) => store.read(`k${index}`)),
+    );
+    await vi.waitFor(() => expect(execute).toHaveBeenCalledTimes(2));
+
+    first.resolve();
+    await reads;
+  });
+
+  it("holds writes made while a batch is in flight until it is answered", async () => {
+    const store = await readyStore();
+    const first = Promise.withResolvers<void>();
+    vi.mocked(execute).mockImplementationOnce(async (statements) => {
+      await first.promise;
+      return sqlite(statements);
+    });
+
+    const a = store.write("a", stored);
+    await vi.waitFor(() => expect(execute).toHaveBeenCalledOnce());
+    const b = store.write("b", stored);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(execute).toHaveBeenCalledOnce();
+
+    first.resolve();
+    await Promise.all([a, b]);
+    expect(execute).toHaveBeenCalledTimes(2);
+  });
+
+  it("sends reads while a write batch is in flight", async () => {
+    const store = await readyStore();
+    const first = Promise.withResolvers<void>();
+    vi.mocked(execute).mockImplementationOnce(async (statements) => {
+      await first.promise;
+      return sqlite(statements);
+    });
+
+    const write = store.write("a", stored);
+    await vi.waitFor(() => expect(execute).toHaveBeenCalledOnce());
+
+    expect(await store.read("b")).toBeUndefined();
+    first.resolve();
+    await write;
+  });
+
   it("reads nothing from a response short of its statement", async () => {
     const store = await readyStore();
     vi.mocked(execute).mockResolvedValueOnce([]);
@@ -296,14 +370,6 @@ describe("storeFromEnv", () => {
       {
         TURSO_DATABASE_URL: "libsql://{environment}.turso.io",
         TURSO_AUTH_TOKEN: "t",
-      },
-    ],
-    [
-      "a build",
-      {
-        TURSO_DATABASE_URL: "libsql://app.turso.io",
-        TURSO_AUTH_TOKEN: "t",
-        NEXT_PHASE: "phase-production-build",
       },
     ],
   ])("keeps to memory with %s", (_, env) => {

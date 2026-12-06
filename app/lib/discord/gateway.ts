@@ -1,7 +1,7 @@
 import "server-only";
 import { z } from "zod";
 
-import { env } from "@/lib/env";
+import { discordEnv } from "@/lib/env/discord";
 import { getGlobal } from "@/lib/global";
 import { log } from "@/lib/log";
 
@@ -223,7 +223,7 @@ class DiscordGateway {
   #identify(): void {
     log.debug("Sending IDENTIFY");
     this.#send(GatewayOpcode.IDENTIFY, {
-      token: env.DISCORD_BOT_TOKEN,
+      token: discordEnv.DISCORD_BOT_TOKEN,
       intents: GATEWAY_INTENTS,
       properties: { os: "linux", browser: "simon.dev", device: "simon.dev" },
     });
@@ -232,7 +232,7 @@ class DiscordGateway {
   #resume(): void {
     log.debug("Sending RESUME");
     this.#send(GatewayOpcode.RESUME, {
-      token: env.DISCORD_BOT_TOKEN,
+      token: discordEnv.DISCORD_BOT_TOKEN,
       session_id: this.#sessionId,
       seq: this.#seq,
     });
@@ -371,7 +371,7 @@ class DiscordGateway {
       // Typing and presence change no message, so one that can't be read is dropped rather than missed.
       case "TYPING_START": {
         const { data: typing } = TypingStartSchema.safeParse(data);
-        if (typing?.channel_id === env.DISCORD_CHANNEL_ID) {
+        if (typing?.channel_id === discordEnv.DISCORD_CHANNEL_ID) {
           this.#notifySubscribers({ t: "TYPING_START", d: typing });
         }
         break;
@@ -382,7 +382,7 @@ class DiscordGateway {
         const parsed = GuildCreateSchema.safeParse(data);
         if (!parsed.success) {
           log.warn({ err: parsed.error }, "Invalid GUILD_CREATE payload");
-        } else if (parsed.data.id === env.DISCORD_GUILD_ID) {
+        } else if (parsed.data.id === discordEnv.DISCORD_GUILD_ID) {
           this.#notifySubscribers({ t: "GUILD_CREATE", d: parsed.data });
         }
         break;
@@ -390,7 +390,7 @@ class DiscordGateway {
 
       case "PRESENCE_UPDATE": {
         const { data: presence } = PresenceUpdateSchema.safeParse(data);
-        if (presence?.guild_id === env.DISCORD_GUILD_ID) {
+        if (presence?.guild_id === discordEnv.DISCORD_GUILD_ID) {
           this.#notifySubscribers({ t: "PRESENCE_UPDATE", d: presence });
         }
         break;
@@ -399,7 +399,7 @@ class DiscordGateway {
       default: {
         if (eventName === null || !CHANNEL_EVENTS.has(eventName)) break;
         const { data: target } = MessageEventDataSchema.safeParse(data);
-        if (target?.channel_id !== env.DISCORD_CHANNEL_ID) break;
+        if (target?.channel_id !== discordEnv.DISCORD_CHANNEL_ID) break;
 
         const parsed = ChannelEventSchema.safeParse({ t: eventName, d: data });
         if (!parsed.success) {

@@ -2,7 +2,7 @@ import "server-only";
 import { z } from "zod";
 
 import { config } from "@/config";
-import { env } from "@/lib/env";
+import { lastfmEnv } from "@/lib/env/lastfm";
 import { getGlobal } from "@/lib/global";
 
 const BASE_URL = "https://ws.audioscrobbler.com/2.0/";
@@ -37,7 +37,7 @@ async function call<T extends z.ZodType>(
 ): Promise<z.infer<T>> {
   const url = new URL(BASE_URL);
   url.searchParams.set("method", method);
-  url.searchParams.set("api_key", env.LAST_FM_API_KEY);
+  url.searchParams.set("api_key", lastfmEnv.LAST_FM_API_KEY);
   url.searchParams.set("format", "json");
   for (const [key, value] of Object.entries(params)) {
     url.searchParams.set(key, String(value));
