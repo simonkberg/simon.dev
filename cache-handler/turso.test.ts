@@ -205,9 +205,10 @@ describe("sqlStore", () => {
       store.write("large2", large),
     ]);
 
+    // Each batch also carries its BEGIN and COMMIT.
     expect(
       vi.mocked(execute).mock.calls.map(([statements]) => statements.length),
-    ).toEqual([100, 2, 1]);
+    ).toEqual([102, 4, 3]);
   });
 
   it("sends a batch only once the one before it is answered", async () => {
@@ -301,8 +302,9 @@ describe("sqlStore", () => {
   it("fails only the write whose statement fails", async () => {
     const store = await readyStore();
     vi.mocked(execute).mockImplementationOnce(async (statements) => [
+      ...(await sqlite(statements.slice(0, 1))),
       new Error("boom"),
-      ...(await sqlite(statements.slice(1))),
+      ...(await sqlite(statements.slice(2))),
     ]);
 
     const writes = await Promise.allSettled([
@@ -315,6 +317,24 @@ describe("sqlStore", () => {
       "fulfilled",
     ]);
     expect(await keys()).toEqual([{ key: "b" }]);
+  });
+
+  it("fails each write of a batch whose commit fails", async () => {
+    const store = await readyStore();
+    vi.mocked(execute).mockImplementationOnce(async (statements) => [
+      ...(await sqlite(statements.slice(0, -1))),
+      new Error("busy"),
+    ]);
+
+    const writes = await Promise.allSettled([
+      store.write("a", stored),
+      store.write("b", stored),
+    ]);
+
+    expect(writes.map(({ status }) => status)).toEqual([
+      "rejected",
+      "rejected",
+    ]);
   });
 
   it("fails each write of a batch whose request fails", async () => {
