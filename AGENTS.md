@@ -260,6 +260,11 @@ from `app/api/chat/sse/`), WakaTime, Last.fm and Anthropic. The non-obvious part
   takes traffic and the previous deploy keeps serving. Migrations retry with backoff until
   they apply, so a Turso blip at boot delays a deploy instead of failing it. The bot starts
   only after, since it hears Discord before the replica takes traffic.
+- **Tracing:** Railway traces both environments (`tracing` in `.railway/railway.ts`) and sets the
+  `OTEL_*` variables, so `instrumentation.ts` registers `@vercel/otel` only when they're there. Its
+  fetch spans cover every HTTP call; `pipeline()` adds a Turso client span with the `db.*`
+  attributes Railway groups by. `redactSecrets` (`app/lib/tracing.ts`) keeps Last.fm's key out of
+  span URLs. `@vercel/otel` pins its `@opentelemetry/*` peers to the 2.x/0.2xx lines, so bump them together.
 - **Logging:** `log` (`app/lib/log.ts`) writes one JSON line per entry to stdout so Railway
   indexes it (coloured lines in dev). Our own rather than pino, whose transport code reads
   `process.env` dynamically and so costs every cached function its durable key.

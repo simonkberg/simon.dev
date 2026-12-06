@@ -11,6 +11,7 @@ export default defineRailway((ctx) => {
       sleepApplication: production ? undefined : true,
     },
     healthcheck: "/health",
+    tracing: { enabled: true },
     replicas: { "europe-west4-drams3a": production ? 2 : 1 },
     domains: production ? ["simon.dev"] : [],
     networking: { privateNetworkEndpoint: "simon-dev" },
