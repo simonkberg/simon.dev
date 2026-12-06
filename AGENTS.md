@@ -93,7 +93,7 @@ Key settings in `next.config.ts`:
 - `cacheComponents: true` — Next.js 16 Cache Components
 - `reactCompiler: true` — React Compiler (auto-memoization)
 - `typedRoutes: true` — type-safe `<Link>` hrefs
-- `turbopack.resolveAlias` — a client import of `zod` (100 kB) fails the build; validate on the server
+- `turbopack.resolveAlias` — a client import of a `serverOnlyPackages` entry (zod, jose, emojibase-data) fails the build; validate on the server
 - `experimental.turbopackRustReactCompiler` — native (Rust) React Compiler inside Turbopack
 - `experimental.imgOptSafeMode` — the image optimiser decodes Last.fm covers with sandboxed Rust decoders instead of sharp
 - `experimental.requestInsights` — dev only: a per-request timeline in the dev overlay and `TURBOPACK=1 next experimental-request-insights list` (without `TURBOPACK=1` the CLI rejects the Rust compiler option)

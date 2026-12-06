@@ -5,6 +5,8 @@ import type { NextConfig } from "next";
 import "@/lib/env";
 import { config } from "@/config";
 
+const serverOnlyPackages = ["emojibase-data", "jose", "zod"];
+
 const nextConfig: NextConfig = {
   output: "standalone",
   cacheComponents: true,
@@ -15,10 +17,12 @@ const nextConfig: NextConfig = {
   reactCompiler: true,
   turbopack: {
     root: import.meta.dirname,
-    resolveAlias: {
-      zod: { browser: "server-only" },
-      "zod/*": { browser: "server-only" },
-    },
+    resolveAlias: Object.fromEntries(
+      serverOnlyPackages.flatMap((name) => [
+        [name, { browser: "server-only" }],
+        [`${name}/*`, { browser: "server-only" }],
+      ]),
+    ),
   },
   typedRoutes: true,
   experimental: {
