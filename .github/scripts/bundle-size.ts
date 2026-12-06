@@ -52,24 +52,31 @@ const lines = [
   "| Route | First load JS (gzip) | Change vs main |",
   "| :-- | --: | --: |",
 ];
+let changed = false;
 for (const [route, size] of Object.entries(sizes)) {
-  lines.push(`| \`${route}\` | ${kB(size)} | ${change(route, size)} |`);
+  const routeChange = change(route, size);
+  if (routeChange !== "–") changed = true;
+  lines.push(`| \`${route}\` | ${kB(size)} | ${routeChange} |`);
 }
 for (const route of Object.keys(baseline ?? {})) {
-  if (!(route in sizes)) lines.push(`| \`${route}\` | | removed |`);
+  if (route in sizes) continue;
+  changed = true;
+  lines.push(`| \`${route}\` | | removed |`);
 }
 lines.push("");
 const mainSha = process.env["MAIN_KEY"]?.replace("bundle-sizes-", "");
 if (baseline === undefined) {
   lines.push("No sizes from main to compare with yet.");
 } else if (mainSha) {
-  lines.push(`Compared with main at ${mainSha.slice(0, 7)}.`);
+  let comparison = `Compared with main at ${mainSha.slice(0, 7)}.`;
+  if (!changed) comparison += " No route's first load JS changed.";
+  lines.push(comparison);
 }
 const analyzerUrl = process.env["ANALYZER_URL"];
 if (analyzerUrl) {
   lines.push(
     "",
-    `[Bundle analyzer](${analyzerUrl}): unzip it and serve the folder, e.g. \`npx serve\`.`,
+    `[Bundle analyzer](${analyzerUrl}): it loads its data over HTTP, so \`index.html\` opened from disk stays empty. Unzip it and serve the folder, e.g. \`npx serve <folder>\`.`,
   );
 }
 
