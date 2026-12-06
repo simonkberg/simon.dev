@@ -379,6 +379,8 @@ A cached function keeps its key across deploys only if its build manifest entry
 environment variable its imports read, so read each by name, as `app/lib/env/` does: `process.env[name]`
 and `Object.entries(process.env)`, in our code or a package's, lose it. The key then
 holds those variables' values, so rotating a secret starts the cache over.
+CI fails when a remote-cached module's env reads change (`.github/scripts/cache-env.ts`): commit
+the allowlist it prints, `.github/scripts/cache-env.json`, if the reset is intended.
 
 ### Promise Props with `use()` Hook
 

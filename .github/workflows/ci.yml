@@ -99,6 +99,7 @@ jobs:
             .next/bundle-sizes.json
             .next/diagnostics/analyze/history
           key: bundle-main-${{ github.sha }}
+      - run: node .github/scripts/cache-env.ts
 
   bundle-size:
     name: Bundle size comment
