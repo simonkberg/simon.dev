@@ -1,10 +1,6 @@
 import z from "zod";
 
-/**
- * Parses one consumer's variables. Each consumer has its own module, so a cached function's
- * key holds only the variables its imports read: rotating another secret keeps the cache.
- * Pass `values` read by name: Turbopack can't key on `process.env[name]`, so keys go per deploy.
- */
+// Pass `values` read by name: Turbopack can't key on `process.env[name]`.
 export function defineEnv<T extends Record<string, z.ZodTypeAny>>(
   schema: T,
   values: Record<keyof T, string | undefined>,
