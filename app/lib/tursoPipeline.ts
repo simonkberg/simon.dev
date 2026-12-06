@@ -112,10 +112,9 @@ export async function pipeline<const T extends readonly PipelineRequest[]>(
   url: string,
   token: string,
   requests: T,
-  fetcher: typeof fetch = fetch,
 ): Promise<{ -readonly [K in keyof T]: PipelineResponse | Error }> {
   const base = url.replace(/^(libsql|turso):/, "https:").replace(/\/$/, "");
-  const response = await fetcher(`${base}/v2/pipeline`, {
+  const response = await fetch(`${base}/v2/pipeline`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
