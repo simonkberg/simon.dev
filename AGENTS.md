@@ -378,7 +378,8 @@ A cached function keeps its key across deploys only if its build manifest entry
 (`.next/server/server-reference-manifest.json`) has `durability`. That needs Turbopack to see every
 environment variable its imports read, so read each by name, as `app/lib/env/` does: `process.env[name]`
 and `Object.entries(process.env)`, in our code or a package's, lose it. The key then
-holds those variables' values, so rotating a secret starts the cache over.
+holds those variables' values, so rotating a secret starts the cache over. Importing `next/og`
+loses it too, so keep cached functions out of modules that do (`shareCardFonts.ts`).
 
 ### Promise Props with `use()` Hook
 
