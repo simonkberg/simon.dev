@@ -196,25 +196,26 @@ export function sqlStore(execute: Execute): Store {
   setup().catch(() => {});
 
   let queued: Queued[] = [];
-  const flush = () => {
+  // One batch at a time: a build's burst of parallel 2 MB requests timed out on a fresh fork.
+  const flush = async () => {
     const statements = queued;
     queued = [];
     for (const batch of batches(statements)) {
-      execute(batch.map(({ statement }) => statement)).then(
-        (results) => {
-          batch.forEach(({ done }, index) => {
-            const result = results[index] ?? [];
-            if (result instanceof Error) done.reject(result);
-            else done.resolve(result);
-          });
-        },
-        (err: unknown) => batch.forEach(({ done }) => done.reject(err)),
-      );
+      try {
+        const results = await execute(batch.map(({ statement }) => statement));
+        batch.forEach(({ done }, index) => {
+          const result = results[index] ?? [];
+          if (result instanceof Error) done.reject(result);
+          else done.resolve(result);
+        });
+      } catch (err) {
+        batch.forEach(({ done }) => done.reject(err));
+      }
     }
   };
   const send = async (statement: Statement, bytes = 0) => {
     await setup();
-    if (queued.length === 0) setImmediate(flush);
+    if (queued.length === 0) setImmediate(() => void flush());
     const done = Promise.withResolvers<Row[]>();
     queued.push({ statement, bytes, done });
     return done.promise;

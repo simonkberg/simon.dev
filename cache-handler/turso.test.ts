@@ -189,6 +189,28 @@ describe("sqlStore", () => {
     ).toEqual([100, 2, 1]);
   });
 
+  it("sends a batch only once the one before it is answered", async () => {
+    const store = await readyStore();
+    const first = Promise.withResolvers<void>();
+    vi.mocked(execute).mockImplementationOnce(async (statements) => {
+      await first.promise;
+      return sqlite(statements);
+    });
+
+    const writes = Promise.all(
+      Array.from({ length: 101 }, (_, index) =>
+        store.write(`k${index}`, stored),
+      ),
+    );
+    await vi.waitFor(() => expect(execute).toHaveBeenCalledOnce());
+    await new Promise(setImmediate);
+    expect(execute).toHaveBeenCalledOnce();
+
+    first.resolve();
+    await writes;
+    expect(execute).toHaveBeenCalledTimes(2);
+  });
+
   it("reads nothing from a response short of its statement", async () => {
     const store = await readyStore();
     vi.mocked(execute).mockResolvedValueOnce([]);
