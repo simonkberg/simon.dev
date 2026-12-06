@@ -131,7 +131,8 @@ export async function pipeline<const T extends readonly PipelineRequest[]>(
       ? [request.stmt.sql]
       : request.batch.steps.map(({ stmt }) => stmt.sql),
   );
-  attributes["db.query.text"] = queries.join(";\n");
+  // Each distinct statement once: the cache handler batches a hundred of the same.
+  attributes["db.query.text"] = [...new Set(queries)].join(";\n");
   const operation = operationName(queries);
   attributes["db.operation.name"] = operation;
   if (queries.length > 1)

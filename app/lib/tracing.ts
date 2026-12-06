@@ -38,14 +38,6 @@ export function inBackgroundSpan<T>(
   return inSpan(name, { root: true }, run);
 }
 
-/** Runs a "use cache" fill as a trace of its own: Next fills it without the request's context, so its queries would each be one. */
-export function inCacheFill<T>(
-  name: string,
-  run: () => Promise<T>,
-): Promise<T> {
-  return inBackgroundSpan(`use cache ${name}`, run);
-}
-
 /** Runs work too frequent to be worth a trace, such as a poll each second, recording none of it. */
 export function untraced<T>(run: () => Promise<T>): Promise<T> {
   return context.with(suppressTracing(context.active()), run);
@@ -53,7 +45,7 @@ export function untraced<T>(run: () => Promise<T>): Promise<T> {
 
 /**
  * Where work shared by several callers runs: the first traced one's in a span, so neither an untraced caller
- * nor one outside any span (a bare cache fill) takes it out of a span's trace.
+ * nor one outside any span takes it out of a span's trace.
  */
 export function sharedContext(callers: Context[]): Context {
   const traced = callers.filter((caller) => !isTracingSuppressed(caller));

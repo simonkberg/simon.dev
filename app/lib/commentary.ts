@@ -56,7 +56,7 @@ import {
   topPlayed,
   yearsOnThisDay,
 } from "@/lib/scrobbles";
-import { inBackgroundSpan, inCacheFill } from "@/lib/tracing";
+import { inBackgroundSpan } from "@/lib/tracing";
 import { query } from "@/lib/turso";
 
 // Bump to have every page written again, after a change to the prompt.
@@ -214,32 +214,31 @@ export async function getCommentary(
   page: CommentaryPage,
 ): Promise<GetCommentaryResult> {
   "use cache";
-  return inCacheFill("getCommentary", async () => {
-    try {
-      const now = new Date();
-      const slot = slotOf(page, now);
-      if (slot === undefined) {
-        cacheLife("seconds");
-        return { status: "early" };
-      }
-      // A period keeps its last take until the schedule writes the next one.
-      const take = await readLatest(
-        slot.page,
-        slot.slot,
-        isValidPeriod(page) ? "<=" : "=",
-      );
-      const text = take?.text;
-      // A miss is reread soon, since a replica's tag can't reach the others.
-      if (take?.slot !== slot.slot) cacheLife("seconds");
-      // An hour at most, so a deleted row is written again the same day.
-      else cacheUntil(slot.end?.getTime() ?? Infinity, now, 60 * 60);
-      return { status: "ok", text };
-    } catch (err) {
+
+  try {
+    const now = new Date();
+    const slot = slotOf(page, now);
+    if (slot === undefined) {
       cacheLife("seconds");
-      log.error({ err, page }, "Failed to read commentary");
-      return { status: "error", error: "Failed to read commentary" };
+      return { status: "early" };
     }
-  });
+    // A period keeps its last take until the schedule writes the next one.
+    const take = await readLatest(
+      slot.page,
+      slot.slot,
+      isValidPeriod(page) ? "<=" : "=",
+    );
+    const text = take?.text;
+    // A miss is reread soon, since a replica's tag can't reach the others.
+    if (take?.slot !== slot.slot) cacheLife("seconds");
+    // An hour at most, so a deleted row is written again the same day.
+    else cacheUntil(slot.end?.getTime() ?? Infinity, now, 60 * 60);
+    return { status: "ok", text };
+  } catch (err) {
+    cacheLife("seconds");
+    log.error({ err, page }, "Failed to read commentary");
+    return { status: "error", error: "Failed to read commentary" };
+  }
 }
 
 const list = (tag: string, items: readonly string[], attributes = "") =>

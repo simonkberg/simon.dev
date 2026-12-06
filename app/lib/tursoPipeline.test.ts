@@ -79,6 +79,7 @@ it("marks a failed request", async () => {
 
 it.each([
   [["SELECT 1", "SELECT 2"], "BATCH SELECT"],
+  [["SELECT 1", "SELECT 1"], "BATCH SELECT"],
   [
     ["BEGIN", "INSERT INTO a VALUES (1)", "INSERT INTO b VALUES (2)", "COMMIT"],
     "BATCH INSERT",
@@ -104,7 +105,7 @@ it.each([
   expect(span?.attributes).toMatchObject({
     "db.operation.name": operation,
     "db.operation.batch.size": queries.length,
-    "db.query.text": queries.join(";\n"),
+    "db.query.text": [...new Set(queries)].join(";\n"),
   });
 });
 

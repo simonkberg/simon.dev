@@ -23,7 +23,6 @@ import {
 } from "@/lib/reactions";
 import { getSession, type Username } from "@/lib/session";
 import { stopTyping } from "@/lib/siteTyping";
-import { inCacheFill } from "@/lib/tracing";
 
 const MAX_MESSAGE_LENGTH = 500;
 
@@ -38,22 +37,17 @@ export async function getChatHistory(): Promise<ChatHistoryResult> {
 // Keyed on the revision, so the tabs refreshing for one change share one render.
 async function getChatHistoryAt(_revision: number): Promise<ChatHistoryResult> {
   "use cache";
-  return inCacheFill("getChatHistory", async () => {
-    // Short anyway: site reactions and failed name lookups don't move the revision.
-    cacheLife("seconds");
-    cacheTag("getChatHistory");
+  // Short anyway: site reactions and failed name lookups don't move the revision.
+  cacheLife("seconds");
+  cacheTag("getChatHistory");
 
-    try {
-      const messages = await withSiteReactions(await getChannelMessages());
-      return { status: "ok", messages };
-    } catch (err) {
-      log.error(
-        { err, action: "getChatHistory" },
-        "Error fetching chat history",
-      );
-      return { status: "error", error: "Failed to fetch chat history" };
-    }
-  });
+  try {
+    const messages = await withSiteReactions(await getChannelMessages());
+    return { status: "ok", messages };
+  } catch (err) {
+    log.error({ err, action: "getChatHistory" }, "Error fetching chat history");
+    return { status: "error", error: "Failed to fetch chat history" };
+  }
 }
 
 const RATE_LIMIT = { limit: 5, windowMs: 30_000 };

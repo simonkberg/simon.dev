@@ -5,7 +5,7 @@ import { getImageProps } from "next/image";
 import { getGlobal } from "@/lib/global";
 import { log } from "@/lib/log";
 import { periods } from "@/lib/periods";
-import { inBackgroundSpan, inCacheFill } from "@/lib/tracing";
+import { inBackgroundSpan } from "@/lib/tracing";
 
 const WARM_MS = 60 * 60 * 1000;
 const WARM_CONCURRENCY = 2;
@@ -63,20 +63,19 @@ export async function inlineCover(
   index: number,
 ): Promise<string | undefined> {
   "use cache";
-  return inCacheFill("inlineCover", async () => {
-    // The 1x resize: a card is drawn at its own size.
-    const [path] = coverUrls(src, index);
-    try {
-      const image = await fetchResize(String(path));
-      const data = Buffer.from(await image.arrayBuffer()).toString("base64");
-      cacheLife("hours");
-      return `data:${image.type};base64,${data}`;
-    } catch (err) {
-      cacheLife("seconds");
-      log.warn({ err, path }, "Cover inline failed");
-      return undefined;
-    }
-  });
+
+  // The 1x resize: a card is drawn at its own size.
+  const [path] = coverUrls(src, index);
+  try {
+    const image = await fetchResize(String(path));
+    const data = Buffer.from(await image.arrayBuffer()).toString("base64");
+    cacheLife("hours");
+    return `data:${image.type};base64,${data}`;
+  } catch (err) {
+    cacheLife("seconds");
+    log.warn({ err, path }, "Cover inline failed");
+    return undefined;
+  }
 }
 
 async function warmPath(origin: string, path: string): Promise<void> {
