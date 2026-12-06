@@ -95,6 +95,24 @@ describe("tursoExecute", () => {
     });
   });
 
+  it("bypasses Next's patched fetch, which never settles in a prerender", async () => {
+    server.use(
+      http.post(PIPELINE, () =>
+        HttpResponse.json({
+          results: [{ type: "ok", response: { type: "close" } }],
+        }),
+      ),
+    );
+    const patched = Object.assign(() => new Promise<never>(() => {}), {
+      _nextOriginalFetch: fetch,
+    });
+    vi.stubGlobal("fetch", patched);
+
+    await expect(
+      tursoExecute("libsql://cache.turso.io", "token")([]),
+    ).resolves.toEqual([]);
+  });
+
   it("throws on an HTTP error", async () => {
     server.use(
       http.post(PIPELINE, () => new HttpResponse(null, { status: 500 })),

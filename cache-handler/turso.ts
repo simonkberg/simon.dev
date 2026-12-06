@@ -26,6 +26,11 @@ const MAX_BATCH_BYTES = 2 * 1024 * 1024;
 /** Runs statements over Turso's HTTP pipeline, with its own connection settings. */
 export function tursoExecute(url: string, token: string): Execute {
   return async (statements) => {
+    // Next's fetch never settles in a prerender, and in builds the handler's context snapshot
+    // doesn't escape it: every write timed out.
+    const fetcher =
+      (fetch as { _nextOriginalFetch?: typeof fetch })._nextOriginalFetch ??
+      fetch;
     const results = await pipeline(
       url,
       token,
@@ -33,6 +38,7 @@ export function tursoExecute(url: string, token: string): Execute {
         type: "execute",
         stmt: encodeStatement(statement),
       })),
+      fetcher,
     );
     return results.map((response) => {
       if (response instanceof Error) return response;
