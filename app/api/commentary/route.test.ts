@@ -44,9 +44,7 @@ describe("GET /api/commentary", () => {
     const response = await GET(request("7day"));
 
     expect(getCommentary).toHaveBeenCalledWith("7day");
-    await expect(response.json()).resolves.toEqual({
-      text: "frog ate the week",
-    });
+    await expect(response.text()).resolves.toBe("frog ate the week");
   });
 
   it("should answer no content when none is stored", async () => {
@@ -89,9 +87,7 @@ describe("POST /api/commentary", () => {
       limit: 30,
       windowMs: 60_000,
     });
-    await expect(response.json()).resolves.toEqual({
-      text: "frog ate the week",
-    });
+    await expect(response.text()).resolves.toBe("frog ate the week");
   });
 
   it("should answer with a stored comment without counting it", async () => {
@@ -102,7 +98,7 @@ describe("POST /api/commentary", () => {
 
     const response = await POST(request("7day", "POST"));
 
-    await expect(response.json()).resolves.toEqual({ text: "already here" });
+    await expect(response.text()).resolves.toBe("already here");
     expect(admit).not.toHaveBeenCalled();
     expect(writeCommentary).not.toHaveBeenCalled();
   });

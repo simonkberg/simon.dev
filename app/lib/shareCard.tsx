@@ -2,9 +2,6 @@
 "use no memo";
 
 import "server-only";
-import { readFile } from "node:fs/promises";
-
-import { cacheLife } from "next/cache";
 import { ImageResponse } from "next/og";
 import { type CSSProperties, Fragment, type ReactNode } from "react";
 
@@ -12,6 +9,7 @@ import type { ScrobbleCount } from "@/actions/listening";
 import { config } from "@/config";
 import { formatNumber } from "@/lib/formatNumber";
 import { labelTick, stemStats } from "@/lib/scrobbleChart";
+import { loadFonts } from "@/lib/shareCardFonts";
 
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
@@ -27,27 +25,6 @@ export const color = {
   accent: "#ff87d0",
   onAccent: "#25151e",
 };
-
-// Satori reads no woff2 either, hence the release TTFs.
-// An ArrayBuffer, since a cached Buffer comes back as one Satori can't read.
-const read = async (url: URL) => new Uint8Array(await readFile(url)).buffer;
-
-// Cached, since awaiting a read would make every card render per request.
-// Literal URLs: Turbopack resolves a template's every expansion to one file.
-async function loadFonts() {
-  "use cache";
-  cacheLife("max");
-  const [regular, bold, italic] = await Promise.all([
-    read(new URL("../assets/og/IosevkaSS08-Regular.ttf", import.meta.url)),
-    read(new URL("../assets/og/IosevkaSS08-Bold.ttf", import.meta.url)),
-    read(new URL("../assets/og/IosevkaSS08-Italic.ttf", import.meta.url)),
-  ]);
-  return [
-    { name: "Iosevka", data: regular, weight: 400, style: "normal" } as const,
-    { name: "Iosevka", data: bold, weight: 700, style: "normal" } as const,
-    { name: "Iosevka", data: italic, weight: 400, style: "italic" } as const,
-  ];
-}
 
 export type Window = (typeof config.pages)[number]["name"];
 

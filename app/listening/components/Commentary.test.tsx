@@ -14,7 +14,7 @@ let posts: string[];
 
 function answer(
   get: () => Response,
-  post: () => Response = () => HttpResponse.json({ text: TEXT }),
+  post: () => Response = () => HttpResponse.text(TEXT),
 ) {
   server.use(
     http.get("*/api/commentary", () => {
@@ -41,7 +41,7 @@ const take = () =>
 
 describe("Commentary", () => {
   it("should hold its pane from the first render, then show a stored comment without writing one", async () => {
-    answer(() => HttpResponse.json({ text: TEXT }));
+    answer(() => HttpResponse.text(TEXT));
     render(<Commentary page="7day" />);
 
     expect(
@@ -207,7 +207,7 @@ describe("Commentary", () => {
     });
 
     it("should ask for it when the page couldn't look it up", async () => {
-      answer(() => HttpResponse.json({ text: TEXT }));
+      answer(() => HttpResponse.text(TEXT));
       await act(async () =>
         render(
           <Commentary

@@ -19,6 +19,9 @@ export type Execute = (
 ) => Promise<Array<Row[] | Error>>;
 
 const PRUNE_MS = 60 * 60 * 1000;
+// A key in use is renewed once read stale; one left this long past it is dead, such as a
+// function's whose code changed.
+const UNRENEWED_SECONDS = 7 * 24 * 60 * 60;
 // A page's cached calls finish in a burst; one request each would queue past the timeout.
 const MAX_BATCH_STATEMENTS = 100;
 const MAX_BATCH_BYTES = 2 * 1024 * 1024;
@@ -65,15 +68,13 @@ const SCHEMA = [
 
 function toEntry(row: Row): Entry {
   const timestamp = Number(row["timestamp"]);
-  const expiresAt = row["expiresAt"];
   return {
     value: Uint8Array.fromBase64(String(row["value"])),
     tags: JSON.parse(String(row["tags"])) as string[],
     stale: Number(row["stale"]),
     timestamp,
     revalidate: Number(row["revalidate"]),
-    expire:
-      expiresAt === null ? Infinity : (Number(expiresAt) - timestamp) / 1000,
+    expire: (Number(row["expiresAt"]) - timestamp) / 1000,
   };
 }
 
@@ -87,9 +88,8 @@ function writeStatement(key: string, entry: Entry): Statement {
   const { value } = entry;
   // Next's timestamps carry fractions of a millisecond, which SQLite would keep as REAL.
   const timestamp = Math.floor(entry.timestamp);
-  const expiresAt = Number.isFinite(entry.expire)
-    ? Math.floor(timestamp + entry.expire * 1000)
-    : null;
+  const expire = Math.min(entry.expire, entry.revalidate + UNRENEWED_SECONDS);
+  const expiresAt = Math.floor(timestamp + expire * 1000);
   return {
     sql: `INSERT INTO cache_entries
       (key, value, tags, stale, timestamp, revalidate, expires_at)
@@ -221,7 +221,7 @@ export function sqlStore(execute: Execute): Store {
     async read(key) {
       const [row] = await read({
         sql: `SELECT value, tags, stale, timestamp, revalidate, expires_at AS expiresAt
-          FROM cache_entries WHERE key = ? AND (expires_at IS NULL OR expires_at > ?)`,
+          FROM cache_entries WHERE key = ? AND expires_at > ?`,
         args: [key, Date.now()],
       });
       return row && toEntry(row);

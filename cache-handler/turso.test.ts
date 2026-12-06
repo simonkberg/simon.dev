@@ -161,10 +161,14 @@ describe("sqlStore", () => {
     const store = sqlStore(execute);
 
     await store.write("k", stored);
-    await store.write("forever", { ...stored, expire: Infinity });
+    // Next's longest expire.
+    await store.write("long", { ...stored, expire: 0xfffffffe });
 
     expect(await store.read("k")).toEqual(stored);
-    expect(await store.read("forever")).toMatchObject({ expire: Infinity });
+    // A week past when it should have been renewed.
+    expect(await store.read("long")).toMatchObject({
+      expire: 900 + 7 * 24 * 60 * 60,
+    });
     expect(
       vi
         .mocked(execute)
@@ -378,11 +382,10 @@ describe("sqlStore", () => {
     const store = sqlStore(execute);
     await store.write("old", { ...stored, expire: 60 });
     await store.write("new", { ...stored, expire: 7200 });
-    await store.write("forever", { ...stored, expire: Infinity });
     vi.advanceTimersByTime(60 * 60 * 1000);
 
     await vi.waitFor(async () => {
-      expect(await keys()).toEqual([{ key: "forever" }, { key: "new" }]);
+      expect(await keys()).toEqual([{ key: "new" }]);
     });
   });
 

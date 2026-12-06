@@ -47,6 +47,7 @@ jobs:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
           TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
+      - run: node .github/scripts/cache-env.ts
       # main's analyzer history replaces this build's, so the analyzer compares against it.
       - if: ${{ github.event_name == 'pull_request' }}
         run: rm -rf .next/diagnostics/analyze/history
