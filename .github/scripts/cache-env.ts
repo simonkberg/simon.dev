@@ -51,6 +51,13 @@ for (const { filename, exportedName, workers, durability } of Object.values(
   expected[filename] = [...names].toSorted((a, b) => a.localeCompare(b));
 }
 
+if (Object.keys(expected).length === 0 && notDurable.size === 0) {
+  console.error(
+    "::error::Found no remote-cached functions in the server reference manifest: has Next changed its format?",
+  );
+  process.exit(1);
+}
+
 const errors: string[] = [];
 for (const filename of notDurable) {
   errors.push(
@@ -62,6 +69,7 @@ for (const filename of new Set([
   ...Object.keys(expected),
   ...Object.keys(allowlist),
 ])) {
+  if (notDurable.has(filename)) continue;
   const now = new Set(expected[filename]);
   const before = new Set(allowlist[filename]);
   const changes = [
