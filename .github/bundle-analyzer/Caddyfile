@@ -4,4 +4,6 @@ root * /srv
 encode zstd gzip
 # The analyzer is a static export: /analyze is analyze.html.
 try_files {path} {path}.html
-file_server
+file_server {
+	hide Dockerfile Caddyfile
+}
