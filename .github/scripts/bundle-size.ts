@@ -90,11 +90,9 @@ if (baseline === undefined) {
 }
 const artifactUrl = process.env["ANALYZER_ARTIFACT_URL"];
 if (analyzerHost) {
-  const against = mainSnapshot === undefined ? "" : " against main";
-  lines.push(
-    "",
-    `Each route opens in the [bundle analyzer](${analyzerHost})${against}.`,
-  );
+  let opens = `Each route opens in the [bundle analyzer](${analyzerHost})`;
+  if (mainSnapshot !== undefined) opens += " against main";
+  lines.push("", `${opens}.`);
 } else if (artifactUrl) {
   lines.push(
     "",
