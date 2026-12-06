@@ -1,5 +1,6 @@
 import { environmentDatabase } from "../app/lib/environmentDatabase.ts";
 import { log } from "../app/lib/log.ts";
+import { tickQueue } from "../app/lib/tickQueue.ts";
 import {
   decodeRows,
   encodeStatement,
@@ -78,12 +79,6 @@ function toEntry(row: Row): Entry {
   };
 }
 
-type Queued = {
-  statement: Statement;
-  bytes: number;
-  done: PromiseWithResolvers<Row[]>;
-};
-
 function writeStatement(key: string, entry: Entry): Statement {
   const { value } = entry;
   // Next's timestamps carry fractions of a millisecond, which SQLite would keep as REAL.
@@ -110,26 +105,6 @@ function writeStatement(key: string, entry: Entry): Statement {
       expiresAt,
     ],
   };
-}
-
-function batches(statements: Queued[]): Queued[][] {
-  const result: Queued[][] = [];
-  let batch: Queued[] = [];
-  let bytes = 0;
-  for (const statement of statements) {
-    if (
-      batch.length === MAX_BATCH_STATEMENTS ||
-      (batch.length > 0 && bytes + statement.bytes > MAX_BATCH_BYTES)
-    ) {
-      result.push(batch);
-      batch = [];
-      bytes = 0;
-    }
-    batch.push(statement);
-    bytes += statement.bytes;
-  }
-  result.push(batch);
-  return result;
 }
 
 // One commit per batch: each Turso commit took over 100ms, so a build's 100 lone writes
@@ -174,43 +149,15 @@ export function sqlStore(execute: Execute): Store {
 
   // Statements from one turn of the event loop go out as one request per batch.
   const queue = (serial: boolean) => {
-    let queued: Queued[] = [];
-    let flushing = Promise.resolve();
-    const send = async (batch: Queued[]) => {
-      try {
-        const statements = batch.map(({ statement }) => statement);
-        const results = serial
-          ? await transaction(execute, statements)
-          : await execute(statements);
-        batch.forEach(({ done }, index) => {
-          const result = results[index] ?? [];
-          if (result instanceof Error) done.reject(result);
-          else done.resolve(result);
-        });
-      } catch (err) {
-        batch.forEach(({ done }) => done.reject(err));
-      }
-    };
-    const flush = async () => {
-      const statements = queued;
-      queued = [];
-      if (!serial) {
-        await Promise.all(batches(statements).map(send));
-        return;
-      }
-      for (const batch of batches(statements)) await send(batch);
-    };
-    return async (statement: Statement, bytes = 0) => {
+    const send = tickQueue<Statement, Row[]>({
+      send: serial ? (statements) => transaction(execute, statements) : execute,
+      maxItems: MAX_BATCH_STATEMENTS,
+      maxBytes: MAX_BATCH_BYTES,
+      serial,
+    });
+    return async (statement: Statement, bytes?: number) => {
       await setup();
-      if (queued.length === 0) {
-        setImmediate(() => {
-          if (serial) flushing = flushing.then(flush);
-          else void flush();
-        });
-      }
-      const done = Promise.withResolvers<Row[]>();
-      queued.push({ statement, bytes, done });
-      return done.promise;
+      return send(statement, bytes);
     };
   };
   const read = queue(false);
