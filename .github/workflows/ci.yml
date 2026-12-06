@@ -6,8 +6,8 @@ permissions:
 on:
   push:
     branches: [main]
+  # Every base: a PR stacked after opening had another PR's branch as its base when it opened.
   pull_request:
-    branches: [main]
 
 jobs:
   test:

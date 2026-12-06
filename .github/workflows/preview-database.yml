@@ -3,8 +3,8 @@ name: Preview database
 permissions: {}
 
 on:
+  # Every base: a PR stacked after opening had another PR's branch as its base when it opened.
   pull_request:
-    branches: [main]
     types: [opened, reopened, closed]
 
 # A PR closed right after opening deletes its fork only once the create has finished.
