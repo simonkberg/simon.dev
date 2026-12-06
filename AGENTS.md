@@ -265,7 +265,7 @@ from `app/api/chat/sse/`), WakaTime, Last.fm and Anthropic. The non-obvious part
   fetch spans cover every HTTP call; `pipeline()` adds a Turso client span with the `db.*`
   attributes Railway groups by. Work no request asked for (timers, gateway events) runs in
   `inBackgroundSpan` (`app/lib/tracing.ts`), a root span of its own: a timer set during a
-  request would otherwise join that request's trace. `redactSecrets` keeps Last.fm's key out of
+  request would otherwise join that request's trace. The per-second typing poll runs `untraced` instead. `redactSecrets` keeps Last.fm's key out of
   span URLs. `@vercel/otel` pins its `@opentelemetry/*` peers to the 2.x/0.2xx lines, so bump them together.
 - **Logging:** `log` (`app/lib/log.ts`) writes one JSON line per entry to stdout so Railway
   indexes it (coloured lines in dev). Our own rather than pino, whose transport code reads

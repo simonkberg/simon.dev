@@ -9,7 +9,7 @@ import {
 } from "@opentelemetry/sdk-trace-base";
 import { afterEach, beforeEach, expect, it } from "vitest";
 
-import { inBackgroundSpan, inSpan } from "./tracing";
+import { inBackgroundSpan, inSpan, untraced } from "./tracing";
 
 const exporter = new InMemorySpanExporter();
 
@@ -37,4 +37,14 @@ it("starts a trace of its own inside another span", async () => {
   expect(query?.parentSpanContext?.spanId).toBe(poll?.spanContext().spanId);
   expect(poll?.parentSpanContext).toBeUndefined();
   expect(poll?.spanContext().traceId).not.toBe(request?.spanContext().traceId);
+});
+
+it("records nothing for untraced work, even inside another span", async () => {
+  await inSpan("request", {}, () =>
+    untraced(() => inSpan("query", {}, async () => {})),
+  );
+
+  expect(exporter.getFinishedSpans().map(({ name }) => name)).toEqual([
+    "request",
+  ]);
 });
