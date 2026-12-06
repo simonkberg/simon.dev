@@ -71,8 +71,7 @@ function decodeResult<T>(
 }
 
 async function send(request: PipelineRequest) {
-  // pipeline answers each request, so the fallback never applies.
-  const [response = new Error("Turso query error: no result")] = await pipeline(
+  const [response] = await pipeline(
     tursoEnv.TURSO_DATABASE_URL,
     tursoEnv.TURSO_AUTH_TOKEN,
     [request],

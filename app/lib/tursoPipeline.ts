@@ -108,11 +108,11 @@ export function decodeRows({ cols, rows }: StatementResult): Row[] {
  * Sends the requests in one round trip over Turso's HTTP pipeline: each one's response, or
  * its error.
  */
-export async function pipeline(
+export async function pipeline<const T extends readonly PipelineRequest[]>(
   url: string,
   token: string,
-  requests: PipelineRequest[],
-): Promise<Array<PipelineResponse | Error>> {
+  requests: T,
+): Promise<{ -readonly [K in keyof T]: PipelineResponse | Error }> {
   const base = url.replace(/^(libsql|turso):/, "https:").replace(/\/$/, "");
   const response = await fetch(`${base}/v2/pipeline`, {
     method: "POST",
@@ -135,5 +135,5 @@ export async function pipeline(
     return new Error(
       `Turso query error: ${result?.error.message ?? "no result"}`,
     );
-  });
+  }) as { -readonly [K in keyof T]: PipelineResponse | Error };
 }
