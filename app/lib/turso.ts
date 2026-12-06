@@ -1,10 +1,11 @@
 import "server-only";
+import { type Context, context } from "@opentelemetry/api";
 import { z } from "zod";
 
 import { tursoEnv } from "@/lib/env/turso";
 import { getGlobal } from "@/lib/global";
 import { log } from "@/lib/log";
-import { untraced } from "@/lib/tracing";
+import { sharedContext, untraced } from "@/lib/tracing";
 import {
   type BatchStep,
   decodeRows,
@@ -77,16 +78,20 @@ function decodeResult<T>(
 interface Queued {
   request: PipelineRequest;
   done: PromiseWithResolvers<PipelineResponse>;
+  caller: Context;
 }
 
 let queued: Queued[] = [];
 
 async function sendQueued(requests: Queued[]) {
   try {
-    const responses = await pipeline(
-      tursoEnv.TURSO_DATABASE_URL,
-      tursoEnv.TURSO_AUTH_TOKEN,
-      requests.map(({ request }) => request),
+    const shared = sharedContext(requests.map(({ caller }) => caller));
+    const responses = await context.with(shared, () =>
+      pipeline(
+        tursoEnv.TURSO_DATABASE_URL,
+        tursoEnv.TURSO_AUTH_TOKEN,
+        requests.map(({ request }) => request),
+      ),
     );
     for (const [index, response] of responses.entries()) {
       const done = requests[index]?.done;
@@ -112,7 +117,7 @@ function flush() {
 function send(request: PipelineRequest): Promise<PipelineResponse> {
   if (queued.length === 0) setImmediate(flush);
   const done = Promise.withResolvers<PipelineResponse>();
-  queued.push({ request, done });
+  queued.push({ request, done, caller: context.active() });
   return done.promise;
 }
 

@@ -1,12 +1,14 @@
 // No app imports: the Turso pipeline, which the cache handler loads outside the app's bundle, uses it.
 import {
   context,
+  type Context,
+  ROOT_CONTEXT,
   type Span,
   type SpanOptions,
   SpanStatusCode,
   trace,
 } from "@opentelemetry/api";
-import { suppressTracing } from "@opentelemetry/core";
+import { isTracingSuppressed, suppressTracing } from "@opentelemetry/core";
 
 const tracer = trace.getTracer("simon.dev");
 
@@ -39,4 +41,13 @@ export function inBackgroundSpan<T>(
 /** Runs work too frequent to be worth a trace, such as a poll each second, recording none of it. */
 export function untraced<T>(run: () => Promise<T>): Promise<T> {
   return context.with(suppressTracing(context.active()), run);
+}
+
+/** Where work shared by several callers runs: the first traced one's, so an untraced caller hides no one's span. */
+export function sharedContext(callers: Context[]): Context {
+  return (
+    callers.find((caller) => !isTracingSuppressed(caller)) ??
+    callers[0] ??
+    ROOT_CONTEXT
+  );
 }
