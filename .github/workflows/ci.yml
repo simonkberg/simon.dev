@@ -26,6 +26,7 @@ jobs:
             nextjs-${{ hashFiles('pnpm-lock.yaml') }}-
             nextjs-
       - uses: ./.github/actions/setup
+      - run: pnpm peers check
       - run: pnpm lint
       - run: pnpm test
       - uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1

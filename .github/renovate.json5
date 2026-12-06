@@ -13,26 +13,15 @@
   pinDigest: { automerge: true },
   postUpdateOptions: ["pnpmDedupe"],
   packageRules: [
-    // @vercel/otel peers on opentelemetry-js 2.x and its 0.2xx experimental line, which take
-    // api below 1.10; lift these once a release supports 3.x (vercel/otel#223).
-    { matchPackageNames: ["@opentelemetry/api"], allowedVersions: "<1.10" },
+    // A library moves in one PR with the packages it peers on: CI's `pnpm peers check` keeps
+    // that PR red until the library supports their new versions.
     {
-      matchPackageNames: [
-        "@opentelemetry/context-async-hooks",
-        "@opentelemetry/core",
-        "@opentelemetry/resources",
-        "@opentelemetry/sdk-metrics",
-        "@opentelemetry/sdk-trace-base",
-      ],
-      allowedVersions: "<3",
+      matchPackageNames: ["@vercel/otel"],
+      groupName: "opentelemetry-js monorepo",
     },
     {
-      matchPackageNames: [
-        "@opentelemetry/api-logs",
-        "@opentelemetry/instrumentation",
-        "@opentelemetry/sdk-logs",
-      ],
-      allowedVersions: "<0.300",
+      matchPackageNames: ["@vitejs/plugin-react", "oxc-transform-react"],
+      groupName: "vitejs react compiler",
     },
     { matchDepTypes: ["packageManager"], automerge: true },
     // The Dockerfile copies pnpm from its image, so it moves with packageManager.
