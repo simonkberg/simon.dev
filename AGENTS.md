@@ -88,6 +88,8 @@ Key settings in `next.config.ts`:
 - `experimental.imgOptSafeMode` — the image optimiser decodes Last.fm covers with sandboxed Rust decoders instead of sharp
 - `experimental.requestInsights` — dev only: a per-request timeline in the dev overlay and `TURBOPACK=1 next experimental-request-insights list` (without `TURBOPACK=1` the CLI rejects the Rust compiler option)
 
+`browserslist` in `package.json` targets Baseline widely available, so SWC and Lightning CSS keep modern syntax (`light-dark()`, `oklch()`) as written. Next resolves it with its own bundled browserslist and silently falls back to its defaults if the query fails, so check a change in the built CSS.
+
 > **`/` keeps cached data out of its static shell** by chaining the `"use cache"` calls on `io()`, so the shell has no revalidate time and never goes stale. When a partially prerendered page's shell is stale, Next regenerates it inside the next Server Action request and re-runs the action handler on the already-consumed body. That logs "Unexpected end of JSON input" with a digest, fails no request, and leaves the shell stale until a GET regenerates it. With `getRecentTracks` in the shell it went stale every minute, so every action hit it. Only reproduces with real data in the prerender.
 
 ### Lint and Format Config
