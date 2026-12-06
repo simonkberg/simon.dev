@@ -1,9 +1,15 @@
-import { environmentDatabase } from "./environment.ts";
+import { environmentDatabase } from "../app/lib/environmentDatabase.ts";
+import { log } from "../app/lib/log.ts";
+import {
+  decodeRows,
+  encodeStatement,
+  pipeline,
+  type Row,
+  type Statement,
+  type Value,
+} from "../app/lib/tursoPipeline.ts";
 import { base64Bytes, type Entry, type Store } from "./handler.ts";
 
-type Value = string | number | null;
-type Row = Record<string, Value>;
-export type Statement = { sql: string; args?: Value[] };
 /**
  * Runs statements in one round trip, each in its own transaction, and returns each one's rows
  * or its error: one failing leaves the others applied.
@@ -12,70 +18,28 @@ export type Execute = (
   statements: Statement[],
 ) => Promise<Array<Row[] | Error>>;
 
-const TIMEOUT_MS = 5000;
 const PRUNE_MS = 60 * 60 * 1000;
 // A page's cached calls finish in a burst; one request each would queue past the timeout.
 const MAX_BATCH_STATEMENTS = 100;
 const MAX_BATCH_BYTES = 2 * 1024 * 1024;
 
-type Encoded = { type: string; value?: string | number };
-type PipelineResult =
-  | {
-      type: "ok";
-      response: { result: { cols: { name: string }[]; rows: Encoded[][] } };
-    }
-  | { type: "error"; error: { message: string } };
-
-function encode(value: Value): Encoded {
-  if (value === null) return { type: "null" };
-  if (typeof value === "string") return { type: "text", value };
-  if (Number.isInteger(value)) return { type: "integer", value: String(value) };
-  return { type: "float", value };
-}
-
-function decode(value: Encoded | undefined): Value {
-  if (value?.type === "integer") return Number(value.value);
-  return value?.value ?? null;
-}
-
 /** Runs statements over Turso's HTTP pipeline, with its own connection settings. */
 export function tursoExecute(url: string, token: string): Execute {
-  const endpoint = `${url.replace(/^(libsql|turso):/, "https:").replace(/\/$/, "")}/v2/pipeline`;
   return async (statements) => {
-    const requests: object[] = statements.map(({ sql, args = [] }) => ({
-      type: "execute",
-      stmt: { sql, args: args.map(encode) },
-    }));
-    requests.push({ type: "close" });
-    const response = await fetch(endpoint, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify({ requests }),
-      signal: AbortSignal.timeout(TIMEOUT_MS),
-    });
-    if (!response.ok) {
-      throw new Error(
-        `Turso API error: ${response.status} ${response.statusText}`,
-      );
-    }
-    // A proxy's page answering 200 has no results, which reads as none.
-    const body = (await response.json()) as { results?: PipelineResult[] };
-    return statements.map((_, index) => {
-      const result = body.results?.[index];
-      if (result?.type !== "ok") {
-        return new Error(
-          `Turso query error: ${result?.error.message ?? "no result"}`,
-        );
+    const results = await pipeline(
+      url,
+      token,
+      statements.map((statement) => ({
+        type: "execute",
+        stmt: encodeStatement(statement),
+      })),
+    );
+    return results.map((response) => {
+      if (response instanceof Error) return response;
+      if (response.type !== "execute") {
+        return new Error(`Turso returned unexpected ${response.type} result`);
       }
-      const { cols, rows } = result.response.result;
-      return rows.map((row) =>
-        Object.fromEntries(
-          cols.map(({ name }, column) => [name, decode(row[column])]),
-        ),
-      );
+      return decodeRows(response.result);
     });
   };
 }
@@ -183,7 +147,7 @@ export function sqlStore(execute: Execute): Store {
       // Every replica prunes: an hourly indexed DELETE costs less than a lock round trip.
       setInterval(() => {
         prune(execute).catch((err: unknown) => {
-          console.warn(`Failed to prune the remote cache: ${String(err)}`);
+          log.warn({ err }, "Failed to prune the remote cache");
         });
       }, PRUNE_MS).unref();
     })().catch((err: unknown) => {
@@ -270,6 +234,6 @@ export function storeFromEnv(
   const database = env["TURSO_DATABASE_URL"] ?? "";
   const token = env["TURSO_AUTH_TOKEN"];
   const url = environmentDatabase(database, env["RAILWAY_ENVIRONMENT_NAME"]);
-  if (!url || !token || url.includes("{environment}")) return undefined;
+  if (!url || !token) return undefined;
   return sqlStore(tursoExecute(url, token));
 }

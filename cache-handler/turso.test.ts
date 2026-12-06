@@ -10,6 +10,7 @@ import {
   failQuery,
 } from "@/mocks/sqlite";
 
+import { log } from "../app/lib/log.ts";
 import handler from "./index.ts";
 import { type Execute, sqlStore, storeFromEnv, tursoExecute } from "./turso.ts";
 
@@ -55,6 +56,8 @@ describe("tursoExecute", () => {
                       { type: "null" },
                     ],
                   ],
+                  affected_row_count: 0,
+                  last_insert_rowid: null,
                 },
               },
             },
@@ -106,9 +109,18 @@ describe("tursoExecute", () => {
     [
       "a statement's error",
       { results: [{ type: "error", error: { message: "no such table" } }] },
-      "no such table",
+      "Turso query error: no such table",
     ],
-    ["a body without results", {}, "no result"],
+    [
+      "a body short of the statement",
+      { results: [] },
+      "Turso query error: no result",
+    ],
+    [
+      "a response that isn't a statement's",
+      { results: [{ type: "ok", response: { type: "close" } }] },
+      "Turso returned unexpected close result",
+    ],
   ])("returns %s as the statement's error", async (_, body, message) => {
     server.use(http.post(PIPELINE, () => HttpResponse.json(body)));
 
@@ -117,7 +129,7 @@ describe("tursoExecute", () => {
         "libsql://cache.turso.io",
         "token",
       )([{ sql: "SELECT 1" }]),
-    ).toEqual([new Error(`Turso query error: ${message}`)]);
+    ).toEqual([new Error(message)]);
   });
 });
 
@@ -140,7 +152,6 @@ describe("sqlStore", () => {
   beforeEach(() => {
     // setImmediate stays real: the store sends its writes on it.
     vi.useFakeTimers({ now: NOW, toFake: ["Date", "setInterval"] });
-    vi.spyOn(console, "warn").mockImplementation(() => {});
     database = createSqliteQuery();
     sqlite = createSqliteExecute(database);
     execute = vi.fn(sqlite);
@@ -161,6 +172,16 @@ describe("sqlStore", () => {
           statements.some(({ sql }) => sql.startsWith("CREATE TABLE")),
         ),
     ).toHaveLength(1);
+  });
+
+  it("makes its table again after failing to", async () => {
+    vi.mocked(execute).mockImplementation(
+      createSqliteExecute(failQuery(database, "CREATE TABLE", { once: true })),
+    );
+    const store = sqlStore(execute);
+
+    await expect(store.read("k")).rejects.toThrow("boom");
+    expect(await store.read("k")).toBeUndefined();
   });
 
   it("sends the writes made together in one request", async () => {
@@ -354,8 +375,9 @@ describe("sqlStore", () => {
     vi.advanceTimersByTime(60 * 60 * 1000);
 
     await vi.waitFor(() => {
-      expect(console.warn).toHaveBeenCalledWith(
-        "Failed to prune the remote cache: Error: boom",
+      expect(log.warn).toHaveBeenCalledWith(
+        { err: new Error("boom") },
+        "Failed to prune the remote cache",
       );
     });
   });

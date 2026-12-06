@@ -364,8 +364,9 @@ Use `"minutes"` for frequently-changing data from an API, `"hours"` for aggregat
 `"use cache: remote"` is shared by every replica and outlives deploys: `cache-handler/`, memory in
 front of Turso's `cache_entries`, for entries that revalidate after 5 minutes or more; tags stay
 per replica, so tag none. Next loads it outside the app's bundle and lifecycle, in builds too, so
-it imports no app code and makes its own table. It uses the app's database (`TURSO_*`), or keeps
-to memory without one. Use it for
+it imports only self-contained app modules (`log.ts`, `tursoPipeline.ts`, the Turso transport the
+app's client shares, by relative `.ts` path) and makes its own table. It uses the app's database
+(`TURSO_*`), or keeps to memory without one. Use it for
 what costs Turso rows or Last.fm calls to make again (settled bars, tops, album info, days), not
 for one replica's state (chat history follows its own `ChannelStore`).
 
