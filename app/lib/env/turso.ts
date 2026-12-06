@@ -16,7 +16,7 @@ export const tursoEnv = defineEnv(
           ctx.addIssue({
             code: "custom",
             message:
-              "TURSO_DATABASE_URL has {environment} but RAILWAY_ENVIRONMENT_NAME names no database",
+              "TURSO_DATABASE_URL has {environment} but RAILWAY_ENVIRONMENT_NAME is unset or names no database",
           });
           return z.NEVER;
         }
