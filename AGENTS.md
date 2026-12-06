@@ -281,7 +281,8 @@ from `app/api/chat/sse/`), WakaTime, Last.fm and Anthropic. The non-obvious part
   defaulted fields aren't listed as required.
   A reply's last round rules out tools, so it ends in text rather than running out of rounds.
 - **Turso:** the only datastore. `app/lib/turso.ts` calls its HTTP pipeline endpoint with raw
-  `fetch`; `batch()` sends several statements in one request and one transaction. A statement
+  `fetch`; `batch()` sends several statements in one request and one transaction. Requests made
+  in one turn of the event loop share a pipeline request, up to 100 each, each with its own result. A statement
   returns rows only through its zod schema (a statement's `rows`, for `query` as for
   `batch`), which types them and does any transform; `app/lib/sql.ts` holds column schemas. Once
   migrations apply, `instrumentation.ts` runs `keepWarm()`, a `SELECT 1` each

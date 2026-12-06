@@ -10,6 +10,7 @@ import {
   encodeStatement,
   pipeline,
   type PipelineRequest,
+  type PipelineResponse,
   type Row,
   type Statement as PipelineStatement,
   type StatementResult,
@@ -18,6 +19,8 @@ import {
 
 // Idle for a while, Turso stalls the next query past the timeout.
 const KEEP_WARM_MS = 60_000;
+// Requests from one turn of the event loop go out together, this many to a round trip.
+const MAX_PIPELINE_REQUESTS = 100;
 
 export type { Row, Value };
 export type QueryResult<T = never> = {
@@ -70,14 +73,45 @@ function decodeResult<T>(
   };
 }
 
-async function send(request: PipelineRequest) {
-  const [response] = await pipeline(
-    tursoEnv.TURSO_DATABASE_URL,
-    tursoEnv.TURSO_AUTH_TOKEN,
-    [request],
-  );
-  if (response instanceof Error) throw response;
-  return response;
+interface Queued {
+  request: PipelineRequest;
+  done: PromiseWithResolvers<PipelineResponse>;
+}
+
+let queued: Queued[] = [];
+
+async function sendQueued(requests: Queued[]) {
+  try {
+    const responses = await pipeline(
+      tursoEnv.TURSO_DATABASE_URL,
+      tursoEnv.TURSO_AUTH_TOKEN,
+      requests.map(({ request }) => request),
+    );
+    for (const [index, response] of responses.entries()) {
+      const done = requests[index]?.done;
+      if (response instanceof Error) done?.reject(response);
+      else done?.resolve(response);
+    }
+  } catch (err) {
+    for (const { done } of requests) done.reject(err);
+  }
+}
+
+function flush() {
+  const requests = queued;
+  queued = [];
+  for (let start = 0; start < requests.length; start += MAX_PIPELINE_REQUESTS) {
+    void sendQueued(requests.slice(start, start + MAX_PIPELINE_REQUESTS));
+  }
+}
+
+// A cold chart queries each of its bars at once, a month each since 2007: hundreds of
+// requests become a few.
+function send(request: PipelineRequest): Promise<PipelineResponse> {
+  if (queued.length === 0) setImmediate(flush);
+  const done = Promise.withResolvers<PipelineResponse>();
+  queued.push({ request, done });
+  return done.promise;
 }
 
 export async function query<T = never>(
