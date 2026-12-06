@@ -33,9 +33,20 @@ jobs:
         uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         with:
           report_type: test_results
+      # Testing's secrets, against the PR's database fork (testing's on main), so the prerender reads real data.
       - run: pnpm build --analyze
         env:
-          SKIP_ENV_VALIDATION: true
+          # Forks get no secrets.
+          SKIP_ENV_VALIDATION: ${{ github.event.pull_request.head.repo.fork == true }}
+          RAILWAY_ENVIRONMENT_NAME: ${{ github.event_name == 'pull_request' && format('simon.dev-pr-{0}', github.event.number) || 'testing' }}
+          SESSION_SECRET: ${{ secrets.SESSION_SECRET }}
+          DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
+          DISCORD_GUILD_ID: ${{ secrets.DISCORD_GUILD_ID }}
+          DISCORD_CHANNEL_ID: ${{ secrets.DISCORD_CHANNEL_ID }}
+          LAST_FM_API_KEY: ${{ secrets.LAST_FM_API_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
+          TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
       # main's analyzer history replaces this build's, so the analyzer compares against it.
       - if: ${{ github.event_name == 'pull_request' }}
         run: rm -rf .next/diagnostics/analyze/history
