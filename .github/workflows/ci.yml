@@ -28,6 +28,11 @@ jobs:
       - uses: ./.github/actions/setup
       - run: pnpm lint
       - run: pnpm test
+      - uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+      - if: ${{ !cancelled() }}
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        with:
+          report_type: test_results
       - run: pnpm build --analyze
         env:
           SKIP_ENV_VALIDATION: true
@@ -55,12 +60,12 @@ jobs:
         if: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
         continue-on-error: true
         run: |
-          cp .github/bundle-analyzer/* .next/diagnostics/analyze/
+          cp -r .next/diagnostics/analyze .github/bundle-analyzer/srv
           railway() { pnpm exec railway "$@" --service bundle-analyzer --environment "$ENVIRONMENT"; }
-          railway up .next/diagnostics/analyze --path-as-root --no-gitignore --ci
-          domains=$(railway domain list --json)
-          [[ $domains == *.up.railway.app* ]] || domains=$(railway domain --port 8080 --json)
-          host=$(grep -oE '[a-z0-9-]+\.up\.railway\.app' <<< "$domains" | head -1)
+          domain() { railway domain "$@" --json | grep -oE '[a-z0-9-]+\.up\.railway\.app' | head -1; }
+          railway up .github/bundle-analyzer --path-as-root --no-gitignore --ci
+          host=$(domain list)
+          [[ -n $host ]] || host=$(domain --port 8080)
           [[ -n $host ]]
           echo "url=https://$host" >> "$GITHUB_OUTPUT"
         env:
@@ -83,11 +88,6 @@ jobs:
             .next/bundle-sizes.json
             .next/diagnostics/analyze/history
           key: bundle-main-${{ github.sha }}
-      - uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
-      - if: ${{ !cancelled() }}
-        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
-        with:
-          report_type: test_results
 
   bundle-size:
     name: Bundle size comment
