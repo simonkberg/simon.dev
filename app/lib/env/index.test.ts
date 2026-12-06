@@ -124,7 +124,7 @@ describe("env", () => {
         "Invalid environment variables",
       );
       expect(console.error).toHaveBeenCalledWith(
-        expect.stringContaining("RAILWAY_ENVIRONMENT_NAME is unset"),
+        expect.stringContaining("RAILWAY_ENVIRONMENT_NAME names no database"),
       );
     });
 
