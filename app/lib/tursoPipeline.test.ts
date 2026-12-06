@@ -31,7 +31,10 @@ afterEach(() => {
   exporter.reset();
 });
 
-it("names a single statement's span after its operation", async () => {
+it.each([
+  [" select 1", "SELECT"],
+  ["(SELECT 1)", "QUERY"],
+])("names %j's span %s", async (sql, operation) => {
   server.use(
     http.post(PIPELINE, () =>
       HttpResponse.json({
@@ -42,17 +45,17 @@ it("names a single statement's span after its operation", async () => {
       }),
     ),
   );
-  const stmt = encodeStatement({ sql: " select 1" });
+  const stmt = encodeStatement({ sql });
   await pipeline(DATABASE_URL, "token", [{ type: "execute", stmt }]);
 
   const [span] = exporter.getFinishedSpans();
-  expect(span?.name).toBe("SELECT simon-dev-simonkberg");
+  expect(span?.name).toBe(`${operation} simon-dev-simonkberg`);
   expect(span?.kind).toBe(SpanKind.CLIENT);
   expect(span?.attributes).toEqual({
     "db.system": "turso",
     "db.namespace": "simon-dev-simonkberg",
-    "db.operation.name": "SELECT",
-    "db.query.text": " select 1",
+    "db.operation.name": operation,
+    "db.query.text": sql,
   });
 });
 
@@ -69,7 +72,10 @@ it("names a batch's span BATCH and marks a failed request", async () => {
   const [span] = exporter.getFinishedSpans();
   expect(span?.name).toBe("BATCH simon-dev-simonkberg");
   expect(span?.attributes["db.query.text"]).toBeUndefined();
-  expect(span?.status.code).toBe(SpanStatusCode.ERROR);
+  expect(span?.status).toEqual({
+    code: SpanStatusCode.ERROR,
+    message: "Error: Turso API error: 500 Internal Server Error",
+  });
 });
 
 it("marks a span whose statement failed", async () => {
@@ -89,7 +95,8 @@ it("marks a span whose statement failed", async () => {
 
   const [span] = exporter.getFinishedSpans();
   expect(span?.status.code).toBe(SpanStatusCode.ERROR);
-  expect(span?.events[0]?.attributes?.["exception.message"]).toBe(
-    "Turso query error: no such table",
-  );
+  expect(span?.status).toEqual({
+    code: SpanStatusCode.ERROR,
+    message: "Turso query error: no such table",
+  });
 });

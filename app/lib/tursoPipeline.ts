@@ -126,7 +126,7 @@ export async function pipeline<const T extends readonly PipelineRequest[]>(
   requests: T,
 ): Promise<Responses<T>> {
   const base = url.replace(/^(libsql|turso):/, "https:").replace(/\/$/, "");
-  const database = new URL(base).hostname.split(".")[0] ?? "";
+  const database = new URL(base).hostname.replace(/\..*/, "");
   const attributes: Attributes = {
     "db.system": "turso",
     "db.namespace": database,
@@ -148,13 +148,14 @@ export async function pipeline<const T extends readonly PipelineRequest[]>(
         const responses = await send(base, token, requests);
         const failed = responses.find((response) => response instanceof Error);
         if (failed) {
-          span.recordException(failed);
-          span.setStatus({ code: SpanStatusCode.ERROR });
+          span.setStatus({
+            code: SpanStatusCode.ERROR,
+            message: failed.message,
+          });
         }
         return responses;
       } catch (err) {
-        if (err instanceof Error) span.recordException(err);
-        span.setStatus({ code: SpanStatusCode.ERROR });
+        span.setStatus({ code: SpanStatusCode.ERROR, message: String(err) });
         throw err;
       } finally {
         span.end();
