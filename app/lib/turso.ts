@@ -93,6 +93,7 @@ async function sendQueued(requests: Queued[]) {
       else done?.resolve(response);
     }
   } catch (err) {
+    // A failed round trip fails every request that shared it, not just one.
     for (const { done } of requests) done.reject(err);
   }
 }

@@ -237,6 +237,30 @@ describe("queries from one turn of the event loop", () => {
     });
   });
 
+  it("should fail every query in a failed request", async () => {
+    server.use(
+      http.post(PIPELINE_URL, () =>
+        HttpResponse.text("nope", { status: 500, statusText: "Server Error" }),
+      ),
+    );
+
+    const results = await Promise.allSettled([
+      query({ sql: "SELECT 1" }),
+      query({ sql: "SELECT 2" }),
+    ]);
+
+    expect(results).toEqual([
+      {
+        status: "rejected",
+        reason: new Error("Turso API error: 500 Server Error"),
+      },
+      {
+        status: "rejected",
+        reason: new Error("Turso API error: 500 Server Error"),
+      },
+    ]);
+  });
+
   it("should go out at most 100 to a request", async () => {
     const requests = capture({
       results: Array.from({ length: 101 }, () => pipelineResponse().results[0]),
