@@ -71,3 +71,25 @@ it("names a batch's span BATCH and marks a failed request", async () => {
   expect(span?.attributes["db.query.text"]).toBeUndefined();
   expect(span?.status.code).toBe(SpanStatusCode.ERROR);
 });
+
+it("marks a span whose statement failed", async () => {
+  server.use(
+    http.post(PIPELINE, () =>
+      HttpResponse.json({
+        results: [
+          { type: "error", error: { message: "no such table" } },
+          { type: "ok", response: { type: "close" } },
+        ],
+      }),
+    ),
+  );
+  const stmt = encodeStatement({ sql: "SELECT * FROM missing" });
+
+  await pipeline(DATABASE_URL, "token", [{ type: "execute", stmt }]);
+
+  const [span] = exporter.getFinishedSpans();
+  expect(span?.status.code).toBe(SpanStatusCode.ERROR);
+  expect(span?.events[0]?.attributes?.["exception.message"]).toBe(
+    "Turso query error: no such table",
+  );
+});
