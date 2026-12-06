@@ -11,6 +11,7 @@ import {
 } from "@/mocks/sqlite";
 
 import { log } from "../app/lib/log.ts";
+import { mergeTags } from "./handler.ts";
 import handler from "./index.ts";
 import { type Execute, sqlStore, storeFromEnv, tursoExecute } from "./turso.ts";
 
@@ -337,6 +338,31 @@ describe("sqlStore", () => {
     expect(await store.read("k")).toBeUndefined();
   });
 
+  it.each([
+    ["a later expiry update", { stale: 0, expired: 4, expiredAt: 6 }],
+    ["an earlier one", { stale: 9, expired: 20, expiredAt: 0 }],
+    ["a sooner one at once", { stale: 0, expired: 4, expiredAt: 1 }],
+    ["a later one at once", { stale: 0, expired: 20, expiredAt: 1 }],
+  ])("merges %s into a tag as mergeTags does", async (_, update) => {
+    const store = sqlStore(execute);
+    const state = { stale: 5, expired: 10, expiredAt: 1 };
+    await store.writeTags(
+      new Map([
+        ["a", state],
+        ["b", state],
+      ]),
+    );
+    const cursor = Math.max(
+      ...(await store.readTags(0)).values().map(({ id }) => id),
+    );
+
+    await store.writeTags(new Map([["a", update]]));
+
+    expect(await store.readTags(cursor)).toEqual(
+      new Map([["a", { id: cursor + 1, ...mergeTags(state, update) }]]),
+    );
+  });
+
   it("prunes expired entries each hour", async () => {
     const store = sqlStore(execute);
     await store.write("old", { ...stored, expire: 60 });
@@ -345,6 +371,22 @@ describe("sqlStore", () => {
 
     await vi.waitFor(async () => {
       expect(await keys()).toEqual([{ key: "new" }]);
+    });
+  });
+
+  it("prunes tags a year past their last update", async () => {
+    const store = sqlStore(execute);
+    await store.writeTags(
+      new Map([
+        ["old", { stale: NOW, expired: NOW, expiredAt: NOW }],
+        ["new", { stale: NOW + 2 * 60 * 60 * 1000, expired: 0, expiredAt: 0 }],
+      ]),
+    );
+    vi.setSystemTime(NOW + 365 * 24 * 60 * 60 * 1000);
+    vi.advanceTimersByTime(60 * 60 * 1000);
+
+    await vi.waitFor(async () => {
+      expect([...(await store.readTags(0)).keys()]).toEqual(["new"]);
     });
   });
 
