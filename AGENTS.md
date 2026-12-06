@@ -132,7 +132,7 @@ variables its imports read; `next.config.ts` imports them all. Required variable
 | `TURSO_DATABASE_URL` | Turso database URL (`libsql://` or `turso://`), the only datastore |
 | `TURSO_AUTH_TOKEN`   | Turso auth token                                                   |
 
-Set `SKIP_ENV_VALIDATION=true` to skip validation. CI builds with testing's secrets instead.
+Set `SKIP_ENV_VALIDATION=true` to skip validation. CI builds with testing's secrets instead, except on fork PRs, which get no secrets.
 
 To rotate `SESSION_SECRET`, move its value to the optional `SESSION_SECRET_PREVIOUS` and set a
 new one: sessions signed with either verify, and `proxy.ts` re-signs each visitor's with the
