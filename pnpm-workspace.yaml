@@ -6,8 +6,8 @@ allowBuilds:
 # Next optimises images with its sandboxed Rust decoders (experimental.imgOptSafeMode).
 ignoredOptionalDependencies:
   - sharp
-peerDependencyRules:
-  allowAny:
-    - "react"
-    - "react-dom"
+# Peer ranges checked upstream and found stale (AGENTS.md).
+overrides:
+  # 0.157 and 0.158 only add an optional transform option.
+  "@vitejs/plugin-react@6.3.1>oxc-transform-react:peer": ">=0.152.0 <0.159.0"
 saveExact: true
