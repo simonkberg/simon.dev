@@ -61,7 +61,8 @@ it("shares the first traced caller's context", () => {
     }),
   );
 
-  expect(sharedContext([suppressed, traced])).toBe(traced);
+  expect(sharedContext([suppressed, ROOT_CONTEXT, traced])).toBe(traced);
+  expect(sharedContext([suppressed, ROOT_CONTEXT])).toBe(ROOT_CONTEXT);
   expect(sharedContext([suppressed])).toBe(suppressed);
   expect(sharedContext([])).toBe(ROOT_CONTEXT);
 });

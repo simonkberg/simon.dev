@@ -126,14 +126,16 @@ export async function pipeline<const T extends readonly PipelineRequest[]>(
     "db.system": "turso",
     "db.namespace": database,
   };
-  let operation = "BATCH";
-  const [first] = requests;
-  if (requests.length === 1 && first?.type === "execute") {
-    operation =
-      /^\s*([a-z]+)/i.exec(first.stmt.sql)?.[1]?.toUpperCase() ?? "QUERY";
-    attributes["db.query.text"] = first.stmt.sql;
-  }
+  const queries = requests.flatMap((request) =>
+    request.type === "execute"
+      ? [request.stmt.sql]
+      : request.batch.steps.map(({ stmt }) => stmt.sql),
+  );
+  attributes["db.query.text"] = queries.join(";\n");
+  const operation = operationName(queries);
   attributes["db.operation.name"] = operation;
+  if (queries.length > 1)
+    attributes["db.operation.batch.size"] = queries.length;
 
   return inSpan(
     `${operation} ${database}`,
@@ -148,6 +150,19 @@ export async function pipeline<const T extends readonly PipelineRequest[]>(
       return responses;
     },
   );
+}
+
+const TRANSACTION = new Set(["BEGIN", "COMMIT", "ROLLBACK", "END"]);
+
+// As OpenTelemetry names them: a lone statement's verb, BATCH and the verb its statements share, or BATCH.
+function operationName(queries: readonly string[]): string {
+  const verbs = queries.map(
+    (sql) => /^\s*([a-z]+)/i.exec(sql)?.[1]?.toUpperCase() ?? "QUERY",
+  );
+  if (verbs.length === 1) return verbs[0] ?? "QUERY";
+  const shared = new Set(verbs.filter((verb) => !TRANSACTION.has(verb)));
+  const [verb] = shared;
+  return shared.size === 1 ? `BATCH ${verb}` : "BATCH";
 }
 
 async function send<const T extends readonly PipelineRequest[]>(

@@ -51,10 +51,15 @@ export function untraced<T>(run: () => Promise<T>): Promise<T> {
   return context.with(suppressTracing(context.active()), run);
 }
 
-/** Where work shared by several callers runs: the first traced one's, so an untraced caller hides no one's span. */
+/**
+ * Where work shared by several callers runs: the first traced one's in a span, so neither an untraced caller
+ * nor one outside any span (a bare cache fill) takes it out of a span's trace.
+ */
 export function sharedContext(callers: Context[]): Context {
+  const traced = callers.filter((caller) => !isTracingSuppressed(caller));
   return (
-    callers.find((caller) => !isTracingSuppressed(caller)) ??
+    traced.find((caller) => trace.getSpan(caller)) ??
+    traced[0] ??
     callers[0] ??
     ROOT_CONTEXT
   );
