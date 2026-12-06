@@ -132,10 +132,23 @@ function batches(statements: Queued[]): Queued[][] {
   return result;
 }
 
+// One commit per batch: each Turso commit took over 100ms, so a build's 100 lone writes
+// outlasted the request timeout. A failing statement rolls back only itself.
+async function transaction(execute: Execute, statements: Statement[]) {
+  const results = await execute([
+    { sql: "BEGIN" },
+    ...statements,
+    { sql: "COMMIT" },
+  ]);
+  const commit = results.at(-1);
+  if (commit instanceof Error) throw commit;
+  return results.slice(1, -1);
+}
+
 /**
  * Keeps entries in a `cache_entries` table it makes itself, so the cache needs nothing from
- * the app's migrations. Reads go out as they come; writes wait for the batch before. Prunes
- * expired rows hourly.
+ * the app's migrations. Reads go out as they come; writes wait for the batch before and
+ * commit together. Prunes expired rows hourly.
  */
 export function sqlStore(execute: Execute): Store {
   let ready: Promise<void> | undefined;
@@ -165,7 +178,10 @@ export function sqlStore(execute: Execute): Store {
     let flushing = Promise.resolve();
     const send = async (batch: Queued[]) => {
       try {
-        const results = await execute(batch.map(({ statement }) => statement));
+        const statements = batch.map(({ statement }) => statement);
+        const results = serial
+          ? await transaction(execute, statements)
+          : await execute(statements);
         batch.forEach(({ done }, index) => {
           const result = results[index] ?? [];
           if (result instanceof Error) done.reject(result);
@@ -198,7 +214,7 @@ export function sqlStore(execute: Execute): Store {
     };
   };
   const read = queue(false);
-  // Writes one batch at a time: a build's burst of parallel 2 MB requests timed out on a fresh fork.
+  // Writes one batch at a time, so their transactions don't wait on each other's locks.
   const write = queue(true);
 
   return {
