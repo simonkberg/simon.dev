@@ -5,8 +5,9 @@ type RouteStats = { route: string; firstLoadChunkPaths: string[] };
 
 type Sizes = Record<string, number>;
 
-// CI restores main's copy here before this run overwrites it.
+// CI restores main's copies of these, and this run overwrites the sizes.
 const sizesPath = ".next/bundle-sizes.json";
+const historyPath = ".next/diagnostics/analyze/history/history.json";
 
 const routes: RouteStats[] = JSON.parse(
   readFileSync(".next/diagnostics/route-bundle-stats.json", "utf8"),
@@ -52,24 +53,50 @@ const lines = [
   "| Route | First load JS (gzip) | Change vs main |",
   "| :-- | --: | --: |",
 ];
+const analyzerHost = process.env["ANALYZER_HOST"];
+const mainSnapshot: string | undefined = existsSync(historyPath)
+  ? JSON.parse(readFileSync(historyPath, "utf8")).snapshots[0]?.name
+  : undefined;
+
+function analyzerLink(route: string) {
+  const params = new URLSearchParams({ route });
+  if (mainSnapshot === undefined) return `${analyzerHost}/analyze?${params}`;
+  params.set("from", `snapshot:${mainSnapshot}`);
+  params.set("to", "latest");
+  return `${analyzerHost}/compare?${params}`;
+}
+
+let changed = false;
 for (const [route, size] of Object.entries(sizes)) {
-  lines.push(`| \`${route}\` | ${kB(size)} | ${change(route, size)} |`);
+  const routeChange = change(route, size);
+  if (routeChange !== "–") changed = true;
+  let name = `\`${route}\``;
+  if (analyzerHost) name = `[${name}](${analyzerLink(route)})`;
+  lines.push(`| ${name} | ${kB(size)} | ${routeChange} |`);
 }
 for (const route of Object.keys(baseline ?? {})) {
-  if (!(route in sizes)) lines.push(`| \`${route}\` | | removed |`);
+  if (route in sizes) continue;
+  changed = true;
+  lines.push(`| \`${route}\` | | removed |`);
 }
 lines.push("");
-const mainSha = process.env["MAIN_KEY"]?.replace("bundle-sizes-", "");
+const mainSha = process.env["MAIN_KEY"]?.replace("bundle-main-", "");
 if (baseline === undefined) {
   lines.push("No sizes from main to compare with yet.");
 } else if (mainSha) {
-  lines.push(`Compared with main at ${mainSha.slice(0, 7)}.`);
+  let comparison = `Compared with main at ${mainSha.slice(0, 7)}.`;
+  if (!changed) comparison += " No route's first load JS changed.";
+  lines.push(comparison);
 }
-const analyzerUrl = process.env["ANALYZER_URL"];
-if (analyzerUrl) {
+const artifactUrl = process.env["ANALYZER_ARTIFACT_URL"];
+if (analyzerHost) {
+  let opens = `Each route opens in the [bundle analyzer](${analyzerHost})`;
+  if (mainSnapshot !== undefined) opens += " against main";
+  lines.push("", `${opens}.`);
+} else if (artifactUrl) {
   lines.push(
     "",
-    `[Bundle analyzer](${analyzerUrl}): unzip it and serve the folder, e.g. \`npx serve\`.`,
+    `[Bundle analyzer](${artifactUrl}): it loads its data over HTTP, so \`index.html\` opened from disk stays empty. Unzip it and serve the folder, e.g. \`npx serve <folder>\`.`,
   );
 }
 
