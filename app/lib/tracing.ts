@@ -28,8 +28,7 @@ export function inSpan<T>(
   });
 }
 
-// A timer inherits the context it was set in, so without `root` a poll would join the request that started it.
-/** Runs work no request asked for as a trace of its own, grouping the calls it makes. */
+/** Runs work no request asked for as a trace of its own: a timer would otherwise join the request that set it. */
 export function inBackgroundSpan<T>(
   name: string,
   run: () => Promise<T>,

@@ -9,9 +9,11 @@ function redact(text: string) {
 
 class SecretRedactor extends NoopSpanProcessor {
   override onStart(span: Span) {
-    span.updateName(redact(span.name));
+    if (span.name.includes("api_key=")) span.updateName(redact(span.name));
     const url = span.attributes["http.url"];
-    if (typeof url === "string") span.setAttribute("http.url", redact(url));
+    if (typeof url === "string" && url.includes("api_key=")) {
+      span.setAttribute("http.url", redact(url));
+    }
   }
 }
 

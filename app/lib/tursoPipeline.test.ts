@@ -94,7 +94,6 @@ it("marks a span whose statement failed", async () => {
   await pipeline(DATABASE_URL, "token", [{ type: "execute", stmt }]);
 
   const [span] = exporter.getFinishedSpans();
-  expect(span?.status.code).toBe(SpanStatusCode.ERROR);
   expect(span?.status).toEqual({
     code: SpanStatusCode.ERROR,
     message: "Turso query error: no such table",

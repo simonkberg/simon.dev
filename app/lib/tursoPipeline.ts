@@ -2,7 +2,7 @@
 import { type Attributes, SpanKind, SpanStatusCode } from "@opentelemetry/api";
 import { z } from "zod";
 
-import { inSpan } from "./tracing.ts";
+import { inSpan, untraced } from "./tracing.ts";
 
 const TIMEOUT_MS = 5000;
 
@@ -139,7 +139,8 @@ export async function pipeline<const T extends readonly PipelineRequest[]>(
     `${operation} ${database}`,
     { kind: SpanKind.CLIENT, attributes },
     async (span) => {
-      const responses = await send(base, token, requests);
+      // This span already says what the fetch span under it would.
+      const responses = await untraced(() => send(base, token, requests));
       const failed = responses.find((response) => response instanceof Error);
       if (failed) {
         span.setStatus({ code: SpanStatusCode.ERROR, message: failed.message });
