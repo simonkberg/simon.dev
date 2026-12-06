@@ -65,6 +65,10 @@ testing's as `simondev-pr-<N>` when a PR opens and deletes it on close. Testing'
 `TURSO_DATABASE_URL` holds `{environment}`, which `env.ts` fills from `RAILWAY_ENVIRONMENT_NAME`,
 and its `TURSO_AUTH_TOKEN` is a group token, so it reaches every fork.
 
+Testing also holds an empty `bundle-analyzer` service, so each preview copies it and CI
+deploys that PR's bundle analyzer there (`railway up`, served by Caddy); the size comment links
+each route to its compare view against main.
+
 Variables are `managed`, so a new env var must be added there too or apply deletes it. Don't
 set `builder`: Railway doesn't store it, so the plan never settles.
 
