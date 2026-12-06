@@ -1,4 +1,5 @@
 import "server-only";
+import { context, ROOT_CONTEXT } from "@opentelemetry/api";
 import { z } from "zod";
 
 import { discordEnv } from "@/lib/env/discord";
@@ -155,7 +156,8 @@ class DiscordGateway {
 
   #tryOpen(): void {
     try {
-      this.#open();
+      // The socket outlives whatever opened it, so its events start traces of their own.
+      context.with(ROOT_CONTEXT, () => this.#open());
     } catch (err) {
       log.error({ err }, "Failed to open gateway connection");
       this.#onConnectFailed(err);
