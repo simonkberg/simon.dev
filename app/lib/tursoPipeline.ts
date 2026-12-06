@@ -1,5 +1,8 @@
 // No app imports: the cache handler loads this outside the app's bundle too.
+import { type Attributes, SpanKind, SpanStatusCode } from "@opentelemetry/api";
 import { z } from "zod";
+
+import { inSpan, untraced } from "./tracing.ts";
 
 const TIMEOUT_MS = 5000;
 
@@ -104,6 +107,10 @@ export function decodeRows({ cols, rows }: StatementResult): Row[] {
   );
 }
 
+type Responses<T extends readonly PipelineRequest[]> = {
+  -readonly [K in keyof T]: PipelineResponse | Error;
+};
+
 /**
  * Sends the requests in one round trip over Turso's HTTP pipeline: each one's response, or
  * its error.
@@ -112,8 +119,42 @@ export async function pipeline<const T extends readonly PipelineRequest[]>(
   url: string,
   token: string,
   requests: T,
-): Promise<{ -readonly [K in keyof T]: PipelineResponse | Error }> {
+): Promise<Responses<T>> {
   const base = url.replace(/^(libsql|turso):/, "https:").replace(/\/$/, "");
+  const database = new URL(base).hostname.replace(/\..*/, "");
+  const attributes: Attributes = {
+    "db.system": "turso",
+    "db.namespace": database,
+  };
+  let operation = "BATCH";
+  const [first] = requests;
+  if (requests.length === 1 && first?.type === "execute") {
+    operation =
+      /^\s*([a-z]+)/i.exec(first.stmt.sql)?.[1]?.toUpperCase() ?? "QUERY";
+    attributes["db.query.text"] = first.stmt.sql;
+  }
+  attributes["db.operation.name"] = operation;
+
+  return inSpan(
+    `${operation} ${database}`,
+    { kind: SpanKind.CLIENT, attributes },
+    async (span) => {
+      // This span already says what the fetch span under it would.
+      const responses = await untraced(() => send(base, token, requests));
+      const failed = responses.find((response) => response instanceof Error);
+      if (failed) {
+        span.setStatus({ code: SpanStatusCode.ERROR, message: failed.message });
+      }
+      return responses;
+    },
+  );
+}
+
+async function send<const T extends readonly PipelineRequest[]>(
+  base: string,
+  token: string,
+  requests: T,
+): Promise<Responses<T>> {
   const response = await fetch(`${base}/v2/pipeline`, {
     method: "POST",
     headers: {
@@ -135,5 +176,5 @@ export async function pipeline<const T extends readonly PipelineRequest[]>(
     return new Error(
       `Turso query error: ${result?.error.message ?? "no result"}`,
     );
-  }) as { -readonly [K in keyof T]: PipelineResponse | Error };
+  }) as Responses<T>;
 }

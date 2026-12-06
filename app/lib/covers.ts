@@ -5,6 +5,7 @@ import { getImageProps } from "next/image";
 import { getGlobal } from "@/lib/global";
 import { log } from "@/lib/log";
 import { periods } from "@/lib/periods";
+import { inBackgroundSpan } from "@/lib/tracing";
 
 const WARM_MS = 60 * 60 * 1000;
 const WARM_CONCURRENCY = 2;
@@ -135,7 +136,8 @@ async function warmOnce(origin: string): Promise<void> {
 export function warmCovers(origin: string): void {
   getGlobal("cover-warm-up", () => {
     // Every request logs its own failure, so a run never rejects.
-    const run = () => void warmOnce(origin);
+    const run = () =>
+      void inBackgroundSpan("cover warm-up", () => warmOnce(origin));
     run();
     return setInterval(run, WARM_MS).unref();
   });

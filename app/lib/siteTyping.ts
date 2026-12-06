@@ -5,6 +5,7 @@ import { getGlobal } from "@/lib/global";
 import { log } from "@/lib/log";
 import { LruMap } from "@/lib/LruMap";
 import type { Username } from "@/lib/session";
+import { untraced } from "@/lib/tracing";
 import { batch, type Statement } from "@/lib/turso";
 
 // The input pings every 2s while its text changes, so a typist outlasts one late ping.
@@ -70,7 +71,7 @@ async function poll(state: SiteTyping): Promise<void> {
   if (state.reading) return;
   state.reading = true;
   try {
-    await read(state);
+    await untraced(() => read(state));
     state.failing = false;
   } catch (err) {
     // Once per outage, since this runs every second.

@@ -15,6 +15,7 @@ import { tryLock } from "@/lib/locks";
 import { log } from "@/lib/log";
 import { sameDayBuckets } from "@/lib/scrobbleBuckets";
 import { epochMs, flag } from "@/lib/sql";
+import { inBackgroundSpan } from "@/lib/tracing";
 import { batch, query, type Statement, type Value } from "@/lib/turso";
 
 const PAGE = 200;
@@ -405,7 +406,7 @@ export async function syncScrobbles(): Promise<boolean> {
 /** Syncs each minute on the replica holding the lock, and back to back while backfilling. */
 export function startScrobbleSync(): void {
   repeat("scrobble-sync-timer", () =>
-    syncScrobbles()
+    inBackgroundSpan("scrobble sync", syncScrobbles)
       .catch((err: unknown) => {
         log.warn({ err }, "Failed to sync scrobbles");
         return false;

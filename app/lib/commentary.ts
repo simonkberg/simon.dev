@@ -56,6 +56,7 @@ import {
   topPlayed,
   yearsOnThisDay,
 } from "@/lib/scrobbles";
+import { inBackgroundSpan } from "@/lib/tracing";
 import { query } from "@/lib/turso";
 
 // Bump to have every page written again, after a change to the prompt.
@@ -504,7 +505,7 @@ export async function writeScheduled({
 export function startCommentarySchedule(): void {
   const schedule = { owner: crypto.randomUUID(), retryAt: new Map() };
   repeat("commentary-schedule-timer", () =>
-    writeScheduled(schedule)
+    inBackgroundSpan("commentary schedule", () => writeScheduled(schedule))
       .catch((err: unknown) => {
         log.warn({ err }, "Failed to check scheduled commentary");
       })

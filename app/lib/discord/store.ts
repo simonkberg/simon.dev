@@ -1,6 +1,7 @@
 import "server-only";
 import { log } from "@/lib/log";
 import { LruMap } from "@/lib/LruMap";
+import { inBackgroundSpan } from "@/lib/tracing";
 
 import type { GatewayEvent } from "./gateway";
 import {
@@ -194,7 +195,7 @@ export class ChannelStore {
       this.#reactors.clear();
       this.#reactorFetches.clear();
       this.#older.clear();
-      this.#reseed();
+      void this.#reseed();
       return;
     }
 
@@ -291,9 +292,9 @@ export class ChannelStore {
     }
   }
 
-  #reseed(): void {
+  #reseed(): Promise<void> {
     this.#stale = true;
-    this.#seed().catch((err: unknown) => {
+    return this.#seed().catch((err: unknown) => {
       log.error({ err }, "Failed to seed the channel store");
     });
   }
@@ -324,7 +325,7 @@ export class ChannelStore {
     this.#reseedAt = at;
     this.#reseedTimer = setTimeout(() => {
       this.#reseedTimer = undefined;
-      this.#reseed();
+      void inBackgroundSpan("channel reseed", () => this.#reseed());
     }, delay).unref();
   }
 
