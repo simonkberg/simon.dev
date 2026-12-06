@@ -16,8 +16,6 @@ export default defineRailway((ctx) => {
     networking: { privateNetworkEndpoint: "simon-dev" },
     env: {
       ANTHROPIC_API_KEY: preserve(),
-      CACHE_AUTH_TOKEN: preserve(),
-      CACHE_DATABASE_URL: preserve(),
       DISCORD_BOT_TOKEN: preserve(),
       DISCORD_CHANNEL_ID: preserve(),
       DISCORD_GUILD_ID: preserve(),

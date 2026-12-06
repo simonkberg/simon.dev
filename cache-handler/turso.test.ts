@@ -292,14 +292,6 @@ describe("storeFromEnv", () => {
     ["no database", {}],
     ["no token", { TURSO_DATABASE_URL: "libsql://app.turso.io" }],
     [
-      "half of its own database",
-      {
-        CACHE_DATABASE_URL: "libsql://cache.turso.io",
-        TURSO_DATABASE_URL: "libsql://app.turso.io",
-        TURSO_AUTH_TOKEN: "app-token",
-      },
-    ],
-    [
       "a per-environment URL outside an environment",
       {
         TURSO_DATABASE_URL: "libsql://{environment}.turso.io",
@@ -320,15 +312,13 @@ describe("storeFromEnv", () => {
 
   it.each([
     [
-      "its own database over the app's",
+      "the app's database",
       {
-        CACHE_DATABASE_URL: "libsql://cache.turso.io",
-        CACHE_AUTH_TOKEN: "cache-token",
         TURSO_DATABASE_URL: "libsql://app.turso.io",
         TURSO_AUTH_TOKEN: "app-token",
       },
-      "https://cache.turso.io/v2/pipeline",
-      "Bearer cache-token",
+      "https://app.turso.io/v2/pipeline",
+      "Bearer app-token",
     ],
     [
       "the environment's database",

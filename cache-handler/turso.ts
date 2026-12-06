@@ -246,17 +246,14 @@ async function prune(execute: Execute): Promise<void> {
   ]);
 }
 
-/** The cache's own database, the app's when it has none: memory only without either. */
+/** The app's database, memory only without it. */
 export function storeFromEnv(
   env: Record<string, string | undefined>,
 ): Store | undefined {
   // A build reads other env values than the server (PORT among them), so its keys never match.
   if (env["NEXT_PHASE"] === "phase-production-build") return undefined;
-  // As a pair, so a token never goes to the other database's host.
-  const own = env["CACHE_DATABASE_URL"] || env["CACHE_AUTH_TOKEN"];
-  const [database = "", token] = own
-    ? [env["CACHE_DATABASE_URL"], env["CACHE_AUTH_TOKEN"]]
-    : [env["TURSO_DATABASE_URL"], env["TURSO_AUTH_TOKEN"]];
+  const database = env["TURSO_DATABASE_URL"] ?? "";
+  const token = env["TURSO_AUTH_TOKEN"];
   const url = environmentDatabase(database, env["RAILWAY_ENVIRONMENT_NAME"]);
   if (!url || !token || url.includes("{environment}")) return undefined;
   return sqlStore(tursoExecute(url, token));
