@@ -13,6 +13,16 @@
   pinDigest: { automerge: true },
   postUpdateOptions: ["pnpmDedupe"],
   packageRules: [
+    // A library moves in one PR with the packages it peers on: CI's `pnpm peers check` keeps
+    // that PR red until the library supports their new versions.
+    {
+      matchPackageNames: ["@vercel/otel"],
+      groupName: "opentelemetry-js monorepo",
+    },
+    {
+      matchPackageNames: ["@vitejs/plugin-react", "oxc-transform-react"],
+      groupName: "vitejs react compiler",
+    },
     { matchDepTypes: ["packageManager"], automerge: true },
     // The Dockerfile copies pnpm from its image, so it moves with packageManager.
     // GHCR has no release dates, so take the newest for both and let npm's age hold the PR back:
