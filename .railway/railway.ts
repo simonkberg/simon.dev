@@ -28,8 +28,13 @@ export default defineRailway((ctx) => {
     },
   });
 
-  return project("simon.dev", {
-    variables: { managed: true },
-    resources: [simonDev],
-  });
+  const resources = [simonDev];
+  // PR previews copy it from testing; CI deploys each PR's bundle analyzer to it.
+  if (!production) {
+    resources.push(
+      service("bundle-analyzer", { deploy: { sleepApplication: true } }),
+    );
+  }
+
+  return project("simon.dev", { variables: { managed: true }, resources });
 });

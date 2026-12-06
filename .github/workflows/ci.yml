@@ -31,6 +31,18 @@ jobs:
       - run: pnpm build --analyze
         env:
           SKIP_ENV_VALIDATION: true
+      # main's analyzer history replaces this build's, so the analyzer compares against it.
+      - if: ${{ github.event_name == 'pull_request' }}
+        run: rm -r .next/diagnostics/analyze/history
+      - id: main-bundle
+        if: ${{ github.event_name == 'pull_request' }}
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            .next/bundle-sizes.json
+            .next/diagnostics/analyze/history
+          key: bundle-main-${{ github.event.pull_request.base.sha }}
+          restore-keys: bundle-main-
       - id: analyzer
         if: ${{ github.event_name == 'pull_request' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -38,26 +50,37 @@ jobs:
           name: bundle-analyzer
           path: .next/diagnostics/analyze
           retention-days: 7
-      - id: main-sizes
-        if: ${{ github.event_name == 'pull_request' }}
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: .next/bundle-sizes.json
-          key: bundle-sizes-${{ github.event.pull_request.base.sha }}
-          restore-keys: bundle-sizes-
+      # Fails soft: without a preview (bot PRs get none), the comment links the artifact.
+      - id: analyzer-host
+        if: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
+        continue-on-error: true
+        run: |
+          cp .github/bundle-analyzer/* .next/diagnostics/analyze/
+          railway() { pnpm exec railway "$@" --service bundle-analyzer --environment "$ENVIRONMENT"; }
+          railway up .next/diagnostics/analyze --path-as-root --no-gitignore --ci
+          domains=$(railway domain list --json)
+          [[ $domains == *.up.railway.app* ]] || domains=$(railway domain --port 8080 --json)
+          echo "url=https://$(grep -oE '[a-z0-9-]+\.up\.railway\.app' <<< "$domains" | head -1)" >> "$GITHUB_OUTPUT"
+        env:
+          ENVIRONMENT: simon.dev-pr-${{ github.event.pull_request.number }}
+          RAILWAY_API_TOKEN: ${{ secrets.RAILWAY_API_TOKEN }}
+          RAILWAY_PROJECT_ID: 8690fc81-5c07-4648-b2b8-5661eb0ffec1
       - id: bundle-size
         run: |
           node .github/scripts/bundle-size.ts
           cat .next/bundle-size.md >> "$GITHUB_STEP_SUMMARY"
           { echo 'comment<<EOF'; cat .next/bundle-size.md; echo EOF; } >> "$GITHUB_OUTPUT"
         env:
-          ANALYZER_URL: ${{ steps.analyzer.outputs.artifact-url }}
-          MAIN_KEY: ${{ steps.main-sizes.outputs.cache-matched-key }}
+          ANALYZER_ARTIFACT_URL: ${{ steps.analyzer.outputs.artifact-url }}
+          ANALYZER_HOST: ${{ steps.analyzer-host.outputs.url }}
+          MAIN_KEY: ${{ steps.main-bundle.outputs.cache-matched-key }}
       - if: ${{ github.ref == 'refs/heads/main' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: .next/bundle-sizes.json
-          key: bundle-sizes-${{ github.sha }}
+          path: |
+            .next/bundle-sizes.json
+            .next/diagnostics/analyze/history
+          key: bundle-main-${{ github.sha }}
       - uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
       - if: ${{ !cancelled() }}
         uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
