@@ -1,4 +1,4 @@
-// No app imports: the Turso pipeline, which the cache handler loads outside the app's bundle, uses it.
+// No app imports: the cache handler, loaded outside the app's bundle, uses it.
 import {
   context,
   type Context,

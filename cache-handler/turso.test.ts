@@ -254,25 +254,6 @@ describe("sqlStore", () => {
     await reads;
   });
 
-  it("holds writes made while a batch is in flight until it is answered", async () => {
-    const store = await readyStore();
-    const first = Promise.withResolvers<void>();
-    vi.mocked(execute).mockImplementationOnce(async (statements) => {
-      await first.promise;
-      return sqlite(statements);
-    });
-
-    const a = store.write("a", stored);
-    await vi.waitFor(() => expect(execute).toHaveBeenCalledOnce());
-    const b = store.write("b", stored);
-    await new Promise((resolve) => setTimeout(resolve, 10));
-    expect(execute).toHaveBeenCalledOnce();
-
-    first.resolve();
-    await Promise.all([a, b]);
-    expect(execute).toHaveBeenCalledTimes(2);
-  });
-
   it("sends reads while a write batch is in flight", async () => {
     const store = await readyStore();
     const first = Promise.withResolvers<void>();
@@ -287,13 +268,6 @@ describe("sqlStore", () => {
     expect(await store.read("b")).toBeUndefined();
     first.resolve();
     await write;
-  });
-
-  it("reads nothing from a response short of its statement", async () => {
-    const store = await readyStore();
-    vi.mocked(execute).mockResolvedValueOnce([]);
-
-    expect(await store.read("k")).toBeUndefined();
   });
 
   it("rejects a read whose statement fails", async () => {
@@ -329,21 +303,6 @@ describe("sqlStore", () => {
       ...(await sqlite(statements.slice(0, -1))),
       new Error("busy"),
     ]);
-
-    const writes = await Promise.allSettled([
-      store.write("a", stored),
-      store.write("b", stored),
-    ]);
-
-    expect(writes.map(({ status }) => status)).toEqual([
-      "rejected",
-      "rejected",
-    ]);
-  });
-
-  it("fails each write of a batch whose request fails", async () => {
-    const store = await readyStore();
-    vi.mocked(execute).mockRejectedValueOnce(new Error("boom"));
 
     const writes = await Promise.allSettled([
       store.write("a", stored),

@@ -1,11 +1,11 @@
 import "server-only";
-import { type Context, context } from "@opentelemetry/api";
 import { z } from "zod";
 
 import { tursoEnv } from "@/lib/env/turso";
 import { getGlobal } from "@/lib/global";
 import { log } from "@/lib/log";
-import { sharedContext, untraced } from "@/lib/tracing";
+import { tickQueue } from "@/lib/tickQueue";
+import { untraced } from "@/lib/tracing";
 import {
   type BatchStep,
   decodeRows,
@@ -75,51 +75,13 @@ function decodeResult<T>(
   };
 }
 
-interface Queued {
-  request: PipelineRequest;
-  done: PromiseWithResolvers<PipelineResponse>;
-  caller: Context;
-}
-
-let queued: Queued[] = [];
-
-async function sendQueued(requests: Queued[]) {
-  try {
-    const shared = sharedContext(requests.map(({ caller }) => caller));
-    const responses = await context.with(shared, () =>
-      pipeline(
-        tursoEnv.TURSO_DATABASE_URL,
-        tursoEnv.TURSO_AUTH_TOKEN,
-        requests.map(({ request }) => request),
-      ),
-    );
-    for (const [index, response] of responses.entries()) {
-      const done = requests[index]?.done;
-      if (response instanceof Error) done?.reject(response);
-      else done?.resolve(response);
-    }
-  } catch (err) {
-    // A failed round trip fails every request that shared it, not just one.
-    for (const { done } of requests) done.reject(err);
-  }
-}
-
-function flush() {
-  const requests = queued;
-  queued = [];
-  for (let start = 0; start < requests.length; start += MAX_PIPELINE_REQUESTS) {
-    void sendQueued(requests.slice(start, start + MAX_PIPELINE_REQUESTS));
-  }
-}
-
 // A cold chart queries each of its bars at once, a month each since 2007: hundreds of
 // requests become a few.
-function send(request: PipelineRequest): Promise<PipelineResponse> {
-  if (queued.length === 0) setImmediate(flush);
-  const done = Promise.withResolvers<PipelineResponse>();
-  queued.push({ request, done, caller: context.active() });
-  return done.promise;
-}
+const send = tickQueue<PipelineRequest, PipelineResponse>({
+  send: (requests) =>
+    pipeline(tursoEnv.TURSO_DATABASE_URL, tursoEnv.TURSO_AUTH_TOKEN, requests),
+  maxItems: MAX_PIPELINE_REQUESTS,
+});
 
 export async function query<T = never>(
   statement: Statement<T>,
