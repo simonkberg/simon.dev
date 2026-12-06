@@ -230,6 +230,22 @@ describe("sqlStore", () => {
     expect(execute).toHaveBeenCalledTimes(2);
   });
 
+  it("sends reads while a write batch is in flight", async () => {
+    const store = await readyStore();
+    const first = Promise.withResolvers<void>();
+    vi.mocked(execute).mockImplementationOnce(async (statements) => {
+      await first.promise;
+      return sqlite(statements);
+    });
+
+    const write = store.write("a", stored);
+    await vi.waitFor(() => expect(execute).toHaveBeenCalledOnce());
+
+    expect(await store.read("b")).toBeUndefined();
+    first.resolve();
+    await write;
+  });
+
   it("reads nothing from a response short of its statement", async () => {
     const store = await readyStore();
     vi.mocked(execute).mockResolvedValueOnce([]);

@@ -170,8 +170,8 @@ function batches(statements: Queued[]): Queued[][] {
 
 /**
  * Keeps entries in a `cache_entries` table it makes itself, so the cache needs nothing from
- * the app's migrations and can live in a database of its own. Reads and writes made in the
- * same turn of the event loop go out together. Prunes expired rows hourly.
+ * the app's migrations. Reads go out as they come; writes wait for the batch before. Prunes
+ * expired rows hourly.
  */
 export function sqlStore(execute: Execute): Store {
   let ready: Promise<void> | undefined;
@@ -195,40 +195,48 @@ export function sqlStore(execute: Execute): Store {
   // The schema's round trip overlaps boot rather than the first render.
   setup().catch(() => {});
 
-  let queued: Queued[] = [];
-  let flushing = Promise.resolve();
-  // One batch at a time: a build's burst of parallel 2 MB requests timed out on a fresh fork.
-  const flush = async () => {
-    const statements = queued;
-    queued = [];
-    for (const batch of batches(statements)) {
-      try {
-        const results = await execute(batch.map(({ statement }) => statement));
-        batch.forEach(({ done }, index) => {
-          const result = results[index] ?? [];
-          if (result instanceof Error) done.reject(result);
-          else done.resolve(result);
-        });
-      } catch (err) {
-        batch.forEach(({ done }) => done.reject(err));
+  // Statements from one turn of the event loop go out as one request per batch.
+  const queue = (serial: boolean) => {
+    let queued: Queued[] = [];
+    let flushing = Promise.resolve();
+    const flush = async () => {
+      const statements = queued;
+      queued = [];
+      for (const batch of batches(statements)) {
+        try {
+          const results = await execute(
+            batch.map(({ statement }) => statement),
+          );
+          batch.forEach(({ done }, index) => {
+            const result = results[index] ?? [];
+            if (result instanceof Error) done.reject(result);
+            else done.resolve(result);
+          });
+        } catch (err) {
+          batch.forEach(({ done }) => done.reject(err));
+        }
       }
-    }
+    };
+    return async (statement: Statement, bytes = 0) => {
+      await setup();
+      if (queued.length === 0) {
+        setImmediate(() => {
+          if (serial) flushing = flushing.then(flush);
+          else void flush();
+        });
+      }
+      const done = Promise.withResolvers<Row[]>();
+      queued.push({ statement, bytes, done });
+      return done.promise;
+    };
   };
-  const send = async (statement: Statement, bytes = 0) => {
-    await setup();
-    if (queued.length === 0) {
-      setImmediate(() => {
-        flushing = flushing.then(flush);
-      });
-    }
-    const done = Promise.withResolvers<Row[]>();
-    queued.push({ statement, bytes, done });
-    return done.promise;
-  };
+  const read = queue(false);
+  // Writes one batch at a time: a build's burst of parallel 2 MB requests timed out on a fresh fork.
+  const write = queue(true);
 
   return {
     async read(key) {
-      const [row] = await send({
+      const [row] = await read({
         sql: `SELECT value, tags, stale, timestamp, revalidate, expires_at AS expiresAt
           FROM cache_entries WHERE key = ? AND (expires_at IS NULL OR expires_at > ?)`,
         args: [key, Date.now()],
@@ -237,7 +245,7 @@ export function sqlStore(execute: Execute): Store {
     },
 
     async write(key, entry) {
-      await send(
+      await write(
         writeStatement(key, entry),
         base64Bytes(entry.value.byteLength),
       );
