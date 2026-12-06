@@ -13,7 +13,13 @@ const nextConfig: NextConfig = {
   },
   logging: { fetches: { fullUrl: true } },
   reactCompiler: true,
-  turbopack: { root: import.meta.dirname },
+  turbopack: {
+    root: import.meta.dirname,
+    resolveAlias: {
+      zod: { browser: "server-only" },
+      "zod/*": { browser: "server-only" },
+    },
+  },
   typedRoutes: true,
   experimental: {
     turbopackRustReactCompiler: true,
