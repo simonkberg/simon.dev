@@ -42,7 +42,7 @@ for (const { filename, exportedName, workers, durability } of Object.values(
     notDurable.add(filename);
     continue;
   }
-  const names = new Set<string>();
+  const names = new Set(expected[filename]);
   for (const d of Object.values(durability ?? {})) {
     for (const name of d.runtimeEnvVarsRead.concat(d.runtimeEnvVarsExistence)) {
       names.add(name);
