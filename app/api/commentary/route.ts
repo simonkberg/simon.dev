@@ -23,7 +23,7 @@ const notFound = () => new NextResponse(null, { status: 404 });
 const text = (value: string | undefined) =>
   value === undefined
     ? new NextResponse(null, { status: 204 })
-    : NextResponse.json({ text: value });
+    : new NextResponse(value);
 
 export async function GET(request: NextRequest) {
   const page = pageOf(request);

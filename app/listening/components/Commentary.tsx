@@ -1,7 +1,6 @@
 "use client";
 
 import { Suspense, use, useEffect, useReducer } from "react";
-import { z } from "zod";
 
 import {
   ANIMATIONS,
@@ -68,8 +67,6 @@ function reduce(state: State, action: Action): State {
 // A day still taking plays has no take yet.
 class TooEarly extends Error {}
 
-const responseSchema = z.object({ text: z.string() });
-
 async function ask(
   page: string,
   method: "GET" | "POST",
@@ -82,7 +79,7 @@ async function ask(
   if (response.status === 204) return undefined;
   if (response.status === 404) throw new TooEarly();
   if (!response.ok) throw new Error(`Commentary answered ${response.status}`);
-  return responseSchema.parse(await response.json()).text;
+  return response.text();
 }
 
 const framesOf = (state: State) =>
