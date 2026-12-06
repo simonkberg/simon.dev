@@ -98,16 +98,16 @@ Oxlint (`oxlint.config.ts`) lints, Oxfmt (`oxfmt.config.ts`) formats, and they n
 
 Validation via Zod in `app/lib/env/`, one module per consumer, so a cached function's key holds only the variables its imports read; `next.config.ts` imports them all. Required variables:
 
-| Variable | Description |
-| --- | --- |
-| `SESSION_SECRET` | Session encryption (auto-defaults to "unsafe_dev_secret" in dev) |
-| `DISCORD_BOT_TOKEN` | Discord bot token |
-| `DISCORD_GUILD_ID` | Discord guild ID |
-| `DISCORD_CHANNEL_ID` | Discord channel ID |
-| `LAST_FM_API_KEY` | Last.fm API key |
-| `ANTHROPIC_API_KEY` | Anthropic API key for simon-bot |
+| Variable             | Description                                                        |
+| -------------------- | ------------------------------------------------------------------ |
+| `SESSION_SECRET`     | Session encryption (auto-defaults to "unsafe_dev_secret" in dev)   |
+| `DISCORD_BOT_TOKEN`  | Discord bot token                                                  |
+| `DISCORD_GUILD_ID`   | Discord guild ID                                                   |
+| `DISCORD_CHANNEL_ID` | Discord channel ID                                                 |
+| `LAST_FM_API_KEY`    | Last.fm API key                                                    |
+| `ANTHROPIC_API_KEY`  | Anthropic API key for simon-bot                                    |
 | `TURSO_DATABASE_URL` | Turso database URL (`libsql://` or `turso://`), the only datastore |
-| `TURSO_AUTH_TOKEN` | Turso auth token |
+| `TURSO_AUTH_TOKEN`   | Turso auth token                                                   |
 
 Set `SKIP_ENV_VALIDATION=true` to skip validation. CI builds with testing's secrets instead, except on fork PRs, which get no secrets.
 
@@ -161,15 +161,15 @@ Place `cacheLife()` conditionally—only one should execute per invocation:
 
 ```typescript
 export async function getData(): Promise<Result> {
-  "use cache";
-  try {
-    const data = await fetchData();
-    cacheLife("hours"); // Success: cache longer
-    return { status: "ok", data };
-  } catch {
-    cacheLife("seconds"); // Error: cache briefly
-    return { status: "error", error: "Failed" };
-  }
+    "use cache";
+    try {
+        const data = await fetchData();
+        cacheLife("hours"); // Success: cache longer
+        return { status: "ok", data };
+    } catch {
+        cacheLife("seconds"); // Error: cache briefly
+        return { status: "error", error: "Failed" };
+    }
 }
 ```
 
