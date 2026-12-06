@@ -42,6 +42,7 @@ import {
   topPlayed,
   yearsOnThisDay,
 } from "@/lib/scrobbles";
+import { inCacheFill } from "@/lib/tracing";
 
 export type GetRecentTracksResult =
   | { status: "ok"; tracks: RecentTrack[] }
@@ -49,20 +50,21 @@ export type GetRecentTracksResult =
 
 export async function getRecentTracks(): Promise<GetRecentTracksResult> {
   "use cache";
-
-  try {
-    const tracks = await recentPlays(5);
-    // A few rows from Turso, so it rereads often rather than add a minute to the sync's.
-    cacheLife({ stale: 15, revalidate: 15, expire: 15 });
-    return { status: "ok", tracks };
-  } catch (err) {
-    cacheLife("seconds");
-    log.error(
-      { err, action: "getRecentTracks" },
-      "Error fetching recent tracks",
-    );
-    return { status: "error", error: "Failed to fetch recent tracks" };
-  }
+  return inCacheFill("getRecentTracks", async () => {
+    try {
+      const tracks = await recentPlays(5);
+      // A few rows from Turso, so it rereads often rather than add a minute to the sync's.
+      cacheLife({ stale: 15, revalidate: 15, expire: 15 });
+      return { status: "ok", tracks };
+    } catch (err) {
+      cacheLife("seconds");
+      log.error(
+        { err, action: "getRecentTracks" },
+        "Error fetching recent tracks",
+      );
+      return { status: "error", error: "Failed to fetch recent tracks" };
+    }
+  });
 }
 
 export async function refreshRecentTracks(): Promise<void> {
@@ -120,17 +122,18 @@ const ranked = <T>(items: readonly T[]): Ranked<T>[] =>
 
 export async function getTopTracks(span: Span): Promise<GetTopTracksResult> {
   "use cache: remote";
-
-  try {
-    const tracks = ranked(
-      await topIn(span, (from, to) => topPlayed("track", from, to, TOP_LIST)),
-    );
-    return { status: "ok", tracks };
-  } catch (err) {
-    cacheLife("seconds");
-    log.error({ err, action: "getTopTracks" }, "Error fetching top tracks");
-    return { status: "error", error: "Failed to fetch top tracks" };
-  }
+  return inCacheFill("getTopTracks", async () => {
+    try {
+      const tracks = ranked(
+        await topIn(span, (from, to) => topPlayed("track", from, to, TOP_LIST)),
+      );
+      return { status: "ok", tracks };
+    } catch (err) {
+      cacheLife("seconds");
+      log.error({ err, action: "getTopTracks" }, "Error fetching top tracks");
+      return { status: "error", error: "Failed to fetch top tracks" };
+    }
+  });
 }
 
 export type TopArtist = Ranked<ChartItem>;
@@ -141,17 +144,18 @@ export type GetTopArtistsResult =
 
 export async function getTopArtists(span: Span): Promise<GetTopArtistsResult> {
   "use cache: remote";
-
-  try {
-    const artists = ranked(
-      await topIn(span, (from, to) => topArtists(from, to, TOP_LIST)),
-    );
-    return { status: "ok", artists };
-  } catch (err) {
-    cacheLife("seconds");
-    log.error({ err, action: "getTopArtists" }, "Error fetching top artists");
-    return { status: "error", error: "Failed to fetch top artists" };
-  }
+  return inCacheFill("getTopArtists", async () => {
+    try {
+      const artists = ranked(
+        await topIn(span, (from, to) => topArtists(from, to, TOP_LIST)),
+      );
+      return { status: "ok", artists };
+    } catch (err) {
+      cacheLife("seconds");
+      log.error({ err, action: "getTopArtists" }, "Error fetching top artists");
+      return { status: "error", error: "Failed to fetch top artists" };
+    }
+  });
 }
 
 export type TopAlbum = Ranked<Played> & AlbumInfo;
@@ -178,16 +182,17 @@ async function getAlbumInfo(artist: string, album: string): Promise<AlbumInfo> {
 // Cached apart from the covers, so one Last.fm can't describe retries without rereading the plays.
 async function getTopAlbumPlays(span: Span): Promise<Played[] | undefined> {
   "use cache: remote";
-
-  try {
-    return await topIn(span, (from, to) =>
-      topPlayed("album", from, to, TOP_ALBUMS),
-    );
-  } catch (err) {
-    cacheLife("seconds");
-    log.error({ err, action: "getTopAlbums" }, "Error fetching top albums");
-    return undefined;
-  }
+  return inCacheFill("getTopAlbumPlays", async () => {
+    try {
+      return await topIn(span, (from, to) =>
+        topPlayed("album", from, to, TOP_ALBUMS),
+      );
+    } catch (err) {
+      cacheLife("seconds");
+      log.error({ err, action: "getTopAlbums" }, "Error fetching top albums");
+      return undefined;
+    }
+  });
 }
 
 export async function getTopAlbums(span: Span): Promise<GetTopAlbumsResult> {
@@ -291,23 +296,25 @@ async function countBuckets(
   bucketsAt: (now: Date) => readonly ScrobbleBucket[],
   action: string,
 ): Promise<GetScrobblesResult> {
-  try {
-    const now = new Date();
-    const buckets = bucketsAt(now);
-    const scrobbles = await Promise.all(
-      buckets.map(async (bucket) => ({
-        label: bucket.label,
-        count: await inBucket(bucket, now, countScrobbles, endedCount),
-        current: bucket.to > now,
-      })),
-    );
-    cacheChart(buckets, now);
-    return { status: "ok", scrobbles };
-  } catch (err) {
-    cacheLife("seconds");
-    log.error({ err, action }, "Error fetching scrobbles");
-    return { status: "error", error: "Failed to fetch scrobbles" };
-  }
+  return inCacheFill(action, async () => {
+    try {
+      const now = new Date();
+      const buckets = bucketsAt(now);
+      const scrobbles = await Promise.all(
+        buckets.map(async (bucket) => ({
+          label: bucket.label,
+          count: await inBucket(bucket, now, countScrobbles, endedCount),
+          current: bucket.to > now,
+        })),
+      );
+      cacheChart(buckets, now);
+      return { status: "ok", scrobbles };
+    } catch (err) {
+      cacheLife("seconds");
+      log.error({ err, action }, "Error fetching scrobbles");
+      return { status: "error", error: "Failed to fetch scrobbles" };
+    }
+  });
 }
 
 export async function getScrobbles(
@@ -349,26 +356,27 @@ export async function getTopArtistByBucket(
   period: Period,
 ): Promise<GetTopArtistByBucketResult> {
   "use cache";
-
-  try {
-    const now = new Date();
-    const buckets = periodBuckets(period, now);
-    const artists = await Promise.all(
-      buckets.map(async (bucket) => ({
-        label: bucket.label,
-        artist: await inBucket(bucket, now, topArtist, endedTopArtist),
-      })),
-    );
-    cacheChart(buckets, now);
-    return { status: "ok", buckets: artists };
-  } catch (err) {
-    cacheLife("seconds");
-    log.error(
-      { err, action: "getTopArtistByBucket", period },
-      "Error fetching top artist by bucket",
-    );
-    return { status: "error", error: "Failed to fetch top artist by bucket" };
-  }
+  return inCacheFill("getTopArtistByBucket", async () => {
+    try {
+      const now = new Date();
+      const buckets = periodBuckets(period, now);
+      const artists = await Promise.all(
+        buckets.map(async (bucket) => ({
+          label: bucket.label,
+          artist: await inBucket(bucket, now, topArtist, endedTopArtist),
+        })),
+      );
+      cacheChart(buckets, now);
+      return { status: "ok", buckets: artists };
+    } catch (err) {
+      cacheLife("seconds");
+      log.error(
+        { err, action: "getTopArtistByBucket", period },
+        "Error fetching top artist by bucket",
+      );
+      return { status: "error", error: "Failed to fetch top artist by bucket" };
+    }
+  });
 }
 
 export interface OnThisDay {
@@ -383,18 +391,19 @@ export type GetOnThisDayResult =
 
 export async function getOnThisDay(): Promise<GetOnThisDayResult> {
   "use cache: remote";
-
-  try {
-    const now = new Date();
-    const years = await yearsOnThisDay(now);
-    // Every year shown has ended, so only the date changing can change them.
-    cacheUntil(nextMidnight(now).getTime(), now);
-    return { status: "ok", days: { date: dayLabel.format(now), years } };
-  } catch (err) {
-    cacheLife("seconds");
-    log.error({ err, action: "getOnThisDay" }, "Error fetching on this day");
-    return { status: "error", error: "Failed to fetch on this day" };
-  }
+  return inCacheFill("getOnThisDay", async () => {
+    try {
+      const now = new Date();
+      const years = await yearsOnThisDay(now);
+      // Every year shown has ended, so only the date changing can change them.
+      cacheUntil(nextMidnight(now).getTime(), now);
+      return { status: "ok", days: { date: dayLabel.format(now), years } };
+    } catch (err) {
+      cacheLife("seconds");
+      log.error({ err, action: "getOnThisDay" }, "Error fetching on this day");
+      return { status: "error", error: "Failed to fetch on this day" };
+    }
+  });
 }
 
 export type DayPlay = {
@@ -411,23 +420,27 @@ export type GetDayPlaysResult =
 /** What played on a "YYYY-MM-DD" Stockholm date, oldest first. */
 export async function getDayPlays(date: Day): Promise<GetDayPlaysResult> {
   "use cache: remote";
-
-  try {
-    const now = new Date();
-    const to = dayStart(historyDay(date, now), 1);
-    const played = await playsIn(dayStart(date), to);
-    if (!cacheSettled(to.getTime(), now)) cacheLife("minutes");
-    return {
-      status: "ok",
-      plays: played.map(({ track, artist, playedAt }) => ({
-        name: track,
-        artist,
-        time: timeOfDay(playedAt),
-      })),
-    };
-  } catch (err) {
-    cacheLife("seconds");
-    log.error({ err, action: "getDayPlays", date }, "Error fetching day plays");
-    return { status: "error", error: "Failed to fetch the day's plays" };
-  }
+  return inCacheFill("getDayPlays", async () => {
+    try {
+      const now = new Date();
+      const to = dayStart(historyDay(date, now), 1);
+      const played = await playsIn(dayStart(date), to);
+      if (!cacheSettled(to.getTime(), now)) cacheLife("minutes");
+      return {
+        status: "ok",
+        plays: played.map(({ track, artist, playedAt }) => ({
+          name: track,
+          artist,
+          time: timeOfDay(playedAt),
+        })),
+      };
+    } catch (err) {
+      cacheLife("seconds");
+      log.error(
+        { err, action: "getDayPlays", date },
+        "Error fetching day plays",
+      );
+      return { status: "error", error: "Failed to fetch the day's plays" };
+    }
+  });
 }

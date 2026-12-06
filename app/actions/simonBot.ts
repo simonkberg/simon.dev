@@ -11,6 +11,7 @@ import {
   readPublicNotes,
 } from "@/lib/memory";
 import { getSession, type Username } from "@/lib/session";
+import { inCacheFill } from "@/lib/tracing";
 
 export type GetBotNotesResult =
   | { status: "ok"; data: Record<PublicCategory, Memory[]> }
@@ -18,16 +19,17 @@ export type GetBotNotesResult =
 
 export async function getBotNotes(): Promise<GetBotNotesResult> {
   "use cache";
-
-  try {
-    const data = await readPublicNotes();
-    cacheLife("minutes");
-    return { status: "ok", data };
-  } catch (err) {
-    cacheLife("seconds");
-    log.error({ err, action: "getBotNotes" }, "Error fetching bot notes");
-    return { status: "error", error: "Failed to fetch bot notes" };
-  }
+  return inCacheFill("getBotNotes", async () => {
+    try {
+      const data = await readPublicNotes();
+      cacheLife("minutes");
+      return { status: "ok", data };
+    } catch (err) {
+      cacheLife("seconds");
+      log.error({ err, action: "getBotNotes" }, "Error fetching bot notes");
+      return { status: "error", error: "Failed to fetch bot notes" };
+    }
+  });
 }
 
 export type GetNotesOnMeResult =

@@ -38,6 +38,14 @@ export function inBackgroundSpan<T>(
   return inSpan(name, { root: true }, run);
 }
 
+/** Runs a "use cache" fill as a trace of its own: Next fills it without the request's context, so its queries would each be one. */
+export function inCacheFill<T>(
+  name: string,
+  run: () => Promise<T>,
+): Promise<T> {
+  return inBackgroundSpan(`use cache ${name}`, run);
+}
+
 /** Runs work too frequent to be worth a trace, such as a poll each second, recording none of it. */
 export function untraced<T>(run: () => Promise<T>): Promise<T> {
   return context.with(suppressTracing(context.active()), run);
