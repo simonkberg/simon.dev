@@ -5,7 +5,8 @@ permissions: {}
 on:
   pull_request:
     branches: [main]
-    types: [opened, reopened, closed]
+    # stacked: a PR opened on another branch joins a stack, which then runs it as targeting main.
+    types: [opened, reopened, stacked, closed]
 
 # A PR closed right after opening deletes its fork only once the create has finished.
 concurrency:
