@@ -70,7 +70,7 @@ set `builder`: Railway doesn't store it, so the plan never settles.
 
 ## Directory Structure
 
-All source lives in `app/` (App Router); test mocks in `mocks/`.
+All source lives in `app/` (App Router), except the remote cache handler in `cache-handler/`; test mocks in `mocks/`.
 
 **Convention:** Route-specific components live in `{route}/components/` rather than `app/components/`.
 
@@ -135,9 +135,9 @@ new one. Unset the previous once "Session verified with SESSION_SECRET_PREVIOUS"
 
 `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY` is a Docker build arg, not validated by Zod: pin it in
 Railway so server action references stay valid across redeploys.
-`NEXT_DEPLOYMENT_ID` comes from Railway's `RAILWAY_GIT_COMMIT_SHA` build arg (its `RAILWAY_DEPLOYMENT_ID`
-isn't passed to builds), so a tab on an older deploy reloads on its next navigation instead
-of mixing in the new deploy's chunks.
+Don't set `NEXT_DEPLOYMENT_ID`: Next compiles it into every cached function's code hash, so each
+deploy would start the remote cache over. A tab on an older deploy still reloads on navigation,
+when the response's build id differs from its own.
 
 ## Architecture
 
@@ -359,6 +359,14 @@ export async function getData(): Promise<Result> {
 ```
 
 Use `"minutes"` for frequently-changing data from an API, `"hours"` for aggregated data (top tracks).
+
+`"use cache: remote"` is shared by every replica and outlives deploys: `cache-handler/`, memory in
+front of Turso's `cache_entries`, for entries that revalidate after 5 minutes or more; tags stay
+per replica, so tag none. Next loads it outside the app's bundle and lifecycle, so
+it imports no app code and makes its own table; builds keep to memory, as their keys hold other env values. It uses the app's
+database (`TURSO_*`), or keeps to memory without one. Use it for
+what costs Turso rows or Last.fm calls to make again (settled bars, tops, album info, days), not
+for one replica's state (chat history follows its own `ChannelStore`).
 
 A cached function keeps its key across deploys only if its build manifest entry
 (`.next/server/server-reference-manifest.json`) has `durability`. That needs Turbopack to see every
