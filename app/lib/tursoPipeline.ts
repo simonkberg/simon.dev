@@ -1,15 +1,10 @@
 // No app imports: the cache handler loads this outside the app's bundle too.
-import {
-  type Attributes,
-  SpanKind,
-  SpanStatusCode,
-  trace,
-} from "@opentelemetry/api";
+import { type Attributes, SpanKind, SpanStatusCode } from "@opentelemetry/api";
 import { z } from "zod";
 
-const TIMEOUT_MS = 5000;
+import { inSpan } from "./tracing.ts";
 
-const tracer = trace.getTracer("turso");
+const TIMEOUT_MS = 5000;
 
 export type Value = string | number | null;
 export type Row = Record<string, Value>;
@@ -140,26 +135,16 @@ export async function pipeline<const T extends readonly PipelineRequest[]>(
   }
   attributes["db.operation.name"] = operation;
 
-  return tracer.startActiveSpan(
+  return inSpan(
     `${operation} ${database}`,
     { kind: SpanKind.CLIENT, attributes },
     async (span) => {
-      try {
-        const responses = await send(base, token, requests);
-        const failed = responses.find((response) => response instanceof Error);
-        if (failed) {
-          span.setStatus({
-            code: SpanStatusCode.ERROR,
-            message: failed.message,
-          });
-        }
-        return responses;
-      } catch (err) {
-        span.setStatus({ code: SpanStatusCode.ERROR, message: String(err) });
-        throw err;
-      } finally {
-        span.end();
+      const responses = await send(base, token, requests);
+      const failed = responses.find((response) => response instanceof Error);
+      if (failed) {
+        span.setStatus({ code: SpanStatusCode.ERROR, message: failed.message });
       }
+      return responses;
     },
   );
 }

@@ -2,7 +2,7 @@ export async function register() {
   // Railway sets it once tracing is on, so dev and tests export nothing.
   if (process.env["OTEL_EXPORTER_OTLP_ENDPOINT"]) {
     const { registerOTel } = await import("@vercel/otel");
-    const { redactSecrets } = await import("@/lib/tracing");
+    const { redactSecrets } = await import("@/lib/redactSecrets");
     registerOTel({ spanProcessors: [redactSecrets, "auto"] });
   }
 

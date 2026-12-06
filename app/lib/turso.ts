@@ -4,6 +4,7 @@ import { z } from "zod";
 import { tursoEnv } from "@/lib/env/turso";
 import { getGlobal } from "@/lib/global";
 import { log } from "@/lib/log";
+import { inBackgroundSpan } from "@/lib/tracing";
 import {
   type BatchStep,
   decodeRows,
@@ -145,7 +146,9 @@ export async function batch<const T extends readonly Statement[]>(
 export function keepWarm(): void {
   getGlobal("turso-keep-warm", () =>
     setInterval(() => {
-      query({ sql: "SELECT 1", rows: z.unknown() }).catch((err: unknown) => {
+      inBackgroundSpan("turso keep-warm", () =>
+        query({ sql: "SELECT 1", rows: z.unknown() }),
+      ).catch((err: unknown) => {
         log.warn({ err }, "Turso keep-warm query failed");
       });
     }, KEEP_WARM_MS).unref(),

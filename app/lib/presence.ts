@@ -4,6 +4,7 @@ import { z } from "zod";
 import { getGlobal } from "@/lib/global";
 import { log } from "@/lib/log";
 import type { Username } from "@/lib/session";
+import { inBackgroundSpan } from "@/lib/tracing";
 import { batch } from "@/lib/turso";
 
 const HEARTBEAT_MS = 15_000;
@@ -95,7 +96,7 @@ async function heartbeat(state: Presence): Promise<void> {
   state.beating = true;
   do {
     state.again = false;
-    await beat(state);
+    await inBackgroundSpan("presence heartbeat", () => beat(state));
   } while (state.again);
   state.beating = false;
 }

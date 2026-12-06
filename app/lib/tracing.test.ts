@@ -1,32 +1,40 @@
 // @vitest-environment node
 
+import { context, trace } from "@opentelemetry/api";
+import { AsyncLocalStorageContextManager } from "@opentelemetry/context-async-hooks";
 import {
   BasicTracerProvider,
   InMemorySpanExporter,
   SimpleSpanProcessor,
 } from "@opentelemetry/sdk-trace-base";
-import { expect, it } from "vitest";
+import { afterEach, beforeEach, expect, it } from "vitest";
 
-import { redactSecrets } from "./tracing";
+import { inBackgroundSpan, inSpan } from "./tracing";
 
-it("redacts Last.fm's API key from a fetch span's name and URL", () => {
-  const exporter = new InMemorySpanExporter();
-  const provider = new BasicTracerProvider({
-    spanProcessors: [redactSecrets, new SimpleSpanProcessor(exporter)],
-  });
-  const url =
-    "https://ws.audioscrobbler.com/2.0/?method=x&api_key=secret&format=json";
+const exporter = new InMemorySpanExporter();
 
-  provider
-    .getTracer("test")
-    .startSpan(`fetch GET ${url}`, { attributes: { "http.url": url } })
-    .end();
-  provider.getTracer("test").startSpan("render").end();
+beforeEach(() => {
+  context.setGlobalContextManager(new AsyncLocalStorageContextManager());
+  trace.setGlobalTracerProvider(
+    new BasicTracerProvider({
+      spanProcessors: [new SimpleSpanProcessor(exporter)],
+    }),
+  );
+});
 
-  const redacted =
-    "https://ws.audioscrobbler.com/2.0/?method=x&api_key=REDACTED&format=json";
-  const [span, render] = exporter.getFinishedSpans();
-  expect(span?.name).toBe(`fetch GET ${redacted}`);
-  expect(span?.attributes["http.url"]).toBe(redacted);
-  expect(render?.attributes).toEqual({});
+afterEach(() => {
+  trace.disable();
+  context.disable();
+  exporter.reset();
+});
+
+it("starts a trace of its own inside another span", async () => {
+  await inSpan("request", {}, () =>
+    inBackgroundSpan("poll", () => inSpan("query", {}, async () => {})),
+  );
+
+  const [query, poll, request] = exporter.getFinishedSpans();
+  expect(query?.parentSpanContext?.spanId).toBe(poll?.spanContext().spanId);
+  expect(poll?.parentSpanContext).toBeUndefined();
+  expect(poll?.spanContext().traceId).not.toBe(request?.spanContext().traceId);
 });

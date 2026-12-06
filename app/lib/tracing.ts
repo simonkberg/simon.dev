@@ -1,18 +1,36 @@
-import { NoopSpanProcessor, type Span } from "@opentelemetry/sdk-trace-base";
+// No app imports: the Turso pipeline, which the cache handler loads outside the app's bundle, uses it.
+import {
+  type Span,
+  type SpanOptions,
+  SpanStatusCode,
+  trace,
+} from "@opentelemetry/api";
 
-// Last.fm takes its key in the query string, and fetch spans record the whole URL.
-const SECRET_PARAM = /([?&]api_key=)[^&]*/g;
+const tracer = trace.getTracer("simon.dev");
 
-function redact(text: string) {
-  return text.replace(SECRET_PARAM, "$1REDACTED");
+/** Runs `run` in a span that ends with it, marked as an error if it throws. */
+export function inSpan<T>(
+  name: string,
+  options: SpanOptions,
+  run: (span: Span) => Promise<T>,
+): Promise<T> {
+  return tracer.startActiveSpan(name, options, async (span) => {
+    try {
+      return await run(span);
+    } catch (err) {
+      span.setStatus({ code: SpanStatusCode.ERROR, message: String(err) });
+      throw err;
+    } finally {
+      span.end();
+    }
+  });
 }
 
-class SecretRedactor extends NoopSpanProcessor {
-  override onStart(span: Span) {
-    span.updateName(redact(span.name));
-    const url = span.attributes["http.url"];
-    if (typeof url === "string") span.setAttribute("http.url", redact(url));
-  }
+// A timer inherits the context it was set in, so without `root` a poll would join the request that started it.
+/** Runs work no request asked for as a trace of its own, grouping the calls it makes. */
+export function inBackgroundSpan<T>(
+  name: string,
+  run: () => Promise<T>,
+): Promise<T> {
+  return inSpan(name, { root: true }, run);
 }
-
-export const redactSecrets = new SecretRedactor();

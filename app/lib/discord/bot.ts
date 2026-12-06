@@ -3,6 +3,7 @@ import { BOT_USERNAME, type ChatMessage, createMessage } from "@/lib/anthropic";
 import { log } from "@/lib/log";
 import { withSiteReactions } from "@/lib/reactions";
 import { reflect } from "@/lib/reflection";
+import { inBackgroundSpan } from "@/lib/tracing";
 import { query } from "@/lib/turso";
 
 import {
@@ -182,7 +183,9 @@ export async function handleMessage(message: DiscordMessage): Promise<void> {
 export async function startBotSubscription(): Promise<void> {
   log.info("Starting bot subscription");
   await subscribe((event) => {
-    if (event.t === "MESSAGE_CREATE") void handleMessage(event.d);
+    if (event.t === "MESSAGE_CREATE") {
+      void inBackgroundSpan("discord message", () => handleMessage(event.d));
+    }
   });
   log.info("Bot subscription started");
 }
