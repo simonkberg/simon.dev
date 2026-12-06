@@ -196,6 +196,7 @@ export function sqlStore(execute: Execute): Store {
   setup().catch(() => {});
 
   let queued: Queued[] = [];
+  let flushing = Promise.resolve();
   // One batch at a time: a build's burst of parallel 2 MB requests timed out on a fresh fork.
   const flush = async () => {
     const statements = queued;
@@ -215,7 +216,11 @@ export function sqlStore(execute: Execute): Store {
   };
   const send = async (statement: Statement, bytes = 0) => {
     await setup();
-    if (queued.length === 0) setImmediate(() => void flush());
+    if (queued.length === 0) {
+      setImmediate(() => {
+        flushing = flushing.then(flush);
+      });
+    }
     const done = Promise.withResolvers<Row[]>();
     queued.push({ statement, bytes, done });
     return done.promise;
