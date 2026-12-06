@@ -59,7 +59,7 @@ it.each([
   });
 });
 
-it("names a batch's span BATCH and marks a failed request", async () => {
+it("marks a failed request", async () => {
   server.use(
     http.post(PIPELINE, () => new HttpResponse(null, { status: 500 })),
   );
@@ -70,11 +70,42 @@ it("names a batch's span BATCH and marks a failed request", async () => {
   ).rejects.toThrow("Turso API error: 500");
 
   const [span] = exporter.getFinishedSpans();
-  expect(span?.name).toBe("BATCH simon-dev-simonkberg");
-  expect(span?.attributes["db.query.text"]).toBeUndefined();
+  expect(span?.name).toBe("BATCH SELECT simon-dev-simonkberg");
   expect(span?.status).toEqual({
     code: SpanStatusCode.ERROR,
     message: "Error: Turso API error: 500 Internal Server Error",
+  });
+});
+
+it.each([
+  [["SELECT 1", "SELECT 2"], "BATCH SELECT"],
+  [["SELECT 1", "SELECT 1"], "BATCH SELECT"],
+  [
+    ["BEGIN", "INSERT INTO a VALUES (1)", "INSERT INTO b VALUES (2)", "COMMIT"],
+    "BATCH INSERT",
+  ],
+  [["SELECT 1", "DELETE FROM a"], "BATCH"],
+])("records every statement of %j as %s", async (queries, operation) => {
+  server.use(
+    http.post(PIPELINE, () =>
+      HttpResponse.json({
+        results: [
+          { type: "ok", response: { type: "close" } },
+          { type: "ok", response: { type: "close" } },
+        ],
+      }),
+    ),
+  );
+  const steps = queries.map((sql) => ({ stmt: encodeStatement({ sql }) }));
+
+  await pipeline(DATABASE_URL, "token", [{ type: "batch", batch: { steps } }]);
+
+  const [span] = exporter.getFinishedSpans();
+  expect(span?.name).toBe(`${operation} simon-dev-simonkberg`);
+  expect(span?.attributes).toMatchObject({
+    "db.operation.name": operation,
+    "db.operation.batch.size": queries.length,
+    "db.query.text": [...new Set(queries)].join(";\n"),
   });
 });
 
