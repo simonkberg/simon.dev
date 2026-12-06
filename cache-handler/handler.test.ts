@@ -11,6 +11,7 @@ import {
   failQuery,
 } from "@/mocks/sqlite";
 
+import { log } from "../app/lib/log.ts";
 import { createCacheHandler, type Store } from "./handler.ts";
 import { type Execute, sqlStore } from "./turso.ts";
 
@@ -24,7 +25,6 @@ let store: Store;
 beforeEach(() => {
   // setImmediate stays real: the store sends its writes on it.
   vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
-  vi.spyOn(console, "warn").mockImplementation(() => {});
   database = createSqliteQuery();
   sqlite = createSqliteExecute(database);
   execute = vi.fn(sqlite);
@@ -149,8 +149,9 @@ describe("createCacheHandler", () => {
     failing("SELECT");
 
     expect(await replica().get("k", [])).toBeUndefined();
-    expect(console.warn).toHaveBeenCalledWith(
-      "Failed to read cache entry k: Error: boom",
+    expect(log.warn).toHaveBeenCalledWith(
+      { err: new Error("boom"), key: "k" },
+      "Failed to read cache entry",
     );
   });
 
@@ -195,8 +196,9 @@ describe("createCacheHandler", () => {
     await cache.set("k", entry("hello"));
 
     expect(await read(cache, "k")).toMatchObject({ text: "hello" });
-    expect(console.warn).toHaveBeenCalledWith(
-      "Failed to write cache entry k: Error: boom",
+    expect(log.warn).toHaveBeenCalledWith(
+      { err: new Error("boom"), key: "k" },
+      "Failed to write cache entry",
     );
   });
 
@@ -207,9 +209,9 @@ describe("createCacheHandler", () => {
 
     expect(await cache.get("k", [])).toBeUndefined();
     expect(await replica().get("k", [])).toBeUndefined();
-    expect(console.warn).toHaveBeenCalledWith(
-      "Didn't cache entry k, which failed to render",
-      expect.any(Error),
+    expect(log.warn).toHaveBeenCalledWith(
+      { err: new Error("render"), key: "k" },
+      "Didn't cache an entry that failed to render",
     );
   });
 

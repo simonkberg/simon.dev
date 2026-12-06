@@ -190,7 +190,7 @@ describe("query", () => {
     capture({ results: [] });
 
     await expect(query({ sql: "SELECT 1" })).rejects.toThrow(
-      "Turso returned no results",
+      "Turso query error: no result",
     );
   });
 

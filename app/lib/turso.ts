@@ -4,91 +4,30 @@ import { z } from "zod";
 import { tursoEnv } from "@/lib/env/turso";
 import { getGlobal } from "@/lib/global";
 import { log } from "@/lib/log";
+import {
+  type BatchStep,
+  decodeRows,
+  encodeStatement,
+  pipeline,
+  type PipelineRequest,
+  type Row,
+  type Statement as PipelineStatement,
+  type StatementResult,
+  type Value,
+} from "@/lib/tursoPipeline";
 
-const TIMEOUT_MS = 5000;
 // Idle for a while, Turso stalls the next query past the timeout.
 const KEEP_WARM_MS = 60_000;
 
-export type Value = string | number | null;
-export type Row = Record<string, Value>;
+export type { Row, Value };
 export type QueryResult<T = never> = {
   rows: T[];
   rowsAffected: number;
   lastInsertRowId: number | null;
 };
 
-const valueSchema = z.discriminatedUnion("type", [
-  z.object({ type: z.literal("null") }),
-  z.object({ type: z.literal("integer"), value: z.string() }),
-  z.object({ type: z.literal("float"), value: z.number() }),
-  z.object({ type: z.literal("text"), value: z.string() }),
-  z.object({ type: z.literal("blob"), base64: z.string() }),
-]);
-
-const stmtResultSchema = z.object({
-  cols: z.array(z.object({ name: z.string().nullable() })),
-  rows: z.array(z.array(valueSchema)),
-  affected_row_count: z.number(),
-  last_insert_rowid: z.string().nullable(),
-});
-
-const errorSchema = z.object({ message: z.string() });
-
-const pipelineResponseSchema = z.object({
-  results: z.array(
-    z.discriminatedUnion("type", [
-      z.object({
-        type: z.literal("ok"),
-        response: z.discriminatedUnion("type", [
-          z.object({ type: z.literal("execute"), result: stmtResultSchema }),
-          z.object({
-            type: z.literal("batch"),
-            result: z.object({
-              step_results: z.array(stmtResultSchema.nullable()),
-              step_errors: z.array(errorSchema.nullable()),
-            }),
-          }),
-          z.object({ type: z.literal("close") }),
-        ]),
-      }),
-      z.object({ type: z.literal("error"), error: errorSchema }),
-    ]),
-  ),
-});
-
-function encodeValue(value: Value) {
-  if (value === null) return { type: "null" };
-  if (typeof value === "string") return { type: "text", value };
-  if (Number.isInteger(value)) return { type: "integer", value: String(value) };
-  return { type: "float", value };
-}
-
-function decodeValue(value: z.infer<typeof valueSchema>): Value {
-  switch (value.type) {
-    case "null":
-      return null;
-    case "integer":
-      return Number(value.value);
-    case "float":
-    case "text":
-      return value.value;
-    case "blob":
-      return value.base64;
-  }
-}
-
-function pipelineUrl(): string {
-  const base = tursoEnv.TURSO_DATABASE_URL.replace(
-    /^(libsql|turso):/,
-    "https:",
-  ).replace(/\/$/, "");
-  return `${base}/v2/pipeline`;
-}
-
 /** A statement's rows are read only through its `rows` schema: one without returns none. */
-export type Statement<T = unknown> = {
-  sql: string;
-  args?: Value[];
+export type Statement<T = unknown> = PipelineStatement & {
   rows?: z.ZodType<T>;
 };
 export type BatchResults<T extends readonly Statement[]> = {
@@ -96,22 +35,6 @@ export type BatchResults<T extends readonly Statement[]> = {
     ? QueryResult<R>
     : QueryResult;
 };
-
-type EncodedStatement = {
-  sql: string;
-  args?: ReturnType<typeof encodeValue>[];
-};
-type Condition =
-  | { type: "ok"; step: number }
-  | { type: "not"; cond: Condition };
-type BatchStep = { condition?: Condition; stmt: EncodedStatement };
-type PipelineRequest =
-  | { type: "execute"; stmt: EncodedStatement }
-  | { type: "batch"; batch: { steps: BatchStep[] } };
-
-function encodeStatement({ sql, args = [] }: Statement): EncodedStatement {
-  return { sql, args: args.map(encodeValue) };
-}
 
 function parseRows<T>(
   rows: Row[],
@@ -133,62 +56,35 @@ function parseRows<T>(
 }
 
 function decodeResult<T>(
-  {
-    cols,
-    rows,
-    affected_row_count,
-    last_insert_rowid,
-  }: z.infer<typeof stmtResultSchema>,
+  result: StatementResult,
   schema: z.ZodType<T> | undefined,
   source: string,
 ): QueryResult<T> {
-  const toRow = (row: (typeof rows)[number]): Row =>
-    Object.fromEntries(
-      row.map((value, index) => [
-        cols[index]?.name ?? String(index),
-        decodeValue(value),
-      ]),
-    );
   return {
-    rows: parseRows(rows.map(toRow), schema, source),
-    rowsAffected: affected_row_count,
+    rows: parseRows(decodeRows(result), schema, source),
+    rowsAffected: result.affected_row_count,
     lastInsertRowId:
-      last_insert_rowid === null ? null : Number(last_insert_rowid),
+      result.last_insert_rowid === null
+        ? null
+        : Number(result.last_insert_rowid),
   };
 }
 
-async function pipeline(request: PipelineRequest) {
-  const response = await fetch(pipelineUrl(), {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${tursoEnv.TURSO_AUTH_TOKEN}`,
-    },
-    body: JSON.stringify({ requests: [request, { type: "close" }] }),
-    signal: AbortSignal.timeout(TIMEOUT_MS),
-  });
-
-  if (!response.ok) {
-    throw new Error(
-      `Turso API error: ${response.status} ${response.statusText}`,
-    );
-  }
-
-  const [result] = pipelineResponseSchema.parse(await response.json()).results;
-
-  if (!result) {
-    throw new Error("Turso returned no results");
-  }
-  if (result.type === "error") {
-    throw new Error(`Turso query error: ${result.error.message}`);
-  }
-  return result.response;
+async function send(request: PipelineRequest) {
+  // pipeline answers each request, so the fallback never applies.
+  const [response = new Error("Turso query error: no result")] = await pipeline(
+    tursoEnv.TURSO_DATABASE_URL,
+    tursoEnv.TURSO_AUTH_TOKEN,
+    [request],
+  );
+  if (response instanceof Error) throw response;
+  return response;
 }
 
 export async function query<T = never>(
   statement: Statement<T>,
 ): Promise<QueryResult<T>> {
-  const response = await pipeline({
+  const response = await send({
     type: "execute",
     stmt: encodeStatement(statement),
   });
@@ -203,7 +99,7 @@ export async function batch<const T extends readonly Statement[]>(
   statements: T,
 ): Promise<BatchResults<T>> {
   const commitStep = statements.length + 1;
-  const response = await pipeline({
+  const response = await send({
     type: "batch",
     batch: {
       steps: [

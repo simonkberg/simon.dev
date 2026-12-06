@@ -2,6 +2,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 
 import type { CacheEntry, CacheHandler } from "next/cache";
 
+import { log } from "../app/lib/log.ts";
 import { MemoryCache } from "./memory.ts";
 
 export type Entry = Omit<CacheEntry, "value"> & {
@@ -64,7 +65,7 @@ export function createCacheHandler(store?: Store): CacheHandler {
       return await outsideRequests(() => call(store));
     } catch (err) {
       storeResumesAt = Date.now() + BACKOFF_MS;
-      console.warn(`Failed to ${verb} cache entry ${key}: ${String(err)}`);
+      log.warn({ err, key }, `Failed to ${verb} cache entry`);
       return undefined;
     }
   }
@@ -112,7 +113,7 @@ export function createCacheHandler(store?: Store): CacheHandler {
       return entry;
     } catch (err) {
       // An entry whose render failed partway would serve a partial page.
-      console.warn(`Didn't cache entry ${key}, which failed to render`, err);
+      log.warn({ err, key }, "Didn't cache an entry that failed to render");
       return undefined;
     }
   }
