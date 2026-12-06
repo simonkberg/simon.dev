@@ -147,8 +147,8 @@ async function transaction(execute: Execute, statements: Statement[]) {
 
 /**
  * Keeps entries in a `cache_entries` table it makes itself, so the cache needs nothing from
- * the app's migrations. Reads go out as they come; writes wait for the batch before and commit together. Prunes
- * expired rows hourly.
+ * the app's migrations. Reads go out as they come; writes wait for the batch before and
+ * commit together. Prunes expired rows hourly.
  */
 export function sqlStore(execute: Execute): Store {
   let ready: Promise<void> | undefined;
