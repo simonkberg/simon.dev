@@ -211,6 +211,23 @@ describe("sqlStore", () => {
     expect(execute).toHaveBeenCalledTimes(2);
   });
 
+  it("sends a tick's read batches together", async () => {
+    const store = await readyStore();
+    const first = Promise.withResolvers<void>();
+    vi.mocked(execute).mockImplementationOnce(async (statements) => {
+      await first.promise;
+      return sqlite(statements);
+    });
+
+    const reads = Promise.all(
+      Array.from({ length: 101 }, (_, index) => store.read(`k${index}`)),
+    );
+    await vi.waitFor(() => expect(execute).toHaveBeenCalledTimes(2));
+
+    first.resolve();
+    await reads;
+  });
+
   it("holds writes made while a batch is in flight until it is answered", async () => {
     const store = await readyStore();
     const first = Promise.withResolvers<void>();

@@ -199,23 +199,26 @@ export function sqlStore(execute: Execute): Store {
   const queue = (serial: boolean) => {
     let queued: Queued[] = [];
     let flushing = Promise.resolve();
+    const send = async (batch: Queued[]) => {
+      try {
+        const results = await execute(batch.map(({ statement }) => statement));
+        batch.forEach(({ done }, index) => {
+          const result = results[index] ?? [];
+          if (result instanceof Error) done.reject(result);
+          else done.resolve(result);
+        });
+      } catch (err) {
+        batch.forEach(({ done }) => done.reject(err));
+      }
+    };
     const flush = async () => {
       const statements = queued;
       queued = [];
-      for (const batch of batches(statements)) {
-        try {
-          const results = await execute(
-            batch.map(({ statement }) => statement),
-          );
-          batch.forEach(({ done }, index) => {
-            const result = results[index] ?? [];
-            if (result instanceof Error) done.reject(result);
-            else done.resolve(result);
-          });
-        } catch (err) {
-          batch.forEach(({ done }) => done.reject(err));
-        }
+      if (!serial) {
+        await Promise.all(batches(statements).map(send));
+        return;
       }
+      for (const batch of batches(statements)) await send(batch);
     };
     return async (statement: Statement, bytes = 0) => {
       await setup();
