@@ -1,4 +1,4 @@
-// No app imports: the cache handler, loaded outside the app's bundle, queues with it too.
+// Imports only tracing.ts: the cache handler, loaded outside the app's bundle, queues with it too.
 import { type Context, context } from "@opentelemetry/api";
 
 import { sharedContext } from "./tracing.ts";
