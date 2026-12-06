@@ -174,6 +174,16 @@ describe("sqlStore", () => {
     ).toHaveLength(1);
   });
 
+  it("makes its table again after failing to", async () => {
+    vi.mocked(execute).mockImplementation(
+      createSqliteExecute(failQuery(database, "CREATE TABLE", { once: true })),
+    );
+    const store = sqlStore(execute);
+
+    await expect(store.read("k")).rejects.toThrow("boom");
+    expect(await store.read("k")).toBeUndefined();
+  });
+
   it("sends the writes made together in one request", async () => {
     const store = await readyStore();
 
