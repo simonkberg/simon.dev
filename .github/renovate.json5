@@ -13,6 +13,27 @@
   pinDigest: { automerge: true },
   postUpdateOptions: ["pnpmDedupe"],
   packageRules: [
+    // @vercel/otel peers on opentelemetry-js 2.x and its 0.2xx experimental line, which take
+    // api below 1.10; lift these once a release supports 3.x (vercel/otel#223).
+    { matchPackageNames: ["@opentelemetry/api"], allowedVersions: "<1.10" },
+    {
+      matchPackageNames: [
+        "@opentelemetry/context-async-hooks",
+        "@opentelemetry/core",
+        "@opentelemetry/resources",
+        "@opentelemetry/sdk-metrics",
+        "@opentelemetry/sdk-trace-base",
+      ],
+      allowedVersions: "<3",
+    },
+    {
+      matchPackageNames: [
+        "@opentelemetry/api-logs",
+        "@opentelemetry/instrumentation",
+        "@opentelemetry/sdk-logs",
+      ],
+      allowedVersions: "<0.300",
+    },
     { matchDepTypes: ["packageManager"], automerge: true },
     // The Dockerfile copies pnpm from its image, so it moves with packageManager.
     // GHCR has no release dates, so take the newest for both and let npm's age hold the PR back:
