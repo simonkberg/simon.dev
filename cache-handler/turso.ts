@@ -164,35 +164,14 @@ export function sqlStore(execute: Execute): Store {
     let queued: Queued[] = [];
     let flushing = Promise.resolve();
     const send = async (batch: Queued[]) => {
-      const startedAt = performance.now();
-      const bytes = batch.reduce((sum, { bytes }) => sum + bytes, 0);
       try {
         const results = await execute(batch.map(({ statement }) => statement));
-        // TEMP: diagnosing build write timeouts.
-        log.warn(
-          {
-            serial,
-            statements: batch.length,
-            bytes,
-            ms: Math.round(performance.now() - startedAt),
-          },
-          "Cache batch sent",
-        );
         batch.forEach(({ done }, index) => {
           const result = results[index] ?? [];
           if (result instanceof Error) done.reject(result);
           else done.resolve(result);
         });
       } catch (err) {
-        log.warn(
-          {
-            serial,
-            statements: batch.length,
-            bytes,
-            ms: Math.round(performance.now() - startedAt),
-          },
-          "Cache batch failed",
-        );
         batch.forEach(({ done }) => done.reject(err));
       }
     };
