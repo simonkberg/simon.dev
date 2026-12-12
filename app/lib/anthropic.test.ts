@@ -1,5 +1,3 @@
-import { setTimeout as sleep } from "node:timers/promises";
-
 import { http, HttpResponse } from "msw";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
@@ -26,6 +24,7 @@ import { MIGRATIONS } from "@/lib/migrations";
 import { addReaction } from "@/lib/reactions";
 import { type RecentTrack, recentPlays } from "@/lib/scrobbles";
 import type { Username } from "@/lib/session";
+import { sleep } from "@/lib/sleep";
 import { query } from "@/lib/turso";
 import { getStats } from "@/lib/wakaTime";
 import { server } from "@/mocks/node";
@@ -41,10 +40,7 @@ import {
   runAgentLoop,
 } from "./anthropic";
 
-vi.mock(import("node:timers/promises"), async (importOriginal) => {
-  const actual = await importOriginal();
-  return { ...actual, setTimeout: vi.fn() };
-});
+vi.mock(import("@/lib/sleep"), () => ({ sleep: vi.fn() }));
 vi.mock(import("@/lib/discord/api"), () => ({
   getChannelMessages: vi.fn(),
   searchChannelMessages: vi.fn(),

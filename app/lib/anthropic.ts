@@ -1,6 +1,4 @@
 import "server-only";
-import { setTimeout as sleep } from "node:timers/promises";
-
 // The `md` name is what marks `SYSTEM_PROMPT` as Markdown for Oxfmt; renaming
 // it silently stops the prompt being wrapped.
 import md from "string-dedent";
@@ -37,6 +35,7 @@ import {
 } from "@/lib/reactions";
 import { recentPlays } from "@/lib/scrobbles";
 import type { Username } from "@/lib/session";
+import { sleep } from "@/lib/sleep";
 import { getStats, periods as wakatimePeriods } from "@/lib/wakaTime";
 
 export const BOT_USERNAME = "simon-bot" as Username;

@@ -6,6 +6,8 @@ import { type Day, localDay } from "@/lib/dates";
 import { getGlobal, repeat } from "@/lib/global";
 import {
   bulk,
+  type PlayedTrack,
+  type PlayingTrack,
   type RecentTrack,
   userGetLovedTracks,
   userGetScrobbles,
@@ -293,7 +295,7 @@ export async function yearsOnThisDay(now: Date): Promise<DayInYear[]> {
   );
 }
 
-export type { RecentTrack };
+export type { PlayedTrack, PlayingTrack, RecentTrack };
 
 const recentPlaySchema = z
   .object({

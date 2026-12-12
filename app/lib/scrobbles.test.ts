@@ -196,10 +196,11 @@ describe("syncScrobbles", () => {
     lastfm = played(10);
     await syncScrobbles();
     playing = {
-      ...scrobble(NOW),
       name: "Playing",
+      artist: "Artist",
+      album: "Album",
       nowPlaying: true,
-      playedAt: undefined,
+      loved: false,
     };
 
     await syncScrobbles();

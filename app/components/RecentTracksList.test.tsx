@@ -3,8 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { GetRecentTracksResult } from "@/actions/listening";
 import { refreshRecentTracks } from "@/actions/listening";
-import type { PlayedTrack } from "@/lib/lastfm";
-import type { RecentTrack } from "@/lib/scrobbles";
+import type { PlayedTrack, RecentTrack } from "@/lib/scrobbles";
 
 import { RecentTracksList } from "./RecentTracksList";
 import { RelativeTime } from "./RelativeTime";
@@ -92,9 +91,11 @@ describe("RecentTracksList", () => {
   it("shows now playing instead of a relative time", async () => {
     await renderTracks(
       ok({
-        ...createMockTrack({ name: "Current Song" }),
+        name: "Current Song",
+        artist: "Test Artist",
+        album: "Test Album",
         nowPlaying: true,
-        playedAt: undefined,
+        loved: false,
       }),
     );
 

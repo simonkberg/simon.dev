@@ -66,26 +66,20 @@ const utsDateSchema = z
   .object({ uts: z.string() })
   .transform(({ uts }) => new Date(Number(uts) * 1000));
 
-const recentTrackSchema = z
-  .object({
-    name: z.string(),
-    artist: z
-      .union([
-        z.object({ "#text": z.string() }),
-        z.object({ name: z.string() }),
-      ])
-      .transform((artist) =>
-        "name" in artist ? artist.name : artist["#text"],
-      ),
-    album: z
-      .object({ "#text": z.string() })
-      .transform((album) => album["#text"]),
-    date: utsDateSchema.optional(),
-    loved: z
-      .union([z.literal("0"), z.literal("1")])
-      .optional()
-      .transform((val) => val === "1"),
-  })
+const trackSchema = z.object({
+  name: z.string(),
+  artist: z
+    .union([z.object({ "#text": z.string() }), z.object({ name: z.string() })])
+    .transform((artist) => ("name" in artist ? artist.name : artist["#text"])),
+  album: z.object({ "#text": z.string() }).transform((album) => album["#text"]),
+  loved: z
+    .union([z.literal("0"), z.literal("1")])
+    .optional()
+    .transform((val) => val === "1"),
+});
+
+const recentTrackSchema = trackSchema
+  .extend({ date: utsDateSchema.optional() })
   // The track playing now is the one without a date.
   .transform(({ date, ...track }): RecentTrack =>
     date === undefined
@@ -93,7 +87,7 @@ const recentTrackSchema = z
       : { ...track, nowPlaying: false, playedAt: date },
   );
 
-type Track = { name: string; artist: string; album: string; loved: boolean };
+type Track = z.infer<typeof trackSchema>;
 
 export type PlayingTrack = Track & { nowPlaying: true; playedAt?: undefined };
 export type PlayedTrack = Track & { nowPlaying: false; playedAt: Date };
