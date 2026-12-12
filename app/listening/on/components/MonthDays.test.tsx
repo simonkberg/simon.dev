@@ -29,6 +29,7 @@ const renderDays = (
         scrub: vi.fn(),
         release: vi.fn(),
         cancel: vi.fn(),
+        claimFocus: () => false,
         going: undefined,
       }}
     >
@@ -87,6 +88,17 @@ describe("MonthDays", () => {
       screen.getByRole("link", { name: "Oct 2: 10 plays" }),
     ).toHaveAttribute("aria-current", "date");
     expect(container.firstChild).not.toHaveAttribute("data-pending");
+  });
+
+  it("makes the shown day the strip's one tab stop", () => {
+    renderDays(october, "2012-10-14", "2012-10-02");
+
+    const stops = screen
+      .getAllByRole("link")
+      .filter((link) => link.tabIndex === 0);
+    expect(stops).toEqual([
+      screen.getByRole("link", { name: "Oct 2: 10 plays" }),
+    ]);
   });
 
   it("dims while travelling to another month", () => {

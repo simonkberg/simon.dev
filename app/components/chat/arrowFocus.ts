@@ -34,6 +34,10 @@ export function gridColumns(elements: HTMLElement[]): number {
   return wrap === -1 ? elements.length : wrap;
 }
 
+/** Whether a modifier is held, leaving the key's shortcut (like Cmd+ArrowLeft for Back) to the browser. */
+export const hasModifier = (event: ArrowKeyEvent) =>
+  event.altKey || event.ctrlKey || event.metaKey || event.shiftKey;
+
 /** The index the key moves to, possibly out of range, or undefined when it doesn't navigate. */
 export function arrowIndex(
   event: ArrowKeyEvent,
@@ -41,10 +45,7 @@ export function arrowIndex(
   last: number,
   columns?: number,
 ): number | undefined {
-  // Leaves shortcuts like Cmd+ArrowDown to the browser.
-  if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) {
-    return undefined;
-  }
+  if (hasModifier(event)) return undefined;
   return targetIndex(event.key, current, last, columns);
 }
 

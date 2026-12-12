@@ -25,11 +25,13 @@ interface Travel {
   going: Day | undefined;
   /** Follows a day's link, in place of Link's own navigation. */
   travel: (event: { preventDefault: () => void }, to: Day) => void;
-  /** Moves to a day the tape is on; `held` waits for `release` to go there. */
-  scrub: (to: Day, held: boolean) => void;
+  /** Moves to a day the tape is on; `held` waits for `release` to go there, `keyed` hands its link focus. */
+  scrub: (to: Day, held: boolean, keyed?: boolean) => void;
   release: () => void;
   /** Drops a held scrub without going anywhere. */
   cancel: () => void;
+  /** Whether the day's link should take focus, once, as keys moved to it. */
+  claimFocus: (day: string) => boolean;
 }
 
 export const TravelContext = createContext<Travel>({
@@ -40,6 +42,7 @@ export const TravelContext = createContext<Travel>({
   scrub: () => {},
   release: () => {},
   cancel: () => {},
+  claimFocus: () => false,
 });
 
 type Scrub = { type: "scrub"; to: Day } | { type: "settle" };
@@ -66,6 +69,7 @@ export const TravelProvider = ({ children }: PropsWithChildren) => {
   const scrubbed = useRef<Day>(undefined);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const sent = useRef<Day>(undefined);
+  const focusing = useRef<Day>(undefined);
   const heading = going ?? date;
   const shown = scrubbing ?? going;
 
@@ -78,7 +82,10 @@ export const TravelProvider = ({ children }: PropsWithChildren) => {
 
   // A day reached another way (back, forward) wins over a scrub not yet sent.
   useEffect(() => {
-    if (date !== sent.current) settle();
+    if (date !== sent.current) {
+      focusing.current = undefined;
+      settle();
+    }
     sent.current = undefined;
   }, [date]);
   useEffect(() => () => clearTimeout(timer.current), []);
@@ -96,7 +103,8 @@ export const TravelProvider = ({ children }: PropsWithChildren) => {
     if (scrubbed.current !== undefined) go(scrubbed.current);
   };
 
-  const scrub = (to: Day, held: boolean) => {
+  const scrub = (to: Day, held: boolean, keyed = false) => {
+    focusing.current = keyed ? to : undefined;
     if (to === heading) return settle();
     place({ type: "scrub", to });
     if (!held) timer.current = setTimeout(release, SCRUB_MS);
@@ -104,6 +112,7 @@ export const TravelProvider = ({ children }: PropsWithChildren) => {
 
   const travel: Travel["travel"] = (event, to) => {
     event.preventDefault();
+    focusing.current = undefined;
     if (to === heading) settle();
     else go(to);
   };
@@ -118,6 +127,11 @@ export const TravelProvider = ({ children }: PropsWithChildren) => {
         scrub,
         release,
         cancel: settle,
+        claimFocus: (day) => {
+          if (focusing.current !== day) return false;
+          focusing.current = undefined;
+          return true;
+        },
       }}
     >
       {children}

@@ -6,21 +6,27 @@ import {
   type PropsWithChildren,
   type PointerEvent,
   use,
+  useEffect,
+  useEffectEvent,
   useRef,
 } from "react";
 
 import type { BucketTopArtist, ScrobbleCount } from "@/actions/listening";
+import { hasModifier } from "@/components/chat/arrowFocus";
 import { Skeleton, SkeletonStatus } from "@/components/Skeleton";
 import {
   addDays,
   type Day,
   dayInMonth,
   firstDay,
+  firstOfMonth,
   firstYear,
   fullDayLabel,
   inHistory,
   january,
+  lastOfMonth,
   monthIndex,
+  monthOf,
 } from "@/lib/dates";
 import { barHeights, lanes } from "@/lib/scrobbleChart";
 
@@ -55,6 +61,38 @@ const eras = (years: readonly BucketTopArtist[], months: number): Era[] =>
       })),
     )
     .toSorted((a, b) => a.first - b.first);
+
+// Left and Right step a day anywhere on the page; the days' strip also takes the slider's month keys.
+function keyedDay(key: string, from: Day, inDays: boolean): Day | undefined {
+  if (key === "ArrowLeft") return addDays(from, -1);
+  if (key === "ArrowRight") return addDays(from, 1);
+  if (!inDays) return undefined;
+  switch (key) {
+    case "ArrowUp":
+    case "PageUp":
+      return dayInMonth(monthIndex(from) + 1, from);
+    case "ArrowDown":
+    case "PageDown":
+      return dayInMonth(monthIndex(from) - 1, from);
+    case "Home":
+      return firstOfMonth(monthOf(from));
+    case "End":
+      return lastOfMonth(monthOf(from));
+    default:
+      return undefined;
+  }
+}
+
+// Where the key is already someone else's: typing, or a control with arrow keys of its own.
+const ownKeys = [
+  "input",
+  "select",
+  "textarea",
+  '[contenteditable]:not([contenteditable="false"])',
+  ...["slider", "tablist", "listbox", "menu", "radiogroup", "grid", "tree"].map(
+    (role) => `[role="${role}"]`,
+  ),
+].join(", ");
 
 interface StepProps {
   to: Day | undefined;
@@ -94,6 +132,36 @@ export const TimeTravel = ({
 
   // The day's page answers 404 for anything else, so there's nothing to show.
   const day = date === undefined ? undefined : inHistory(date, today);
+  const within = (next: Day) => {
+    if (next < firstDay) return firstDay;
+    return next > today ? today : next;
+  };
+
+  const onKey = useEffectEvent((event: KeyboardEvent) => {
+    const from = target ?? day;
+    if (
+      from === undefined ||
+      counts === undefined ||
+      event.defaultPrevented ||
+      hasModifier(event) ||
+      !(event.target instanceof Element) ||
+      event.target.closest(ownKeys)
+    ) {
+      return;
+    }
+    const inDays = event.target.closest(".time-travel-days") !== null;
+    const next = keyedDay(event.key, from, inDays);
+    if (next === undefined) return;
+    const to = within(next);
+    // In the strip every key is taken, so Up and Down don't also scroll at the ends.
+    if (inDays || to !== from) event.preventDefault();
+    if (to !== from) scrub(to, false, inDays);
+  });
+  useEffect(() => {
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
   if (day === undefined) return null;
 
   if (counts === undefined) {
@@ -103,11 +171,7 @@ export const TimeTravel = ({
   const shown = target ?? day;
   const at = monthIndex(shown);
   // The first month starts at the first scrobble, the last ends today.
-  const travelTo = (index: number) => {
-    const next = dayInMonth(index, going ?? day);
-    if (next < firstDay) return firstDay;
-    return next > today ? today : next;
-  };
+  const travelTo = (index: number) => within(dayInMonth(index, going ?? day));
   const heights = barHeights(counts);
   const runs = tops ? eras(tops, counts.length) : [];
   const era = runs.find(({ first, last }) => at >= first && at <= last);

@@ -6,6 +6,7 @@ import {
   dayIndex,
   dayInMonth,
   firstOfMonth,
+  lastOfMonth,
   dayStart,
   fullDayLabel,
   monthIndex,
@@ -99,6 +100,16 @@ describe("dayInMonth", () => {
     expect(dayInMonth(monthIndex("2012-02-01"), "2012-10-31")).toBe(
       "2012-02-29",
     );
+  });
+});
+
+describe("lastOfMonth", () => {
+  it.each([
+    ["2012-10", "2012-10-31"],
+    ["2024-02", "2024-02-29"],
+    ["2023-02", "2023-02-28"],
+  ] as const)("ends %s on %s", (month, last) => {
+    expect(lastOfMonth(month)).toBe(last);
   });
 });
 
