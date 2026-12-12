@@ -5,6 +5,7 @@ import { z } from "zod";
 
 import { releaseLock, tryLock } from "@/lib/locks";
 import { log } from "@/lib/log";
+import { sleep } from "@/lib/sleep";
 import { batch, query } from "@/lib/turso";
 
 // Append only, and never edit an entry once applied: boot fails on a changed
@@ -112,12 +113,6 @@ const LOCK_RETRY_MS = 500;
 const LOCK_WAIT_MS = 45_000;
 const RETRY_MIN_MS = 1_000;
 const RETRY_MAX_MS = 30_000;
-
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => {
-    setTimeout(resolve, ms);
-  });
-}
 
 async function acquireLock(owner: string): Promise<void> {
   const deadline = Date.now() + LOCK_WAIT_MS;

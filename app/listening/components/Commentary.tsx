@@ -11,6 +11,7 @@ import { Heading } from "@/components/Heading";
 import { Subtitle } from "@/components/Subtitle";
 import { useTimeout } from "@/components/useTimeout";
 import type { GetCommentaryResult } from "@/lib/commentary";
+import { sleep } from "@/lib/sleep";
 
 // Skips a day only glanced at on the way to another.
 const WAIT_MS = 1000;
@@ -163,7 +164,7 @@ function Take({
           dispatch({ type: "stored", text: found });
           if (found !== undefined) return;
         }
-        await new Promise((resolve) => setTimeout(resolve, WAIT_MS));
+        await sleep(WAIT_MS);
         // Aborted by then, the request is too, and the catch drops it.
         const written = await ask(page, "POST", signal);
         const instant = matchMedia("(prefers-reduced-motion: reduce)").matches;

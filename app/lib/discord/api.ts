@@ -7,6 +7,7 @@ import { z } from "zod";
 import { discordEnv } from "@/lib/env/discord";
 import { getGlobal } from "@/lib/global";
 import { log } from "@/lib/log";
+import { sleep } from "@/lib/sleep";
 import { stringToColor } from "@/lib/stringToColor";
 
 import type { Username } from "../session";
@@ -121,7 +122,7 @@ async function waitForGate(
     }
     // Jitter, so callers waiting on one gate don't all retry at once.
     const jitterMs = Math.random() * GATE_JITTER_MS;
-    await new Promise((resolve) => setTimeout(resolve, waitMs + jitterMs));
+    await sleep(waitMs + jitterMs);
   }
 }
 
