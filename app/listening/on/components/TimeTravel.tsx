@@ -83,8 +83,16 @@ function keyedDay(key: string, from: Day, inDays: boolean): Day | undefined {
   }
 }
 
-// Where the key is already someone else's: typing, or a control with keys of its own.
-const ownKeys = "input, select, textarea, [contenteditable]";
+// Where the key is already someone else's: typing, or a control with arrow keys of its own.
+const ownKeys = [
+  "input",
+  "select",
+  "textarea",
+  "[contenteditable]",
+  ...["slider", "tablist", "listbox", "menu", "radiogroup", "grid", "tree"].map(
+    (role) => `[role="${role}"]`,
+  ),
+].join(", ");
 
 interface StepProps {
   to: Day | undefined;

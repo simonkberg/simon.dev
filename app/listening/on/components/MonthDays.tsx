@@ -27,12 +27,12 @@ export const MonthDays = ({ month, days }: MonthDaysProps) => {
   // Keys move focus along with the day, into the next month's strip once it arrives.
   useEffect(() => {
     // A month left behind still sees the new date, but the day isn't its own.
-    if (shown?.slice(0, 7) !== month) return;
+    if (shown?.slice(0, 7) !== month || !currentLink.current) return;
     if (!claimFocus(shown)) return;
     const focused = document.activeElement;
     // Unless focus has moved on elsewhere since.
     if (focused === document.body || focused?.closest(".time-travel-days")) {
-      currentLink.current?.focus({ preventScroll: true });
+      currentLink.current.focus({ preventScroll: true });
     }
   }, [shown, month, claimFocus]);
 

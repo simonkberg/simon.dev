@@ -82,7 +82,10 @@ export const TravelProvider = ({ children }: PropsWithChildren) => {
 
   // A day reached another way (back, forward) wins over a scrub not yet sent.
   useEffect(() => {
-    if (date !== sent.current) settle();
+    if (date !== sent.current) {
+      focusing.current = undefined;
+      settle();
+    }
     sent.current = undefined;
   }, [date]);
   useEffect(() => () => clearTimeout(timer.current), []);
@@ -109,6 +112,7 @@ export const TravelProvider = ({ children }: PropsWithChildren) => {
 
   const travel: Travel["travel"] = (event, to) => {
     event.preventDefault();
+    focusing.current = undefined;
     if (to === heading) settle();
     else go(to);
   };

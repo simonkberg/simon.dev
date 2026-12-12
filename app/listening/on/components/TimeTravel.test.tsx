@@ -356,13 +356,27 @@ describe("TimeTravel", () => {
     expect(screen.getByRole("status")).toHaveTextContent("Sun, Oct 14, 2012");
   });
 
-  it("leaves arrow keys to a field being typed in", async () => {
+  it.each([
+    ["a field being typed in", "input"],
+    ["a widget with arrow keys of its own", "div"],
+  ])("leaves arrow keys to %s", async (_, tag) => {
     await renderTape();
-    const field = document.createElement("input");
-    document.body.append(field);
-    field.focus();
+    const own = document.createElement(tag);
+    own.setAttribute("role", "tablist");
+    own.tabIndex = 0;
+    document.body.append(own);
+    own.focus();
 
     await key("ArrowLeft");
+
+    expect(screen.getByRole("status")).toHaveTextContent("Sun, Oct 14, 2012");
+  });
+
+  it("leaves other keys in the days alone", async () => {
+    await renderTape();
+    screen.getByRole("link", { name: "Oct 14: 46 plays" }).focus();
+
+    await key("x");
 
     expect(screen.getByRole("status")).toHaveTextContent("Sun, Oct 14, 2012");
   });
@@ -429,6 +443,20 @@ describe("TimeTravel", () => {
       "/listening/on/2012/09/30",
     );
     expect(screen.getByRole("link", { current: "date" })).toHaveFocus();
+  });
+
+  it("forgets where keys were going once a day is clicked instead", async () => {
+    vi.useFakeTimers();
+    const { rerender } = await renderTape("2012-10-01");
+    screen.getByRole("link", { name: "Oct 1: 10 plays" }).focus();
+
+    await key("ArrowLeft");
+    await click(screen.getByRole("link", { name: "Oct 20: 10 plays" }));
+    await arrive(rerender, "2012-10-20");
+    (document.activeElement as HTMLElement).blur();
+    await arrive(rerender, "2012-09-30");
+
+    expect(document.body).toHaveFocus();
   });
 
   it("leaves focus where it moved while the days' month loads", async () => {
