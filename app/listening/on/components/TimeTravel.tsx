@@ -88,7 +88,7 @@ const ownKeys = [
   "input",
   "select",
   "textarea",
-  "[contenteditable]",
+  '[contenteditable]:not([contenteditable="false"])',
   ...["slider", "tablist", "listbox", "menu", "radiogroup", "grid", "tree"].map(
     (role) => `[role="${role}"]`,
   ),
