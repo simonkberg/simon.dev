@@ -3,7 +3,7 @@ import { useParams } from "next/navigation";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { BucketTopArtist, ScrobbleCount } from "@/actions/listening";
-import type { Day } from "@/lib/dates";
+import { type Day, monthOf } from "@/lib/dates";
 import { monthBuckets } from "@/lib/scrobbleBuckets";
 import { mockRouter } from "@/mocks/router";
 
@@ -66,14 +66,25 @@ const tape = (day: Day, props: Partial<TimeTravelProps> = {}) => (
         {...props}
       >
         {/* Keyed as each month's layout is its own. */}
-        <MonthDays key={day.slice(0, 7)} month="2012-10" days={october} />
+        <MonthDays key={monthOf(day)} month={monthOf(day)} days={october} />
       </TimeTravel>
     </TravelProvider>
   </navigation.Router>
 );
 
-const renderTape = (props: Partial<TimeTravelProps> = {}) =>
-  act(async () => render(tape("2012-10-14", props)));
+const renderTape = (
+  day: Day = "2012-10-14",
+  props: Partial<TimeTravelProps> = {},
+) => {
+  at(day);
+  return act(async () => render(tape(day, props)));
+};
+
+// The wait after a scrub, before its day's page is asked for.
+const settle = () =>
+  act(async () => {
+    vi.advanceTimersByTime(300);
+  });
 
 // The router moving to another day's page.
 const arrive = async (rerender: (ui: React.ReactNode) => void, day: Day) => {
@@ -113,6 +124,15 @@ const press = (
   });
 };
 
+// A key pressed where focus is, the page itself when nothing has it.
+const key = (key: string, init: KeyboardEventInit = {}) =>
+  act(async () => {
+    fireEvent.keyDown(document.activeElement ?? document.body, {
+      key,
+      ...init,
+    });
+  });
+
 // The month's days, which dim while the page travels to another month.
 const pending = () =>
   screen.getByRole("list", { name: "Days" }).closest(".time-travel-pending");
@@ -145,8 +165,7 @@ describe("TimeTravel", () => {
     ["2007-12-18", "Day before"],
     ["2026-10-28", "Day after"],
   ] as const)("on %s, has no %s", async (day, name) => {
-    at(day);
-    await act(async () => render(tape(day)));
+    await renderTape(day);
 
     expect(screen.queryByRole("link", { name })).not.toBeInTheDocument();
   });
@@ -175,9 +194,7 @@ describe("TimeTravel", () => {
     expect(pending()).toHaveAttribute("data-pending");
     expect(replace()).not.toHaveBeenCalled();
 
-    await act(async () => {
-      vi.advanceTimersByTime(300);
-    });
+    await settle();
 
     expect(replace()).toHaveBeenCalledExactlyOnceWith(
       "/listening/on/2008/02/14",
@@ -284,9 +301,7 @@ describe("TimeTravel", () => {
     const after = screen.getByRole("link", { name: "Day after" });
     expect(after).toHaveAttribute("href", "/listening/on/2008/02/15");
     await click(after);
-    await act(async () => {
-      vi.advanceTimersByTime(300);
-    });
+    await settle();
 
     expect(screen.getByRole("status")).toHaveTextContent("Fri, Feb 15, 2008");
     expect(replace()).toHaveBeenCalledExactlyOnceWith(
@@ -295,15 +310,147 @@ describe("TimeTravel", () => {
     );
   });
 
+  it.each([
+    ["ArrowLeft", "2012/10/13"],
+    ["ArrowRight", "2012/10/15"],
+  ])("steps a day with %s from anywhere on the page", async (name, day) => {
+    vi.useFakeTimers();
+    await renderTape();
+
+    await key(name);
+    await settle();
+
+    expect(replace()).toHaveBeenCalledExactlyOnceWith(`/listening/on/${day}`, {
+      scroll: false,
+    });
+  });
+
+  it("goes once to where a held arrow key stops", async () => {
+    vi.useFakeTimers();
+    await renderTape();
+
+    await key("ArrowLeft");
+    await key("ArrowLeft", { repeat: true });
+    await key("ArrowLeft", { repeat: true });
+
+    expect(screen.getByRole("status")).toHaveTextContent("Thu, Oct 11, 2012");
+    expect(replace()).not.toHaveBeenCalled();
+    await settle();
+    expect(replace()).toHaveBeenCalledExactlyOnceWith(
+      "/listening/on/2012/10/11",
+      { scroll: false },
+    );
+  });
+
+  it.each([
+    ["Up, which scrolls the page", "ArrowUp", {}],
+    ["Shift, which selects", "ArrowLeft", { shiftKey: true }],
+    ["Alt", "ArrowLeft", { altKey: true }],
+    ["Ctrl", "ArrowLeft", { ctrlKey: true }],
+    ["Cmd, which goes back", "ArrowLeft", { metaKey: true }],
+  ])("leaves %s to the browser", async (_, name, init) => {
+    await renderTape();
+
+    await key(name, init);
+
+    expect(screen.getByRole("status")).toHaveTextContent("Sun, Oct 14, 2012");
+  });
+
+  it("leaves arrow keys to a field being typed in", async () => {
+    await renderTape();
+    const field = document.createElement("input");
+    document.body.append(field);
+    field.focus();
+
+    await key("ArrowLeft");
+
+    expect(screen.getByRole("status")).toHaveTextContent("Sun, Oct 14, 2012");
+  });
+
+  it("leaves arrow keys to the slider, which moves months", async () => {
+    await renderTape();
+    screen.getByRole("slider", { name: "Month" }).focus();
+
+    await key("ArrowLeft");
+
+    expect(screen.getByRole("status")).toHaveTextContent("Sun, Oct 14, 2012");
+  });
+
+  it("stops at the first scrobble", async () => {
+    await renderTape("2007-12-18");
+
+    await key("ArrowLeft");
+
+    expect(screen.getByRole("status")).toHaveTextContent("Tue, Dec 18, 2007");
+  });
+
+  it.each([
+    ["ArrowLeft", "Sat, Oct 13, 2012"],
+    ["ArrowRight", "Mon, Oct 15, 2012"],
+    ["Home", "Mon, Oct 1, 2012"],
+    ["End", "Wed, Oct 31, 2012"],
+    ["ArrowUp", "Wed, Nov 14, 2012"],
+    ["PageUp", "Wed, Nov 14, 2012"],
+    ["ArrowDown", "Fri, Sep 14, 2012"],
+    ["PageDown", "Fri, Sep 14, 2012"],
+  ])("moves along the days with %s", async (name, label) => {
+    vi.useFakeTimers();
+    await renderTape();
+    screen.getByRole("link", { name: "Oct 14: 46 plays" }).focus();
+
+    await key(name);
+
+    expect(screen.getByRole("status")).toHaveTextContent(label);
+  });
+
+  it("moves the days' focus with the keys", async () => {
+    vi.useFakeTimers();
+    await renderTape();
+    screen.getByRole("link", { name: "Oct 14: 46 plays" }).focus();
+
+    await key("End");
+
+    expect(
+      screen.getByRole("link", { name: "Oct 31: 10 plays" }),
+    ).toHaveFocus();
+  });
+
+  it("keeps the days' focus on the day keys moved to as its month arrives", async () => {
+    vi.useFakeTimers();
+    const { rerender } = await renderTape("2012-10-01");
+    screen.getByRole("link", { name: "Oct 1: 10 plays" }).focus();
+
+    await key("ArrowLeft");
+    await settle();
+    await arrive(rerender, "2012-09-30");
+
+    expect(screen.getByRole("link", { current: "date" })).toHaveAttribute(
+      "href",
+      "/listening/on/2012/09/30",
+    );
+    expect(screen.getByRole("link", { current: "date" })).toHaveFocus();
+  });
+
+  it("leaves focus where it moved while the days' month loads", async () => {
+    vi.useFakeTimers();
+    const { rerender } = await renderTape("2012-10-01");
+    screen.getByRole("link", { name: "Oct 1: 10 plays" }).focus();
+
+    await key("ArrowLeft");
+    await settle();
+    screen.getByRole("slider", { name: "Month" }).focus();
+    await arrive(rerender, "2012-09-30");
+
+    expect(screen.getByRole("slider", { name: "Month" })).toHaveFocus();
+  });
+
   it("moves to a clicked day before its page arrives, over a drag", async () => {
     vi.useFakeTimers();
     await renderTape();
 
     await slide(2);
     await click(screen.getByRole("link", { name: "Oct 1: 10 plays" }));
-    await act(async () => {
-      vi.advanceTimersByTime(300);
-    });
+    await settle();
 
     expect(screen.getByRole("status")).toHaveTextContent("Mon, Oct 1, 2012");
     expect(
@@ -355,16 +502,12 @@ describe("TimeTravel", () => {
     vi.useFakeTimers();
     const { rerender } = await renderTape();
     await slide(2);
-    await act(async () => {
-      vi.advanceTimersByTime(300);
-    });
+    await settle();
     await slide(9);
 
     await arrive(rerender, "2008-02-14");
     expect(screen.getByRole("status")).toHaveTextContent("Sun, Sep 14, 2008");
-    await act(async () => {
-      vi.advanceTimersByTime(300);
-    });
+    await settle();
 
     expect(replace()).toHaveBeenLastCalledWith("/listening/on/2008/09/14", {
       scroll: false,
@@ -375,14 +518,10 @@ describe("TimeTravel", () => {
     vi.useFakeTimers();
     await renderTape();
     await slide(2);
-    await act(async () => {
-      vi.advanceTimersByTime(300);
-    });
+    await settle();
 
     await slide(4 * 12 + 10);
-    await act(async () => {
-      vi.advanceTimersByTime(300);
-    });
+    await settle();
 
     expect(replace()).toHaveBeenLastCalledWith("/listening/on/2012/10/14", {
       scroll: false,
@@ -438,13 +577,10 @@ describe("TimeTravel", () => {
 
   it("stops a drag into this month at today", async () => {
     vi.useFakeTimers();
-    at("2025-10-30");
-    await act(async () => render(tape("2025-10-30")));
+    await renderTape("2025-10-30");
 
     await slide(months.length - 1);
-    await act(async () => {
-      vi.advanceTimersByTime(300);
-    });
+    await settle();
 
     expect(replace()).toHaveBeenCalledWith("/listening/on/2026/10/28", {
       scroll: false,
@@ -459,21 +595,18 @@ describe("TimeTravel", () => {
     await slide(4 * 12 + 10);
 
     expect(pending()).not.toHaveAttribute("data-pending");
-    await act(async () => {
-      vi.advanceTimersByTime(300);
-    });
+    await settle();
     expect(replace()).not.toHaveBeenCalled();
   });
 
   it("shows the first year's era from the tape's start", async () => {
-    at("2007-12-20");
-    await act(async () => render(tape("2007-12-20")));
+    await renderTape("2007-12-20");
 
     expect(screen.getByText("era · Stars")).toBeInTheDocument();
   });
 
   it("shows no era for a year without scrobbles", async () => {
-    await renderTape({
+    await renderTape(undefined, {
       years: Promise.resolve(
         years.map((year, index) =>
           index === 5 ? { ...year, artist: undefined } : year,
@@ -485,13 +618,13 @@ describe("TimeTravel", () => {
   });
 
   it("shows no era when the years failed to load", async () => {
-    await renderTape({ years: Promise.resolve(undefined) });
+    await renderTape(undefined, { years: Promise.resolve(undefined) });
 
     expect(screen.queryByText(/^era ·/)).not.toBeInTheDocument();
   });
 
   it("says time travel is unavailable without the tape", async () => {
-    await renderTape({ months: Promise.resolve(undefined) });
+    await renderTape(undefined, { months: Promise.resolve(undefined) });
 
     expect(
       screen.getByText("Time travel is temporarily unavailable :("),

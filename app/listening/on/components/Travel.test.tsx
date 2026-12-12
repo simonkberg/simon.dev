@@ -20,6 +20,7 @@ const renderPending = (of: TravelPendingProps["of"], target: Day) =>
         scrub: vi.fn(),
         release: vi.fn(),
         cancel: vi.fn(),
+        claimFocus: () => false,
         going: undefined,
       }}
     >

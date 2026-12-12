@@ -175,6 +175,12 @@ export const monthOf = (day: Day) => day.slice(0, 7) as Month;
 export const firstOfMonth = (month: Month): Day =>
   month === monthOf(firstDay) ? firstDay : `${month}-01`;
 
+/** The month's last day. */
+export const lastOfMonth = (month: Month): Day => {
+  const date = new Date(month);
+  return toDay(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 0));
+};
+
 /** A "YYYY-MM" month from its first day of the history until the next month's first midnight. */
 export function monthRange(month: Month): { from: Date; to: Date } {
   const first = firstOfMonth(month);
