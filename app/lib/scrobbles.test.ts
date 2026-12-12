@@ -2,7 +2,12 @@
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { userGetLovedTracks, userGetScrobbles } from "@/lib/lastfm";
+import {
+  type PlayedTrack,
+  type PlayingTrack,
+  userGetLovedTracks,
+  userGetScrobbles,
+} from "@/lib/lastfm";
 import { log } from "@/lib/log";
 import { BOOTSTRAP, MIGRATIONS } from "@/lib/migrations";
 import { batch, query } from "@/lib/turso";
@@ -36,13 +41,13 @@ const NOW = Date.UTC(2026, 9, 27);
 // Last.fm's history, one scrobble a minute up to `NOW`.
 let lastfm: number[];
 // What Last.fm lists as playing now, whatever the range.
-let playing: ReturnType<typeof scrobble> | undefined;
+let playing: PlayingTrack | undefined;
 
 beforeEach(() => {
   playing = undefined;
 });
 
-function scrobble(playedAt: number) {
+function scrobble(playedAt: number): PlayedTrack {
   return {
     name: `Track ${playedAt}`,
     artist: "Artist",
@@ -190,7 +195,12 @@ describe("syncScrobbles", () => {
   it("should keep what plays now, and clear it once it stops", async () => {
     lastfm = played(10);
     await syncScrobbles();
-    playing = { ...scrobble(NOW), name: "Playing", nowPlaying: true };
+    playing = {
+      ...scrobble(NOW),
+      name: "Playing",
+      nowPlaying: true,
+      playedAt: undefined,
+    };
 
     await syncScrobbles();
 

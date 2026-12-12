@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { GetRecentTracksResult } from "@/actions/listening";
 import { refreshRecentTracks } from "@/actions/listening";
+import type { PlayedTrack } from "@/lib/lastfm";
 import type { RecentTrack } from "@/lib/scrobbles";
 
 import { RecentTracksList } from "./RecentTracksList";
@@ -13,12 +14,12 @@ vi.mock(import("@/actions/listening"), () => ({
 }));
 
 const createMockTrack = (
-  overrides: Partial<RecentTrack> = {},
+  overrides: Partial<PlayedTrack> = {},
 ): RecentTrack => ({
   name: "Test Song",
   artist: "Test Artist",
   album: "Test Album",
-  playedAt: undefined,
+  playedAt: new Date(),
   nowPlaying: false,
   loved: false,
   ...overrides,
@@ -88,15 +89,13 @@ describe("RecentTracksList", () => {
     ).toBeInTheDocument();
   });
 
-  it("shows now playing instead of a relative time, even if playedAt is set", async () => {
+  it("shows now playing instead of a relative time", async () => {
     await renderTracks(
-      ok(
-        createMockTrack({
-          name: "Current Song",
-          nowPlaying: true,
-          playedAt: new Date(Date.now() - 5 * 60 * 1000),
-        }),
-      ),
+      ok({
+        ...createMockTrack({ name: "Current Song" }),
+        nowPlaying: true,
+        playedAt: undefined,
+      }),
     );
 
     const item = screen.getByRole("listitem");

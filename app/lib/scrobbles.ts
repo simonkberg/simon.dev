@@ -303,14 +303,12 @@ const recentPlaySchema = z
     album: z.string(),
     loved: flag,
   })
-  .transform(({ played_at, artist, track, album, loved }): RecentTrack => ({
-    name: track,
-    artist,
-    album,
-    playedAt: played_at ?? undefined,
-    nowPlaying: played_at === null,
-    loved,
-  }));
+  .transform(({ played_at, artist, track, album, loved }): RecentTrack => {
+    const played = { name: track, artist, album, loved };
+    return played_at === null
+      ? { ...played, nowPlaying: true }
+      : { ...played, nowPlaying: false, playedAt: played_at };
+  });
 
 /** What plays now, if a sync saw it lately, then the latest plays: `limit` in all, newest first. */
 export async function recentPlays(limit: number): Promise<RecentTrack[]> {

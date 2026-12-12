@@ -62,7 +62,7 @@ describe("opengraph-image", () => {
   it("says so when the track is playing", async () => {
     vi.mocked(getRecentTracks).mockResolvedValue({
       status: "ok",
-      tracks: [{ ...track, nowPlaying: true }],
+      tracks: [{ ...track, nowPlaying: true, playedAt: undefined }],
     });
 
     await renderCard();

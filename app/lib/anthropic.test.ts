@@ -24,7 +24,7 @@ import {
 } from "@/lib/memory";
 import { MIGRATIONS } from "@/lib/migrations";
 import { addReaction } from "@/lib/reactions";
-import { recentPlays } from "@/lib/scrobbles";
+import { type RecentTrack, recentPlays } from "@/lib/scrobbles";
 import type { Username } from "@/lib/session";
 import { query } from "@/lib/turso";
 import { getStats } from "@/lib/wakaTime";
@@ -740,13 +740,13 @@ describe("createMessage", () => {
 
   it("should execute multiple tools in parallel", async () => {
     const mockStats = [{ name: "TypeScript", percent: 80 }];
-    const mockTracks = [
+    const mockTracks: RecentTrack[] = [
       {
         name: "Track 1",
         artist: "Artist 1",
         album: "Album 1",
         playedAt: undefined,
-        nowPlaying: false,
+        nowPlaying: true,
         loved: false,
       },
     ];

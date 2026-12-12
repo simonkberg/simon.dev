@@ -85,18 +85,19 @@ const recentTrackSchema = z
       .union([z.literal("0"), z.literal("1")])
       .optional()
       .transform((val) => val === "1"),
-    "@attr": z.object({ nowplaying: z.string() }).optional(),
   })
-  .transform((data) => ({
-    name: data.name,
-    artist: data.artist,
-    album: data.album,
-    playedAt: data.date,
-    nowPlaying: !!data["@attr"]?.nowplaying,
-    loved: data.loved,
-  }));
+  // The track playing now is the one without a date.
+  .transform(({ date, ...track }): RecentTrack =>
+    date === undefined
+      ? { ...track, nowPlaying: true }
+      : { ...track, nowPlaying: false, playedAt: date },
+  );
 
-export type RecentTrack = z.infer<typeof recentTrackSchema>;
+type Track = { name: string; artist: string; album: string; loved: boolean };
+
+export type PlayingTrack = Track & { nowPlaying: true; playedAt?: undefined };
+export type PlayedTrack = Track & { nowPlaying: false; playedAt: Date };
+export type RecentTrack = PlayingTrack | PlayedTrack;
 
 // Last.fm serves this grey star for albums without art.
 const PLACEHOLDER_COVER = "2a96cbd8b46e442fc41c2b86b821562f";
@@ -156,16 +157,13 @@ const userGetScrobblesResponseSchema = z
     }),
   })
   .transform((data) => {
-    // The track playing now is listed whatever the range, without a date.
+    // The track playing now is listed whatever the range.
     const nowPlaying = data.recenttracks.track.find(
-      (track) => track.playedAt === undefined,
+      (track) => track.nowPlaying,
     );
     return {
       total: data.recenttracks["@attr"].total,
-      tracks: data.recenttracks.track.filter(
-        (track): track is typeof track & { playedAt: Date } =>
-          track.playedAt !== undefined,
-      ),
+      tracks: data.recenttracks.track.filter((track) => !track.nowPlaying),
       nowPlaying,
     };
   });
