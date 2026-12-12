@@ -128,6 +128,38 @@ describe("RecentTracksList", () => {
       expect(refreshRecentTracks).toHaveBeenCalledTimes(2);
     });
 
+    it("refreshes every 15 seconds while a track plays, and for two minutes after", async () => {
+      const { rerender } = await renderTracks(
+        ok(createMockTrack({ nowPlaying: true })),
+      );
+      const refreshWith = (result: GetRecentTracksResult) =>
+        act(async () =>
+          rerender(<RecentTracksList recentTracks={Promise.resolve(result)} />),
+        );
+
+      await act(async () => {
+        vi.advanceTimersByTime(15 * 1000);
+      });
+      expect(refreshRecentTracks).toHaveBeenCalledTimes(1);
+
+      // Between tracks, before the last one's scrobble arrives.
+      await refreshWith(ok(createMockTrack()));
+      await act(async () => {
+        vi.advanceTimersByTime(15 * 1000);
+      });
+      expect(refreshRecentTracks).toHaveBeenCalledTimes(2);
+
+      await act(async () => {
+        vi.advanceTimersByTime(2 * 60 * 1000);
+      });
+      await refreshWith(ok(createMockTrack()));
+      vi.mocked(refreshRecentTracks).mockClear();
+      await act(async () => {
+        vi.advanceTimersByTime(15 * 1000);
+      });
+      expect(refreshRecentTracks).not.toHaveBeenCalled();
+    });
+
     it("shows the tracks the refreshed page brings", async () => {
       const { rerender } = await renderTracks(
         ok(createMockTrack({ name: "Old Song" })),
