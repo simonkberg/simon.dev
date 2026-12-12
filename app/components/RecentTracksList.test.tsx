@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { GetRecentTracksResult } from "@/actions/listening";
 import { refreshRecentTracks } from "@/actions/listening";
-import type { PlayedTrack, RecentTrack } from "@/lib/scrobbles";
+import type { PlayedTrack, PlayingTrack, RecentTrack } from "@/lib/scrobbles";
 
 import { RecentTracksList } from "./RecentTracksList";
 import { RelativeTime } from "./RelativeTime";
@@ -20,6 +20,17 @@ const createMockTrack = (
   album: "Test Album",
   playedAt: new Date(),
   nowPlaying: false,
+  loved: false,
+  ...overrides,
+});
+
+const createPlayingTrack = (
+  overrides: Partial<PlayingTrack> = {},
+): RecentTrack => ({
+  name: "Test Song",
+  artist: "Test Artist",
+  album: "Test Album",
+  nowPlaying: true,
   loved: false,
   ...overrides,
 });
@@ -89,15 +100,7 @@ describe("RecentTracksList", () => {
   });
 
   it("shows now playing instead of a relative time", async () => {
-    await renderTracks(
-      ok({
-        name: "Current Song",
-        artist: "Test Artist",
-        album: "Test Album",
-        nowPlaying: true,
-        loved: false,
-      }),
-    );
+    await renderTracks(ok(createPlayingTrack({ name: "Current Song" })));
 
     const item = screen.getByRole("listitem");
     expect(item).toHaveTextContent("Current Song");
@@ -129,9 +132,7 @@ describe("RecentTracksList", () => {
     });
 
     it("refreshes every 15 seconds while a track plays, and for two minutes after", async () => {
-      const { rerender } = await renderTracks(
-        ok(createMockTrack({ nowPlaying: true })),
-      );
+      const { rerender } = await renderTracks(ok(createPlayingTrack()));
       const refreshWith = (result: GetRecentTracksResult) =>
         act(async () =>
           rerender(<RecentTracksList recentTracks={Promise.resolve(result)} />),
