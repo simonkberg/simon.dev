@@ -10,6 +10,8 @@ import { RelativeTime } from "@/components/RelativeTime";
 import { Subtitle } from "@/components/Subtitle";
 
 const minute = 60_000;
+// The sync checks this often while a track plays, so its end shows up soon after.
+const playingInterval = 15_000;
 
 export interface RecentTracksListProps {
   recentTracks: Promise<GetRecentTracksResult>;
@@ -17,11 +19,16 @@ export interface RecentTracksListProps {
 
 export const RecentTracksList = ({ recentTracks }: RecentTracksListProps) => {
   const result = use(recentTracks);
+  const playing =
+    result.status === "ok" && result.tracks.some((track) => track.nowPlaying);
 
   useEffect(() => {
-    const interval = setInterval(() => void refreshRecentTracks(), minute);
+    const interval = setInterval(
+      () => void refreshRecentTracks(),
+      playing ? playingInterval : minute,
+    );
     return () => clearInterval(interval);
-  }, []);
+  }, [playing]);
 
   if (result.status === "error") {
     return <p>Recently played tracks are temporarily unavailable :(</p>;

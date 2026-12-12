@@ -128,6 +128,16 @@ describe("RecentTracksList", () => {
       expect(refreshRecentTracks).toHaveBeenCalledTimes(2);
     });
 
+    it("refreshes every 15 seconds while a track plays", async () => {
+      await renderTracks(ok(createMockTrack({ nowPlaying: true })));
+
+      await act(async () => {
+        vi.advanceTimersByTime(15 * 1000);
+      });
+
+      expect(refreshRecentTracks).toHaveBeenCalledTimes(1);
+    });
+
     it("shows the tracks the refreshed page brings", async () => {
       const { rerender } = await renderTracks(
         ok(createMockTrack({ name: "Old Song" })),

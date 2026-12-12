@@ -89,7 +89,7 @@ describe("syncScrobbles", () => {
   it("should backfill every scrobble, oldest last", async () => {
     lastfm = played(450);
 
-    await expect(syncScrobbles()).resolves.toBe(false);
+    await expect(syncScrobbles()).resolves.toBe(60_000);
 
     expect(await stored()).toEqual(lastfm);
     expect(log.info).toHaveBeenCalledWith(
@@ -117,10 +117,10 @@ describe("syncScrobbles", () => {
       return fakeLastfm(...args);
     });
 
-    await expect(syncScrobbles()).resolves.toBe(true);
+    await expect(syncScrobbles()).resolves.toBe(0);
     expect(await stored()).toHaveLength(200);
 
-    await expect(syncScrobbles()).resolves.toBe(false);
+    await expect(syncScrobbles()).resolves.toBe(60_000);
     expect(await stored()).toEqual(lastfm);
   });
 
@@ -206,6 +206,45 @@ describe("syncScrobbles", () => {
     ]);
   });
 
+  it("should sync again sooner while a track plays", async () => {
+    lastfm = played(10);
+    await syncScrobbles();
+    playing = { ...scrobble(NOW), name: "Playing", nowPlaying: true };
+
+    await expect(syncScrobbles()).resolves.toBe(15_000);
+
+    playing = undefined;
+    await expect(syncScrobbles()).resolves.toBe(60_000);
+  });
+
+  it("should check only what follows the newest stored between minutely checks while a track plays", async () => {
+    lastfm = played(10);
+    playing = { ...scrobble(NOW), name: "Playing", nowPlaying: true };
+    await syncScrobbles();
+    await syncScrobbles();
+    const late = NOW - 30_000;
+    lastfm = [...lastfm, late].toSorted((a, b) => b - a);
+    vi.mocked(userGetLovedTracks).mockClear();
+
+    await syncScrobbles();
+
+    expect(await stored()).not.toContain(late);
+    expect(userGetLovedTracks).not.toHaveBeenCalled();
+
+    lastfm = [NOW + 15_000, ...lastfm];
+    vi.setSystemTime(NOW + 16_000);
+    await syncScrobbles();
+
+    // A new scrobble checks everything.
+    expect(await stored()).toEqual(lastfm);
+    expect(userGetLovedTracks).not.toHaveBeenCalled();
+
+    vi.setSystemTime(NOW + 61_000);
+    await syncScrobbles();
+
+    expect(userGetLovedTracks).toHaveBeenCalledOnce();
+  });
+
   it("should leave the sync to the replica holding the lock", async () => {
     lastfm = played(10);
     await query({
@@ -213,7 +252,7 @@ describe("syncScrobbles", () => {
       args: [NOW + 60_000],
     });
 
-    await expect(syncScrobbles()).resolves.toBe(false);
+    await expect(syncScrobbles()).resolves.toBe(60_000);
 
     expect(userGetScrobbles).not.toHaveBeenCalled();
   });
@@ -302,7 +341,7 @@ describe("syncScrobbles loved tracks", () => {
     const err = new Error("boom");
     vi.mocked(userGetLovedTracks).mockRejectedValue(err);
 
-    await expect(syncScrobbles()).resolves.toBe(false);
+    await expect(syncScrobbles()).resolves.toBe(60_000);
 
     expect(log.warn).toHaveBeenCalledWith(
       { err },

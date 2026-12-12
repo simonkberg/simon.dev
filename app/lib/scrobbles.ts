@@ -21,6 +21,8 @@ import { batch, query, type Statement, type Value } from "@/lib/turso";
 const PAGE = 200;
 const LOVED_PAGE = 1000;
 const SYNC_MS = 60_000;
+// Often enough that a track's scrobble and the next one playing show up soon after it ends.
+const PLAYING_SYNC_MS = 15_000;
 // Outlasts a sync, so the replica holding it keeps it from one to the next.
 const LOCK_TTL_MS = 3 * 60_000;
 const LOCK_NAME = "scrobbles";
@@ -38,13 +40,21 @@ export const hasSettled = (end: number, now: Date) =>
 type Page = Awaited<ReturnType<typeof userGetScrobbles>>;
 type Tracks = Page["tracks"];
 
-type State = { owner: string; backfilled: boolean; drift: number };
+type State = {
+  owner: string;
+  backfilled: boolean;
+  drift: number;
+  playing: boolean;
+  checkedAt: number;
+};
 
 function state(): State {
   return getGlobal("scrobble-sync", () => ({
     owner: crypto.randomUUID(),
     backfilled: false,
     drift: 0,
+    playing: false,
+    checkedAt: 0,
   }));
 }
 
@@ -115,7 +125,15 @@ async function refetch(range: { from: Date; to: Date }): Promise<void> {
   await store(first.tracks);
 }
 
-async function catchUp(current: State): Promise<void> {
+// While a track plays, syncs between these check only what plays and what follows the newest stored.
+function takeCheck(current: State): boolean {
+  const now = Date.now();
+  if (current.playing && now - current.checkedAt < SYNC_MS) return false;
+  current.checkedAt = now;
+  return true;
+}
+
+async function catchUp(current: State, due: boolean): Promise<void> {
   const newest = await storedEdge("MAX");
   if (newest === undefined) return;
   // A fixed `to`, so scrobbles arriving meanwhile don't shift the pages.
@@ -123,11 +141,15 @@ async function catchUp(current: State): Promise<void> {
   const from = Math.min(newest, toSecond(to - LATE_MS));
   const window = { from: new Date(from), to: new Date(to) };
   const countStored = () => countScrobbles(window.from, window.to);
-  const [{ total, nowPlaying }, stored] = await Promise.all([
-    fetchPage({ ...window, limit: 1 }),
-    countStored(),
-  ]);
-  if (total - stored !== current.drift) {
+  // Two, in case the track playing now takes one of the places.
+  const {
+    total,
+    tracks: [latest],
+    nowPlaying,
+  } = await fetchPage({ ...window, limit: 2 });
+  // Between checks, a late scrobble with an older time waits for the next one.
+  const arrived = latest !== undefined && latest.playedAt.getTime() > newest;
+  if ((due || arrived) && total - (await countStored()) !== current.drift) {
     // New scrobbles usually all follow the newest stored, so those come first.
     await refetch({ from: new Date(newest), to: window.to });
     if (total - (await countStored()) !== current.drift) {
@@ -138,6 +160,7 @@ async function catchUp(current: State): Promise<void> {
   }
   // After the scrobbles, so a track stops playing only once it's listed as played.
   await storeNowPlaying(nowPlaying);
+  current.playing = nowPlaying !== undefined;
 }
 
 function fetchLovedPage(page: number) {
@@ -374,18 +397,24 @@ export async function topArtist(
   return top;
 }
 
-/** Brings the mirror up to date and backfills for a while; resolves whether history remains. */
-export async function syncScrobbles(): Promise<boolean> {
-  const current = state();
-  if (!(await tryLock(LOCK_NAME, current.owner, LOCK_TTL_MS))) return false;
+const nextSync = (current: State) =>
+  current.playing ? PLAYING_SYNC_MS : SYNC_MS;
 
-  await catchUp(current);
+/** Brings the mirror up to date and backfills for a while; resolves how long until the next sync. */
+export async function syncScrobbles(): Promise<number> {
+  const current = state();
+  if (!(await tryLock(LOCK_NAME, current.owner, LOCK_TTL_MS))) return SYNC_MS;
+
+  const due = takeCheck(current);
+  await catchUp(current, due);
   if (current.backfilled) {
     // Once a minute, not between backfill pages; a failure leaves the scrobbles synced.
-    await syncLoved().catch((err: unknown) => {
-      log.warn({ err }, "Failed to sync loved tracks");
-    });
-    return false;
+    if (due) {
+      await syncLoved().catch((err: unknown) => {
+        log.warn({ err }, "Failed to sync loved tracks");
+      });
+    }
+    return nextSync(current);
   }
 
   const deadline = Date.now() + BACKFILL_SLICE_MS;
@@ -400,17 +429,15 @@ export async function syncScrobbles(): Promise<boolean> {
     { oldest: oldest === undefined ? undefined : new Date(oldest) },
     current.backfilled ? "Backfilled every scrobble" : "Backfilling scrobbles",
   );
-  return !current.backfilled;
+  return current.backfilled ? nextSync(current) : 0;
 }
 
-/** Syncs each minute on the replica holding the lock, and back to back while backfilling. */
+/** Syncs on the replica holding the lock each minute, more often while a track plays, and back to back while backfilling. */
 export function startScrobbleSync(): void {
   repeat("scrobble-sync-timer", () =>
-    inBackgroundSpan("scrobble sync", syncScrobbles)
-      .catch((err: unknown) => {
-        log.warn({ err }, "Failed to sync scrobbles");
-        return false;
-      })
-      .then((more) => (more ? 0 : SYNC_MS)),
+    inBackgroundSpan("scrobble sync", syncScrobbles).catch((err: unknown) => {
+      log.warn({ err }, "Failed to sync scrobbles");
+      return SYNC_MS;
+    }),
   );
 }
