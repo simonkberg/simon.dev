@@ -2,7 +2,12 @@
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { userGetLovedTracks, userGetScrobbles } from "@/lib/lastfm";
+import {
+  type PlayedTrack,
+  type PlayingTrack,
+  userGetLovedTracks,
+  userGetScrobbles,
+} from "@/lib/lastfm";
 import { log } from "@/lib/log";
 import { BOOTSTRAP, MIGRATIONS } from "@/lib/migrations";
 import { batch, query } from "@/lib/turso";
@@ -36,13 +41,13 @@ const NOW = Date.UTC(2026, 9, 27);
 // Last.fm's history, one scrobble a minute up to `NOW`.
 let lastfm: number[];
 // What Last.fm lists as playing now, whatever the range.
-let playing: ReturnType<typeof scrobble> | undefined;
+let playing: PlayingTrack | undefined;
 
 beforeEach(() => {
   playing = undefined;
 });
 
-function scrobble(playedAt: number) {
+function scrobble(playedAt: number): PlayedTrack {
   return {
     name: `Track ${playedAt}`,
     artist: "Artist",
@@ -52,6 +57,14 @@ function scrobble(playedAt: number) {
     loved: false,
   };
 }
+
+const playingNow: PlayingTrack = {
+  name: "Playing",
+  artist: "Artist",
+  album: "Album",
+  nowPlaying: true,
+  loved: false,
+};
 
 function played(count: number, until = NOW) {
   return Array.from({ length: count }, (_, i) => until - i * 60_000);
@@ -190,7 +203,7 @@ describe("syncScrobbles", () => {
   it("should keep what plays now, and clear it once it stops", async () => {
     lastfm = played(10);
     await syncScrobbles();
-    playing = { ...scrobble(NOW), name: "Playing", nowPlaying: true };
+    playing = playingNow;
 
     await syncScrobbles();
 
@@ -209,7 +222,7 @@ describe("syncScrobbles", () => {
   it("should sync again sooner while a track plays, and for a while after", async () => {
     lastfm = played(10);
     await syncScrobbles();
-    playing = { ...scrobble(NOW), name: "Playing", nowPlaying: true };
+    playing = playingNow;
 
     await expect(syncScrobbles()).resolves.toBe(15_000);
 
@@ -224,7 +237,7 @@ describe("syncScrobbles", () => {
 
   it("should check only what follows the newest stored between minutely checks while a track plays", async () => {
     lastfm = played(10);
-    playing = { ...scrobble(NOW), name: "Playing", nowPlaying: true };
+    playing = playingNow;
     await syncScrobbles();
     await syncScrobbles();
     const late = NOW - 30_000;
@@ -252,7 +265,7 @@ describe("syncScrobbles", () => {
 
   it("should check everything on the next sync after a check fails while a track plays", async () => {
     lastfm = played(10);
-    playing = { ...scrobble(NOW), name: "Playing", nowPlaying: true };
+    playing = playingNow;
     await syncScrobbles();
     await syncScrobbles();
     const late = NOW - 30_000;

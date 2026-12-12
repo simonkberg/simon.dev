@@ -1,5 +1,3 @@
-import { setTimeout as sleep } from "node:timers/promises";
-
 import { http, HttpResponse } from "msw";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
@@ -24,8 +22,9 @@ import {
 } from "@/lib/memory";
 import { MIGRATIONS } from "@/lib/migrations";
 import { addReaction } from "@/lib/reactions";
-import { recentPlays } from "@/lib/scrobbles";
+import { type RecentTrack, recentPlays } from "@/lib/scrobbles";
 import type { Username } from "@/lib/session";
+import { sleep } from "@/lib/sleep";
 import { query } from "@/lib/turso";
 import { getStats } from "@/lib/wakaTime";
 import { server } from "@/mocks/node";
@@ -41,10 +40,7 @@ import {
   runAgentLoop,
 } from "./anthropic";
 
-vi.mock(import("node:timers/promises"), async (importOriginal) => {
-  const actual = await importOriginal();
-  return { ...actual, setTimeout: vi.fn() };
-});
+vi.mock(import("@/lib/sleep"), () => ({ sleep: vi.fn() }));
 vi.mock(import("@/lib/discord/api"), () => ({
   getChannelMessages: vi.fn(),
   searchChannelMessages: vi.fn(),
@@ -740,13 +736,13 @@ describe("createMessage", () => {
 
   it("should execute multiple tools in parallel", async () => {
     const mockStats = [{ name: "TypeScript", percent: 80 }];
-    const mockTracks = [
+    const mockTracks: RecentTrack[] = [
       {
         name: "Track 1",
         artist: "Artist 1",
         album: "Album 1",
         playedAt: undefined,
-        nowPlaying: false,
+        nowPlaying: true,
         loved: false,
       },
     ];

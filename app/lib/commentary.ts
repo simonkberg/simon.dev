@@ -56,6 +56,7 @@ import {
   topPlayed,
   yearsOnThisDay,
 } from "@/lib/scrobbles";
+import { sleep } from "@/lib/sleep";
 import { inBackgroundSpan } from "@/lib/tracing";
 import { query } from "@/lib/turso";
 
@@ -426,7 +427,7 @@ export async function writeCommentary(
   while (!(await tryLock(lock, owner, LOCK_TTL_MS))) {
     waited = true;
     if (Date.now() >= until || signal?.aborted) return undefined;
-    await new Promise((resolve) => setTimeout(resolve, POLL_MS));
+    await sleep(POLL_MS);
     const text = await readText(slot.page, slot.slot);
     if (text !== undefined) return text;
   }

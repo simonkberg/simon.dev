@@ -5,6 +5,7 @@ import { getImageProps } from "next/image";
 import { getGlobal } from "@/lib/global";
 import { log } from "@/lib/log";
 import { periods } from "@/lib/periods";
+import { sleep } from "@/lib/sleep";
 import { inBackgroundSpan } from "@/lib/tracing";
 
 const WARM_MS = 60 * 60 * 1000;
@@ -52,7 +53,7 @@ async function fetchResize(
   } catch (err) {
     const [wait, ...rest] = retries;
     if (wait === undefined || signal.aborted) throw err;
-    await new Promise((resolve) => setTimeout(resolve, wait));
+    await sleep(wait);
     return fetchResize(path, signal, rest);
   }
 }

@@ -47,7 +47,7 @@ export const RecentTracksList = ({ recentTracks }: RecentTracksListProps) => {
           {track.loved ? " ❤ " : ""}
           {track.nowPlaying ? (
             <Subtitle className="now-playing">(Now playing)</Subtitle>
-          ) : track.playedAt ? (
+          ) : (
             <Subtitle>
               (
               <Suspense fallback="Loading">
@@ -55,7 +55,7 @@ export const RecentTracksList = ({ recentTracks }: RecentTracksListProps) => {
               </Suspense>
               )
             </Subtitle>
-          ) : null}
+          )}
         </li>
       ))}
     </ul>

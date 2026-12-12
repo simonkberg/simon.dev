@@ -6,6 +6,7 @@ import { log } from "@/lib/log";
 import {
   countScrobbles,
   playsIn,
+  type RecentTrack,
   recentPlays,
   topArtist,
   topArtists,
@@ -48,7 +49,7 @@ vi.mock(import("next/cache"), () => ({ cacheLife: vi.fn(), refresh: vi.fn() }));
 
 describe("getRecentTracks", () => {
   it("should return the latest five plays", async () => {
-    const tracks = [
+    const tracks: RecentTrack[] = [
       {
         name: "Test Track",
         artist: "Test Artist",

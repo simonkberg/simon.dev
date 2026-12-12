@@ -6,6 +6,8 @@ import { type Day, localDay } from "@/lib/dates";
 import { getGlobal, repeat } from "@/lib/global";
 import {
   bulk,
+  type PlayedTrack,
+  type PlayingTrack,
   type RecentTrack,
   userGetLovedTracks,
   userGetScrobbles,
@@ -318,7 +320,7 @@ export async function yearsOnThisDay(now: Date): Promise<DayInYear[]> {
   );
 }
 
-export type { RecentTrack };
+export type { PlayedTrack, PlayingTrack, RecentTrack };
 
 const recentPlaySchema = z
   .object({
@@ -328,14 +330,12 @@ const recentPlaySchema = z
     album: z.string(),
     loved: flag,
   })
-  .transform(({ played_at, artist, track, album, loved }): RecentTrack => ({
-    name: track,
-    artist,
-    album,
-    playedAt: played_at ?? undefined,
-    nowPlaying: played_at === null,
-    loved,
-  }));
+  .transform(({ played_at, artist, track, album, loved }): RecentTrack => {
+    const played = { name: track, artist, album, loved };
+    return played_at === null
+      ? { ...played, nowPlaying: true }
+      : { ...played, nowPlaying: false, playedAt: played_at };
+  });
 
 /** What plays now, if a sync saw it lately, then the latest plays: `limit` in all, newest first. */
 export async function recentPlays(limit: number): Promise<RecentTrack[]> {
