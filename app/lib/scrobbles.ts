@@ -131,12 +131,8 @@ const playedLately = (current: State, now: number) =>
   now - current.playingAt < PLAYING_GRACE_MS;
 
 // While a track plays, syncs between these check only what plays and what follows the newest stored.
-function takeCheck(current: State): boolean {
-  const now = Date.now();
-  if (playedLately(current, now) && now - current.checkedAt < SYNC_MS)
-    return false;
-  current.checkedAt = now;
-  return true;
+function checkDue(current: State, now: number): boolean {
+  return !playedLately(current, now) || now - current.checkedAt >= SYNC_MS;
 }
 
 async function catchUp(current: State, due: boolean): Promise<void> {
@@ -411,8 +407,11 @@ export async function syncScrobbles(): Promise<number> {
   const current = state();
   if (!(await tryLock(LOCK_NAME, current.owner, LOCK_TTL_MS))) return SYNC_MS;
 
-  const due = takeCheck(current);
+  const now = Date.now();
+  const due = checkDue(current, now);
   await catchUp(current, due);
+  // Only once it succeeds, so a failed check is the next sync's to retry.
+  if (due) current.checkedAt = now;
   if (current.backfilled) {
     // Once a minute, not between backfill pages; a failure leaves the scrobbles synced.
     if (due) {

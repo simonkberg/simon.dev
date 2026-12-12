@@ -250,6 +250,22 @@ describe("syncScrobbles", () => {
     expect(userGetLovedTracks).toHaveBeenCalledOnce();
   });
 
+  it("should check everything on the next sync after a check fails while a track plays", async () => {
+    lastfm = played(10);
+    playing = { ...scrobble(NOW), name: "Playing", nowPlaying: true };
+    await syncScrobbles();
+    await syncScrobbles();
+    const late = NOW - 30_000;
+    lastfm = [...lastfm, late].toSorted((a, b) => b - a);
+    vi.setSystemTime(NOW + 61_000);
+    vi.mocked(userGetScrobbles).mockRejectedValueOnce(new Error("boom"));
+    await expect(syncScrobbles()).rejects.toThrow("boom");
+
+    await syncScrobbles();
+
+    expect(await stored()).toEqual(lastfm);
+  });
+
   it("should leave the sync to the replica holding the lock", async () => {
     lastfm = played(10);
     await query({
