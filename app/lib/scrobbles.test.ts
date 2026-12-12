@@ -206,14 +206,19 @@ describe("syncScrobbles", () => {
     ]);
   });
 
-  it("should sync again sooner while a track plays", async () => {
+  it("should sync again sooner while a track plays, and for a while after", async () => {
     lastfm = played(10);
     await syncScrobbles();
     playing = { ...scrobble(NOW), name: "Playing", nowPlaying: true };
 
     await expect(syncScrobbles()).resolves.toBe(15_000);
 
+    // Between tracks, before the last one's scrobble arrives.
     playing = undefined;
+    vi.setSystemTime(NOW + 2 * 60_000);
+    await expect(syncScrobbles()).resolves.toBe(15_000);
+
+    vi.setSystemTime(NOW + 3 * 60_000);
     await expect(syncScrobbles()).resolves.toBe(60_000);
   });
 

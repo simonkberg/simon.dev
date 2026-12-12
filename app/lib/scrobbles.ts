@@ -23,6 +23,8 @@ const LOVED_PAGE = 1000;
 const SYNC_MS = 60_000;
 // Often enough that a track's scrobble and the next one playing show up soon after it ends.
 const PLAYING_SYNC_MS = 15_000;
+// Last.fm can list nothing playing between tracks, before the last one's scrobble arrives.
+const PLAYING_GRACE_MS = 2 * 60_000;
 // Outlasts a sync, so the replica holding it keeps it from one to the next.
 const LOCK_TTL_MS = 3 * 60_000;
 const LOCK_NAME = "scrobbles";
@@ -44,7 +46,7 @@ type State = {
   owner: string;
   backfilled: boolean;
   drift: number;
-  playing: boolean;
+  playingAt: number;
   checkedAt: number;
 };
 
@@ -53,7 +55,7 @@ function state(): State {
     owner: crypto.randomUUID(),
     backfilled: false,
     drift: 0,
-    playing: false,
+    playingAt: 0,
     checkedAt: 0,
   }));
 }
@@ -125,10 +127,14 @@ async function refetch(range: { from: Date; to: Date }): Promise<void> {
   await store(first.tracks);
 }
 
+const playedLately = (current: State, now: number) =>
+  now - current.playingAt < PLAYING_GRACE_MS;
+
 // While a track plays, syncs between these check only what plays and what follows the newest stored.
 function takeCheck(current: State): boolean {
   const now = Date.now();
-  if (current.playing && now - current.checkedAt < SYNC_MS) return false;
+  if (playedLately(current, now) && now - current.checkedAt < SYNC_MS)
+    return false;
   current.checkedAt = now;
   return true;
 }
@@ -160,7 +166,7 @@ async function catchUp(current: State, due: boolean): Promise<void> {
   }
   // After the scrobbles, so a track stops playing only once it's listed as played.
   await storeNowPlaying(nowPlaying);
-  current.playing = nowPlaying !== undefined;
+  if (nowPlaying) current.playingAt = Date.now();
 }
 
 function fetchLovedPage(page: number) {
@@ -398,7 +404,7 @@ export async function topArtist(
 }
 
 const nextSync = (current: State) =>
-  current.playing ? PLAYING_SYNC_MS : SYNC_MS;
+  playedLately(current, Date.now()) ? PLAYING_SYNC_MS : SYNC_MS;
 
 /** Brings the mirror up to date and backfills for a while; resolves how long until the next sync. */
 export async function syncScrobbles(): Promise<number> {

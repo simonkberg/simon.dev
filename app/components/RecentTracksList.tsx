@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, use, useEffect } from "react";
+import { Suspense, use, useEffect, useRef } from "react";
 
 import {
   type GetRecentTracksResult,
@@ -12,6 +12,8 @@ import { Subtitle } from "@/components/Subtitle";
 const minute = 60_000;
 // The sync checks this often while a track plays, so its end shows up soon after.
 const playingInterval = 15_000;
+// Last.fm can list nothing playing between tracks, before the last one's scrobble arrives.
+const playingGrace = 2 * minute;
 
 export interface RecentTracksListProps {
   recentTracks: Promise<GetRecentTracksResult>;
@@ -19,16 +21,19 @@ export interface RecentTracksListProps {
 
 export const RecentTracksList = ({ recentTracks }: RecentTracksListProps) => {
   const result = use(recentTracks);
-  const playing =
-    result.status === "ok" && result.tracks.some((track) => track.nowPlaying);
+  const playingAt = useRef(0);
 
   useEffect(() => {
+    const now = Date.now();
+    if (result.status === "ok" && result.tracks.some((t) => t.nowPlaying)) {
+      playingAt.current = now;
+    }
     const interval = setInterval(
       () => void refreshRecentTracks(),
-      playing ? playingInterval : minute,
+      now - playingAt.current < playingGrace ? playingInterval : minute,
     );
     return () => clearInterval(interval);
-  }, [playing]);
+  }, [result]);
 
   if (result.status === "error") {
     return <p>Recently played tracks are temporarily unavailable :(</p>;
