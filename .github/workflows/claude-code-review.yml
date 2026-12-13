@@ -29,7 +29,7 @@ jobs:
 
       - name: Run Claude Code Review
         id: claude-review
-        uses: anthropics/claude-code-action@d305b0f28abc435c6c13fb5a49abec683fbfc74f # v1.0.296
+        uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
         # Keeps the skill's subagents in the foreground, so the run can't end before they report.
         env:
           CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1"
