@@ -20,7 +20,7 @@ Simon's personal site: Next.js 16 (App Router, Cache Components, React Compiler)
 
 Lint and test need no env vars. Use `pnpm typegen`, not a bare `next typegen` or `next build`: those fail the Zod env check.
 
-CI runs `pnpm peers check`. If a library's peer range is only stale upstream, widen it with a `library@version>peer:peer` override in `pnpm-workspace.yaml`; otherwise hold the peer back.
+CI runs `pnpm peers check`. If a library's peer range is only stale upstream, allow it with a `library@version>peer` entry in `pnpm-workspace.yaml`'s `peerDependencyRules.allowedVersions`; otherwise hold the peer back.
 
 ## Deploy and config
 
