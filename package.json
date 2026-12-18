@@ -71,7 +71,7 @@
     "lint-staged": "17.7.0",
     "msw": "3.0.11",
     "oxc-transform-react": "0.158.0",
-    "oxfmt": "0.82.0",
+    "oxfmt": "0.83.0",
     "oxlint": "1.97.0",
     "oxlint-tsgolint": "7.0.2009",
     "railway": "3.22.1",
