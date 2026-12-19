@@ -12,6 +12,17 @@
   ],
   pinDigest: { automerge: true },
   postUpdateOptions: ["pnpmDedupe"],
+  // Images pinned inside workflow strings, which the github-actions manager doesn't read.
+  customManagers: [
+    {
+      customType: "regex",
+      managerFilePatterns: ["/^\\.github/(workflows|actions)/.+\\.ya?ml$/"],
+      matchStrings: [
+        '(?<depName>ghcr\\.io/[a-z0-9._/-]+):(?<currentValue>[^@"\\s]+)@(?<currentDigest>sha256:[a-f0-9]{64})',
+      ],
+      datasourceTemplate: "docker",
+    },
+  ],
   packageRules: [
     // OpenTelemetry runs months ahead of @vercel/otel's peers, so a closed group PR stays closed
     // (its versionless title makes "auto" recreate it). @vercel/otel's own PR is the signal to

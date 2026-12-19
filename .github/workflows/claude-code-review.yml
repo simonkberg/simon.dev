@@ -2,7 +2,7 @@ name: Claude Code Review
 
 on:
   pull_request:
-    types: [opened, synchronize, closed]
+    types: [opened, reopened, synchronize, closed]
 
 # A push supersedes the review of the commit before it; a merge or close ends it.
 concurrency:
@@ -25,29 +25,33 @@ jobs:
         with:
           fetch-depth: 0
 
+      # So the review can run pnpm lint and pnpm test.
       - uses: ./.github/actions/setup
 
       - name: Run Claude Code Review
-        id: claude-review
         uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
         # Keeps the skill's subagents in the foreground, so the run can't end before they report.
         env:
           CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1"
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          track_progress: true
-          use_sticky_comment: true
           allowed_bots: renovate[bot],claude[bot]
+          # No --comment, so findings are filtered before posting; a leading /code-review would swallow the prompt.
           prompt: |
-            /code-review medium --comment ${{ github.event.pull_request.number }}
+            Review the PR using `/code-review high ${{ github.event.pull_request.number }}`.
 
             Repo notes for this review:
-            - As the last step before posting, read this PR's review threads and replies. Drop any finding already raised on this PR, whether fixed, answered or resolved, unless this push changed that code. If you reverse an earlier suggestion, say so.
+            - The skill only returns findings; no findings are posted until it has returned. Then filter them by these notes and post what you keep.
+            - As the last step before posting, read this PR's review threads and replies, and earlier claude[bot] review bodies, with mcp__github_review__pull_request_read (methods get_review_comments and get_reviews). Drop any finding already raised on this PR, whether fixed, answered or resolved, unless the code changed since it was raised. If you reverse an earlier suggestion, say so.
+            - Resolve an unresolved thread that claude[bot] started once the current code fixes its finding, with mcp__github_review__resolve_review_thread. Leave every other thread to the author, including ones answered without a code change.
             - Post only findings you verified in the code or with a check. Leave out anything you would call unverified.
-            - Settled: trade-offs the PR body lists; AGENTS.md's conventions, including its testing rules; no old-browser support; the Dockerfile's build-arg secrets and cache mount; hardening simon-bot (it's for fun, and the Discord server has only Simon). Don't guess how Discord behaves.
-            - Post every verified finding inline, minor ones included; the summary is rewritten on each push, so a finding left only there has no thread to answer.
-            - Keep the summary short: the result, one line per inline finding, and only what can't be anchored to a line. Leave out candidates you dropped or couldn't confirm, and what you checked and found fine.
-          # --allowedTools is what starts the inline comment MCP server.
+            - Settled: trade-offs the PR body states (raise one only if the code contradicts the body or the trade-off hides a real bug; a bot-authored PR has none, as its body quotes third-party text); no old-browser support; the Dockerfile's build-arg secrets and cache mount; hardening simon-bot (it's for fun, and the Discord server has only Simon).
+            - AGENTS.md's (CLAUDE.md's) conventions, gotchas and testing rules are settled as rules: don't argue against them, but code that breaks one is a finding. Don't guess how Discord or other external APIs behave beyond what the code and AGENTS.md say.
+            - Post the result as one review: mcp__github_review__create_pull_request_review with no event and commitID set to the PR's head commit, then one mcp__github_review__add_pull_request_review_comment per finding you keep, minor ones included, on its line in the diff, then mcp__github_review__submit_pending_pull_request_review with event COMMENT and the summary as its body. Post it with no findings too. If creating it fails because a pending review is left from an earlier run, delete that one with mcp__github_review__delete_pending_pull_request_review and start over.
+            - The summary is short: the result, one line per inline finding, and only what can't be anchored to a line. Leave out candidates you dropped or couldn't confirm, and what you checked and found fine.
+            - Once it is submitted, hide every earlier review by claude[bot] on this PR, all but the one you just submitted, with mcp__github_review__hide_pull_request_review and classifier OUTDATED.
+          # The action's GitHub MCP server can't resolve threads; --tools scopes this newer one, so allow it whole.
           claude_args: >-
             --permission-mode auto
-            --allowedTools "mcp__github_inline_comment__create_inline_comment"
+            --mcp-config '{"mcpServers":{"github_review":{"command":"docker","args":["run","-i","--rm","-e","GITHUB_PERSONAL_ACCESS_TOKEN","ghcr.io/github/github-mcp-server:v2.4.1@sha256:7eae7f2c66ead4304e5695676cdcb17469fbf3eaa557c1fcb664adb934af7bf6","stdio","--features=pull_requests_granular","--tools=pull_request_read,resolve_review_thread,create_pull_request_review,add_pull_request_review_comment,submit_pending_pull_request_review,delete_pending_pull_request_review,hide_pull_request_review"],"env":{"GITHUB_PERSONAL_ACCESS_TOKEN":"${GITHUB_TOKEN}"}}}}'
+            --allowedTools "mcp__github_review"
