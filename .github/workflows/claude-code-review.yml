@@ -51,7 +51,9 @@ jobs:
             - The summary is short: the result, one line per inline finding, and only what can't be anchored to a line. Leave out candidates you dropped or couldn't confirm, and what you checked and found fine.
             - Once it is submitted, hide every earlier review by claude[bot] on this PR, all but the one you just submitted, with mcp__github_review__hide_pull_request_review and classifier OUTDATED.
           # The action's GitHub MCP server can't resolve threads; --tools scopes this newer one, so allow it whole.
+          # --strict-mcp-config keeps .mcp.json's dev-only servers out of the review.
           claude_args: >-
             --permission-mode auto
+            --strict-mcp-config
             --mcp-config '{"mcpServers":{"github_review":{"command":"docker","args":["run","-i","--rm","-e","GITHUB_PERSONAL_ACCESS_TOKEN","ghcr.io/github/github-mcp-server:v2.4.1@sha256:7eae7f2c66ead4304e5695676cdcb17469fbf3eaa557c1fcb664adb934af7bf6","stdio","--features=pull_requests_granular","--tools=pull_request_read,resolve_review_thread,create_pull_request_review,add_pull_request_review_comment,submit_pending_pull_request_review,delete_pending_pull_request_review,hide_pull_request_review"],"env":{"GITHUB_PERSONAL_ACCESS_TOKEN":"${GITHUB_TOKEN}"}}}}'
             --allowedTools "mcp__github_review"
