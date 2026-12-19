@@ -253,8 +253,8 @@ importers:
         specifier: 2.12.1
         version: 2.12.1(@opentelemetry/api@1.9.1)
       '@railway/cli':
-        specifier: 5.89.4
-        version: 5.89.4
+        specifier: 5.90.0
+        version: 5.90.0
       '@testing-library/dom':
         specifier: 10.4.2
         version: 10.4.2
@@ -1022,8 +1022,8 @@ packages:
   '@polka/url@1.0.0-next.29':
     resolution: {integrity: sha512-wwQAWhWSuHaag8c4q/KN/vCoeOJYshAIvMQwD4GpSb3OiZklFfvAgmj0VCBBImRpuF/aFgIRzllXlVX93Jevww==}
 
-  '@railway/cli@5.89.4':
-    resolution: {integrity: sha512-CM+V2Xry+UmDvoNCKcqr65prdi3nhv0tDnTC+gDXipuUm2B5jNLpZvnJscaesA6toFEAc9b/8IoplDhFkNtFJA==}
+  '@railway/cli@5.90.0':
+    resolution: {integrity: sha512-F49nvX2HqAUsodyjIkgvW0Xs7bN3yVpHKC03y0Rj53ABahXGvfqpan0kkMCc11HhIEBQCHBAnSbIpLq2QiQhuw==}
     engines: {node: '>=16.0.0'}
     hasBin: true
 
@@ -2754,7 +2754,7 @@ snapshots:
 
   '@polka/url@1.0.0-next.29': {}
 
-  '@railway/cli@5.89.4':
+  '@railway/cli@5.90.0':
     dependencies:
       node-fetch: 3.3.2
       tar: 6.2.1
