@@ -15,9 +15,12 @@
   packageRules: [
     // A library moves in one PR with the packages it peers on: CI's `pnpm peers check` keeps
     // that PR red until the library supports their new versions.
+    // @vercel/otel lags OpenTelemetry for months, so a closed PR stays closed (a group's
+    // versionless title makes "auto" recreate it); reopen it from the Dependency Dashboard.
     {
-      matchPackageNames: ["@vercel/otel"],
+      matchPackageNames: ["@vercel/otel", "@opentelemetry/**"],
       groupName: "opentelemetry-js monorepo",
+      recreateWhen: "never",
     },
     {
       matchPackageNames: ["@vitejs/plugin-react", "oxc-transform-react"],
