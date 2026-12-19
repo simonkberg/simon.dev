@@ -13,15 +13,12 @@
   pinDigest: { automerge: true },
   postUpdateOptions: ["pnpmDedupe"],
   packageRules: [
+    // OpenTelemetry runs months ahead of @vercel/otel's peers, so a closed group PR stays closed
+    // (its versionless title makes "auto" recreate it). @vercel/otel's own PR is the signal to
+    // reopen it from the Dependency Dashboard.
+    { matchPackageNames: ["@opentelemetry/**"], recreateWhen: "never" },
     // A library moves in one PR with the packages it peers on: CI's `pnpm peers check` keeps
     // that PR red until the library supports their new versions.
-    // @vercel/otel lags OpenTelemetry for months, so a closed PR stays closed (a group's
-    // versionless title makes "auto" recreate it); reopen it from the Dependency Dashboard.
-    {
-      matchPackageNames: ["@vercel/otel", "@opentelemetry/**"],
-      groupName: "opentelemetry-js monorepo",
-      recreateWhen: "never",
-    },
     {
       matchPackageNames: ["@vitejs/plugin-react", "oxc-transform-react"],
       groupName: "vitejs react compiler",
