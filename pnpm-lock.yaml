@@ -322,8 +322,8 @@ importers:
         specifier: 7.0.2009
         version: 7.0.2009
       railway:
-        specifier: 3.24.0
-        version: 3.24.0
+        specifier: 3.25.0
+        version: 3.25.0(@opentelemetry/api@1.9.1)
       typescript:
         specifier: 7.0.2
         version: 7.0.2
@@ -2015,10 +2015,15 @@ packages:
     resolution: {integrity: sha512-Qb1gy5OrP5+zDf2Bvnzdl3jsTf1qXVMazbvCoKhtKqVs4/YK4ozX4gKQJJVyNe+cajNPn0KoC0MC3FUmaHWEmQ==}
     engines: {node: ^10.13.0 || ^12.13.0 || ^14.15.0 || >=15.0.0}
 
-  railway@3.24.0:
-    resolution: {integrity: sha512-EX94bmr2gmVCayW1CRxbPPvoqvkBb7h+KeUtICbzipOCssmlQSppUUPyS8ZYeS2Nf3Gq8vmuBV4T4vIgwin9Qg==}
+  railway@3.25.0:
+    resolution: {integrity: sha512-I6X+3Sev4UeSpx+pXd9k5U6uZPrmFW0o40CwNOOWq2ounN+SJ8JHPAGri0b6O1HSs6qX+mS0WRhTYHdzpDTkaQ==}
     engines: {node: '>=22'}
     hasBin: true
+    peerDependencies:
+      '@opentelemetry/api': ^1.9.0
+    peerDependenciesMeta:
+      '@opentelemetry/api':
+        optional: true
 
   react-dom@19.3.1:
     resolution: {integrity: sha512-Y0bARz53lhEC1NMCASs0/j+faB/zqt3R8hpvg1e8+61ZVJ4UL0UdC4cBbXfZMcIuhrfgeILTLe+ZeBCavQPtKQ==}
@@ -3464,10 +3469,12 @@ snapshots:
       ansi-styles: 5.2.0
       react-is: 17.0.2
 
-  railway@3.24.0:
+  railway@3.25.0(@opentelemetry/api@1.9.1):
     dependencies:
       '@graphql-typed-document-node/core': 3.2.0(graphql@16.15.0)
       graphql: 16.15.0
+    optionalDependencies:
+      '@opentelemetry/api': 1.9.1
 
   react-dom@19.3.1(react@19.3.1):
     dependencies:
