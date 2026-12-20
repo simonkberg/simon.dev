@@ -322,8 +322,8 @@ importers:
         specifier: 7.0.2009
         version: 7.0.2009
       railway:
-        specifier: 3.23.1
-        version: 3.23.1
+        specifier: 3.24.0
+        version: 3.24.0
       typescript:
         specifier: 7.0.2
         version: 7.0.2
@@ -2015,8 +2015,8 @@ packages:
     resolution: {integrity: sha512-Qb1gy5OrP5+zDf2Bvnzdl3jsTf1qXVMazbvCoKhtKqVs4/YK4ozX4gKQJJVyNe+cajNPn0KoC0MC3FUmaHWEmQ==}
     engines: {node: ^10.13.0 || ^12.13.0 || ^14.15.0 || >=15.0.0}
 
-  railway@3.23.1:
-    resolution: {integrity: sha512-KTmPd/BskI0j5N71bUQvTqRqJ14aXyADDV4S0tDEu+nfODM4MncJWTJ/W+XxCpYFePzKOBb9kuUhB14HW3oWYw==}
+  railway@3.24.0:
+    resolution: {integrity: sha512-EX94bmr2gmVCayW1CRxbPPvoqvkBb7h+KeUtICbzipOCssmlQSppUUPyS8ZYeS2Nf3Gq8vmuBV4T4vIgwin9Qg==}
     engines: {node: '>=22'}
     hasBin: true
 
@@ -3464,7 +3464,7 @@ snapshots:
       ansi-styles: 5.2.0
       react-is: 17.0.2
 
-  railway@3.23.1:
+  railway@3.24.0:
     dependencies:
       '@graphql-typed-document-node/core': 3.2.0(graphql@16.15.0)
       graphql: 16.15.0
