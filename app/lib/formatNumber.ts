@@ -2,13 +2,13 @@
 const formats = new Map<number, Intl.NumberFormat>();
 
 export function formatNumber(value: number, decimals = 0): string {
-  let format = formats.get(decimals);
+  let format = formats.get(decimals) ?? formats.get(0);
   if (format === undefined) {
     format = new Intl.NumberFormat("en-US", {
       minimumFractionDigits: decimals,
       maximumFractionDigits: decimals,
     });
-    formats.set(decimals, format);
+    formats.set(0, format);
   }
   return format.format(value);
 }
