@@ -243,8 +243,8 @@ importers:
         specifier: 3.0.2
         version: 3.0.2
       ts-extras:
-        specifier: 3.0.0
-        version: 3.0.0
+        specifier: 3.0.1
+        version: 3.0.1
     devDependencies:
       '@edge-runtime/cookies':
         specifier: 6.0.0
@@ -2176,8 +2176,8 @@ packages:
     resolution: {integrity: sha512-L0Orpi8qGpRG//Nd+H90vFB+3iHnue1zSSGmNOOCh1GLJ7rUKVwV2HvijphGQS2UmhUZewS9VgvxYIdgr+fG1A==}
     hasBin: true
 
-  ts-extras@3.0.0:
-    resolution: {integrity: sha512-n3A9eyRX5Ka84sLdAT/pQl7crCg2E9oMZkx3mrunqh1zDXuK5LXHFUG5VTaljbb0jAdOQVikP3WEU+W0vaJm/Q==}
+  ts-extras@3.0.1:
+    resolution: {integrity: sha512-TtrR7oFeR9d722psEdiBKdbBI8xjSUmyhRrdZY6fKph1QpgFVnTIEy9QuMcv/hpkdEr2Du9EmXXg38vsof/J7Q==}
     engines: {node: '>=22'}
 
   tslib@2.9.1:
@@ -3615,7 +3615,7 @@ snapshots:
 
   tree-kill@1.2.2: {}
 
-  ts-extras@3.0.0:
+  ts-extras@3.0.1:
     dependencies:
       type-fest: 6.0.3
 
