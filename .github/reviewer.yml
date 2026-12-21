@@ -1,0 +1,5 @@
+# simon-reviewer's settings for this repository, read from main.
+# The owner, members and collaborators are always reviewed; these bots too.
+drafts: true
+authors:
+  - renovate[bot]
