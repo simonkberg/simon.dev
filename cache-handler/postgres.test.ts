@@ -87,6 +87,9 @@ describe("postgresStore", () => {
     expect(await store.readTags(cursor)).toEqual(
       new Map([["a", { id: expect.any(Number), ...mergeTags(state, update) }]]),
     );
+    expect(client.transaction).toHaveBeenLastCalledWith(expect.anything(), {
+      lock: "cache-tags",
+    });
   });
 
   it("prunes expired entries each hour", async () => {

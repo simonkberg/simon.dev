@@ -2,7 +2,7 @@
 
 import { describe, expect, it, vi } from "vitest";
 
-import { query } from "@/lib/database";
+import { batch, query } from "@/lib/database";
 import { postgresBeforeEach, selectRows } from "@/mocks/postgres";
 
 import {
@@ -159,6 +159,9 @@ describe("remember", () => {
     expect(await recall({ category: "jokes", limit: 100 })).toHaveLength(
       MAX_PER_CATEGORY,
     );
+    expect(batch).toHaveBeenCalledWith(expect.anything(), {
+      lock: "memories/jokes",
+    });
   });
 });
 
@@ -257,6 +260,9 @@ describe("edit", () => {
     expect(await stored(4)).toEqual({
       category: "context",
       content: "this chat gets spam",
+    });
+    expect(batch).toHaveBeenCalledWith(expect.anything(), {
+      lock: "memories/context",
     });
   });
 

@@ -57,6 +57,9 @@ describe("toggleReaction", () => {
 
     expect(await toggleReaction("1", "👍", bob)).toBe("removed");
     expect(removeBotReaction).toHaveBeenCalledWith("1", "👍");
+    expect(batch).toHaveBeenLastCalledWith(expect.anything(), {
+      lock: "reactions/1/👍",
+    });
   });
 
   it("still removes the reaction when Discord fails to drop the mirror", async () => {

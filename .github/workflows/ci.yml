@@ -47,6 +47,8 @@ jobs:
           LAST_FM_API_KEY: ${{ secrets.LAST_FM_API_KEY }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          # The driver doesn't encrypt unless told to, and this crosses the internet.
+          PGSSLMODE: require
       - run: node .github/scripts/cache-env.ts
       # main's analyzer history replaces this build's, so the analyzer compares against it.
       - if: ${{ github.event_name == 'pull_request' }}

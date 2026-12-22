@@ -2,7 +2,7 @@
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { query } from "@/lib/database";
+import { batch, query } from "@/lib/database";
 import { log } from "@/lib/log";
 import {
   emptyResult,
@@ -61,6 +61,10 @@ describe("rateLimit", () => {
     expect(results.filter((result) => result.success)).toHaveLength(
       options.limit,
     );
+    // PGlite's one connection can't race, so only the lock shows it's safe.
+    expect(batch).toHaveBeenCalledWith(expect.anything(), {
+      lock: "rate_limits/a",
+    });
   });
 
   it("should reset from the oldest request of this key inside the window", async () => {

@@ -1,5 +1,4 @@
-// Loaded by Node itself, outside the app's bundle: by the cache handler and by database.ts,
-// which share its connections. It imports only modules that import nothing of the app's.
+// Loaded by Node, outside the bundle, so it imports only modules that import nothing of the app's.
 import { type Attributes, SpanKind } from "@opentelemetry/api";
 import postgres from "postgres";
 
@@ -25,10 +24,7 @@ export type Statement = { sql: string; args?: Value[] };
 export type Result = { rows: Row[]; rowsAffected: number };
 
 export type TransactionOptions = {
-  /**
-   * Transactions given the same lock run one after another: one can't see what another has
-   * yet to commit, so two could otherwise both count a row too few.
-   */
+  /** Runs those sharing a lock in turn, since none sees another's uncommitted rows. */
   lock?: string;
 };
 

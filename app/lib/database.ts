@@ -24,9 +24,7 @@ export type BatchResults<T extends readonly Statement[]> = {
     : QueryResult;
 };
 
-// Hidden from Turbopack: the driver reads process.env as a whole, which would cost every
-// cached function that queries its durable key. The standalone build has the file and the
-// driver only because cache-handler/index.ts imports them.
+// Hidden from Turbopack, to keep durable cache keys; cache-handler/index.ts has it shipped.
 async function connection() {
   const path = join(process.cwd(), "app/lib/postgres.ts");
   const { clientFromEnv }: typeof import("@/lib/postgres") = await import(
