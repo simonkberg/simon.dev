@@ -16,7 +16,7 @@
     "lint:fix": "bun lint:rules --fix && bun fmt",
     "lint:format": "bun fmt --check",
     "lint:rules": "bun lint",
-    "lint:types": "bun typegen && tsc --noEmit",
+    "lint:types": "bun typegen && bun check",
     "prepare": "husky && bun typegen",
     "start": "next start",
     "test": "bun test --parallel",

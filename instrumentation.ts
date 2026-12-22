@@ -7,6 +7,10 @@ export async function register() {
   }
 
   if (process.env["NEXT_RUNTIME"] === "nodejs") {
+    // Before any schema is made: the compiled server can only interpret the code zod generates.
+    const { config } = await import("zod");
+    config({ jitless: true });
+
     const { startBotSubscription } = await import("@/lib/discord/bot");
     const { watchOnline } = await import("@/lib/discord/online");
     const { refreshIpDenyList } = await import("@/lib/ipDenyList");

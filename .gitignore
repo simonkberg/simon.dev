@@ -10,7 +10,7 @@ next-env.d.ts
 .DS_Store
 .worktrees
 .env*.local
-tsconfig.tsbuildinfo
+*.tsbuildinfo
 coverage
 junit.xml
 docs/plans/
