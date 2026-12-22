@@ -30,7 +30,7 @@ bun dev
 # Run tests
 bun run test
 
-# Lint and format (tsc, bun lint and bun fmt)
+# Lint and format (bun check, bun lint and bun fmt)
 bun lint
 
 # Auto-fix lint and formatting issues

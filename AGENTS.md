@@ -14,7 +14,7 @@ Simon's personal site: Next.js 16 (App Router, Cache Components, React Compiler)
 
 ## Commands
 
-- `bun lint` (runs the script: tsc, `bun lint` and `bun fmt` in parallel; seconds) and `bun lint:fix`. `bun lint --no-script` is the linter alone. Both are configured in `bunfig.toml`.
+- `bun lint` (runs the script: `bun check`, `bun lint` and `bun fmt` in parallel; seconds) and `bun lint:fix`. `bun lint --no-script` is the linter alone. Both are configured in `bunfig.toml`.
 - `bun run test` (`bun:test`, a worker per core), or `bun test path/to/file.test.ts` for one file
 - `bun dev`, `bun run build` (needs every env var). `bun build` and `bun test` are Bun's own commands, not the scripts.
 
