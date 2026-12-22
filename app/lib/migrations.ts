@@ -84,8 +84,7 @@ export const MIGRATIONS: readonly string[] = [
   `CREATE INDEX commentary_version_written_at ON commentary (version, written_at)`,
 ];
 
-// Outside MIGRATIONS: the version list has to exist before it can run, and databases already
-// have locks from here.
+// Outside MIGRATIONS: the version list must exist first, and databases already have locks.
 export const BOOTSTRAP = [
   `CREATE TABLE IF NOT EXISTS locks (
     name TEXT PRIMARY KEY,
@@ -141,12 +140,10 @@ async function apply(version: number, sql: string): Promise<void> {
       },
       { sql },
     ]);
+    log.info({ version }, "Applied migration");
   } catch (err) {
-    const applied = await verifyApplied();
-    if (!applied.has(version)) throw err;
-    return;
+    if (!(await verifyApplied()).has(version)) throw err;
   }
-  log.info({ version }, "Applied migration");
 }
 
 export async function runMigrations(): Promise<void> {

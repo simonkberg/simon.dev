@@ -98,7 +98,7 @@ describe("runMigrations", () => {
 
   it("should not record a migration that fails", async () => {
     vi.mocked(query).mockImplementation(
-      failQuery(postgres(), String(MIGRATIONS[0]), { once: true }),
+      failQuery(postgres(), String(MIGRATIONS[0])),
     );
 
     await expect(runMigrations()).rejects.toThrow("boom");
