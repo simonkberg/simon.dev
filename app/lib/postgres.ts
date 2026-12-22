@@ -37,10 +37,7 @@ export type Client = {
     statements: readonly Statement[],
     options?: TransactionOptions,
   ): Promise<Result[]>;
-  /**
-   * Hears a channel's notifications from every replica, this one included, for as long as the
-   * process runs. Those sent while disconnected are lost, so `onListen` runs on each connect.
-   */
+  /** Runs `onListen` on each connect, since what is sent while disconnected is lost. */
   listen(
     channel: string,
     onNotify: (payload: string) => void,

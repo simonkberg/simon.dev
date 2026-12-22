@@ -95,6 +95,20 @@ describe("joinPresence", () => {
     );
   });
 
+  it("ignores other replicas while it has no streams", async () => {
+    joinPresence(alice, vi.fn())();
+    await settle();
+    vi.mocked(batch).mockClear();
+
+    await selectRows(
+      postgres(),
+      `SELECT pg_notify('presence', '"another replica"')`,
+    );
+    await settle();
+
+    expect(batch).not.toHaveBeenCalled();
+  });
+
   it("looks who is here again after listening resumes", async () => {
     const listener = vi.fn();
     joinPresence(alice, listener);

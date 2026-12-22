@@ -74,7 +74,7 @@ export async function batch<const T extends readonly Statement[]>(
   ) as BatchResults<T>;
 }
 
-/** Hears a channel's notifications for good; use it through `channel`, which parses them. */
+/** Use it through `channel`, which parses what it hears. */
 export async function listen(
   channel: string,
   onNotify: (payload: string) => void,

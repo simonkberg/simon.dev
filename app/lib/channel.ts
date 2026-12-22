@@ -4,17 +4,16 @@ import { z } from "zod";
 import { listen } from "@/lib/database";
 import { log } from "@/lib/log";
 
-/** A Postgres channel for telling every replica, the sender included, of a change. */
+/** Tells every replica, the sender included, of a change. */
 export function channel<T>(name: string, message: z.ZodType<T>) {
   return {
-    /** A statement that sends the message once its transaction commits. */
     notification: (sent: T) => ({
       sql: "SELECT pg_notify($1, $2)",
       args: [name, JSON.stringify(sent)],
       rows: z.unknown(),
     }),
 
-    /** Listens for good. What is sent while disconnected is lost, so `onListen` runs on each connect. */
+    /** Runs `onListen` on each connect, since what is sent while disconnected is lost. */
     listen(onMessage: (message: T) => void, onListen?: () => void): void {
       const onNotify = (payload: string) => {
         try {

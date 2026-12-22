@@ -145,23 +145,23 @@ export function createCacheHandler(store?: Store): CacheHandler {
     }
   }
 
-  // A change heard during a read may be too new for it, so another follows.
   function refresh(): Promise<void> {
-    refreshing ??= (async () => {
-      do {
-        tagsChanged = false;
-        await readTags();
-      } while (tagsChanged);
-    })().finally(() => {
+    if (refreshing) return refreshing;
+    if (tagsChanged) {
+      tagsChanged = false;
+      // Word from the store means it is back.
+      resumesAt.tagReads = 0;
+    }
+    refreshing = readTags().finally(() => {
       refreshing = undefined;
+      // Heard during the read, so maybe too new for it.
+      if (tagsChanged) void refresh();
     });
     return refreshing;
   }
 
   store?.watchTags(() => {
     tagsChanged = true;
-    // Word from the store means it is back.
-    resumesAt.tagReads = 0;
     void refresh();
   });
 
