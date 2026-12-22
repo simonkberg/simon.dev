@@ -10,9 +10,9 @@ import {
 // Railway records this name as the owner of the service; renaming it needs `railway config partials transfer`.
 export const partial = "simon.dev";
 
-// Railway's Postgres sets no public address of its own.
+// Railway's Postgres sets no public address of its own. Unquoted, a name with a dot resolves to nothing.
 const PUBLIC_URL =
-  "postgresql://${{simon.dev-db.PGUSER}}:${{simon.dev-db.PGPASSWORD}}@${{simon.dev-db.RAILWAY_TCP_PROXY_DOMAIN}}:${{simon.dev-db.RAILWAY_TCP_PROXY_PORT}}/${{simon.dev-db.PGDATABASE}}";
+  'postgresql://${{"simon.dev-db".PGUSER}}:${{"simon.dev-db".PGPASSWORD}}@${{"simon.dev-db".RAILWAY_TCP_PROXY_DOMAIN}}:${{"simon.dev-db".RAILWAY_TCP_PROXY_PORT}}/${{"simon.dev-db".PGDATABASE}}';
 
 export default defineRailway((ctx) => {
   const production = ctx.isEnvironment("production");
