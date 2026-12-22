@@ -3,6 +3,7 @@ import { type Attributes, SpanKind } from "@opentelemetry/api";
 import postgres from "postgres";
 
 import { environmentDatabase } from "./environmentDatabase.ts";
+import { log } from "./log.ts";
 import { inSpan } from "./tracing.ts";
 
 const TIMEOUT_SECONDS = 5;
@@ -10,6 +11,7 @@ const TIMEOUT_SECONDS = 5;
 const MAX_CONNECTIONS = 5;
 // Longer than the scrobble sync's minute, so its polls keep a connection warm for visitors.
 const IDLE_SECONDS = 5 * 60;
+const LISTEN_RETRY_MS = 5_000;
 
 export type Value =
   | string
@@ -35,6 +37,12 @@ export type Client = {
     statements: readonly Statement[],
     options?: TransactionOptions,
   ): Promise<Result[]>;
+  /** Runs `onListen` on each connect, since what is sent while disconnected is lost. */
+  listen(
+    channel: string,
+    onNotify: (payload: string) => void,
+    onListen?: () => void,
+  ): void;
 };
 
 // Held until the transaction ends.
@@ -106,6 +114,28 @@ export function connect(url: string): Client {
         const results = await sql.batch(queries);
         return results.slice(-statements.length).map(toResult);
       }),
+    listen(channel, onNotify, onListen) {
+      // Once per outage, since the driver reports each attempt.
+      let failing = false;
+      const failed = (err: unknown) => {
+        if (!failing) log.warn({ err, channel }, "Not listening to Postgres");
+        failing = true;
+      };
+      const listening = () => {
+        failing = false;
+        onListen?.();
+      };
+      const start = () => {
+        sql
+          .listen(channel, onNotify, listening, failed)
+          // The driver reconnects by itself only once a first connection has worked.
+          .catch((err: unknown) => {
+            failed(err);
+            setTimeout(start, LISTEN_RETRY_MS).unref();
+          });
+      };
+      start();
+    },
   };
 }
 

@@ -32,6 +32,13 @@ function clearCalls(): void {
 // A replica of its own, sharing the store.
 const replica = () => createCacheHandler(store);
 
+// One whose store can tell it that tags changed.
+function watchingReplica() {
+  const cache = replica();
+  const [, changed] = client.listen.mock.lastCall!;
+  return { cache, changed: () => changed("") };
+}
+
 // Tag writes go out in the background, after updateTags returns.
 async function tagsWritten(): Promise<void> {
   await new Promise((resolve) => setImmediate(resolve));
@@ -356,11 +363,11 @@ describe("createCacheHandler", () => {
       expect(await cache.get("k", [])).toBeUndefined();
     });
 
-    it("refreshes in the background, at most once a second, once it has read the tags", async () => {
+    it("refreshes in the background, at most every 30 seconds, once it has read the tags", async () => {
       const cache = replica();
       await cache.set("k", entry("hello", { tags: ["a"] }));
       await cache.refreshTags();
-      vi.advanceTimersByTime(1000);
+      vi.advanceTimersByTime(30_000);
       await replica().updateTags(["a"]);
       await tagsWritten();
       clearCalls();
@@ -373,6 +380,63 @@ describe("createCacheHandler", () => {
       });
       await cache.refreshTags();
       expect(client.query).toHaveBeenCalledOnce();
+    });
+
+    it("reads tags as soon as the store says they changed", async () => {
+      const { cache, changed } = watchingReplica();
+      await cache.set("k", entry("hello", { tags: ["a"] }));
+      await cache.refreshTags();
+      vi.advanceTimersByTime(1000);
+      await replica().updateTags(["a"]);
+      await tagsWritten();
+
+      changed();
+
+      await vi.waitFor(async () => {
+        expect(await cache.get("k", [])).toBeUndefined();
+      });
+    });
+
+    it("reads tags again after a change heard during a read", async () => {
+      const { changed } = watchingReplica();
+
+      changed();
+      changed();
+
+      await vi.waitFor(() => expect(client.query).toHaveBeenCalledTimes(2));
+    });
+
+    it("reads tags at once when the store says they changed, though reads back off", async () => {
+      const { cache, changed } = watchingReplica();
+      await cache.set("k", entry("hello", { tags: ["a"] }));
+      vi.advanceTimersByTime(1000);
+      client.fail("SELECT tag");
+      await cache.refreshTags();
+      client.fail(undefined);
+      await replica().updateTags(["a"]);
+      await tagsWritten();
+
+      changed();
+
+      await vi.waitFor(async () => {
+        expect(await cache.get("k", [])).toBeUndefined();
+      });
+    });
+
+    it("reads tags again after a change heard during a read that fails", async () => {
+      const { cache, changed } = watchingReplica();
+      await cache.set("k", entry("hello", { tags: ["a"] }));
+      vi.advanceTimersByTime(1000);
+      await replica().updateTags(["a"]);
+      await tagsWritten();
+      client.query.mockRejectedValueOnce(new Error("boom"));
+
+      changed();
+      changed();
+
+      await vi.waitFor(async () => {
+        expect(await cache.get("k", [])).toBeUndefined();
+      });
     });
 
     it("keeps reading entries while tags back off", async () => {

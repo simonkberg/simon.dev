@@ -73,3 +73,13 @@ export async function batch<const T extends readonly Statement[]>(
     parseResult(results[index]!, statement),
   ) as BatchResults<T>;
 }
+
+/** Use it through `channel`, which parses what it hears. */
+export async function listen(
+  channel: string,
+  onNotify: (payload: string) => void,
+  onListen?: () => void,
+): Promise<void> {
+  const client = await connection();
+  client.listen(channel, onNotify, onListen);
+}

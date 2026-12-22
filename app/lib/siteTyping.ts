@@ -1,118 +1,68 @@
 import "server-only";
 import { z } from "zod";
 
-import { batch, type Statement } from "@/lib/database";
+import { channel } from "@/lib/channel";
+import { query } from "@/lib/database";
+import { ExpiringNames } from "@/lib/ExpiringNames";
 import { getGlobal } from "@/lib/global";
 import { log } from "@/lib/log";
 import { LruMap } from "@/lib/LruMap";
 import type { Username } from "@/lib/session";
-import { untraced } from "@/lib/tracing";
 
 // The input pings every 2s while its text changes, so a typist outlasts one late ping.
 const TYPING_MS = 4_000;
-// Each replica reads who is typing this often while it has streams.
-const POLL_MS = 1_000;
 // Kept in memory rather than with rateLimit, which would cost a write per ping.
 const PING_MIN_MS = 1_000;
+
+const typingChannel = channel(
+  "site_typing",
+  z.object({ username: z.string(), typing: z.boolean() }),
+);
 
 type Listener = (typing: readonly string[]) => void;
 
 type SiteTyping = {
   listeners: Set<Listener>;
-  typing: readonly string[];
+  typists: ExpiringNames;
   pinged: LruMap<string, number>;
-  timer?: NodeJS.Timeout;
-  reads: number;
-  shown: number;
-  reading: boolean;
-  failing: boolean;
 };
 
+// Kept only in memory, each replica hearing every ping: a typist is gone in seconds anyway.
 const siteTyping = () =>
-  getGlobal<SiteTyping>("site-typing", () => ({
-    listeners: new Set(),
-    typing: [],
-    pinged: new LruMap(1000),
-    reads: 0,
-    shown: 0,
-    reading: false,
-    failing: false,
-  }));
+  getGlobal<SiteTyping>("site-typing", () => {
+    const listeners = new Set<Listener>();
+    const typists = new ExpiringNames(TYPING_MS);
+    const publish = () => {
+      const names = typists.names();
+      for (const listener of listeners) listener(names);
+    };
+    typingChannel.listen(({ username, typing }) => {
+      if (typing) typists.add(username, publish);
+      else typists.delete(username, publish);
+    });
+    return { listeners, typists, pinged: new LruMap(1000) };
+  });
 
-const typistSchema = z
-  .object({ username: z.string() })
-  .transform(({ username }) => username);
-
-// Runs the writes, if any, and reads who is typing after them in the same transaction.
-async function read(
-  state: SiteTyping,
-  writes: Statement[] = [],
-): Promise<void> {
-  const seq = ++state.reads;
-  const results = await batch([
-    ...writes,
-    {
-      sql: "SELECT username FROM typing WHERE until > $1 ORDER BY username",
-      args: [Date.now()],
-      rows: typistSchema,
-    },
-  ]);
-  const typing = results.at(-1)!.rows;
-  // Reads overlap between polls, pings and posts, so an older one mustn't undo a newer.
-  if (state.listeners.size === 0 || seq < state.shown) return;
-  state.shown = seq;
-  if (typing.join("\n") === state.typing.join("\n")) return;
-  state.typing = typing;
-  for (const listener of state.listeners) listener(typing);
-}
-
-// A poll still out when the next is due is let finish rather than raced.
-async function poll(state: SiteTyping): Promise<void> {
-  if (state.reading) return;
-  state.reading = true;
-  try {
-    await untraced(() => read(state));
-    state.failing = false;
-  } catch (err) {
-    // Once per outage, since this runs every second.
-    if (!state.failing) log.warn({ err }, "Failed to read who is typing");
-    state.failing = true;
-  } finally {
-    state.reading = false;
-  }
-}
-
-/** Marks `username` as typing for a few seconds, and tells this replica's streams at once. */
+/** Marks `username` as typing for a few seconds, on every replica. */
 export async function setTyping(username: Username): Promise<void> {
-  const state = siteTyping();
+  const { pinged } = siteTyping();
   const now = Date.now();
-  if (now - (state.pinged.get(username) ?? 0) < PING_MIN_MS) return;
-  state.pinged.set(username, now);
+  if (now - (pinged.get(username) ?? 0) < PING_MIN_MS) return;
+  pinged.set(username, now);
   try {
-    await read(state, [
-      // Pruned here rather than by the polls, so those stay reads.
-      { sql: "DELETE FROM typing WHERE until <= $1", args: [now] },
-      {
-        sql: `INSERT INTO typing (username, until) VALUES ($1, $2)
-              ON CONFLICT (username) DO UPDATE SET until = excluded.until`,
-        args: [username, now + TYPING_MS],
-      },
-    ]);
+    await query(typingChannel.notification({ username, typing: true }));
   } catch (err) {
     // So the next ping retries rather than being throttled.
-    state.pinged.delete(username);
+    pinged.delete(username);
     throw err;
   }
 }
 
 /** Ends `username`'s typing, as their post lands. Never throws, since the post matters more. */
 export async function stopTyping(username: Username): Promise<void> {
-  const state = siteTyping();
-  state.pinged.delete(username);
+  siteTyping().pinged.delete(username);
   try {
-    await read(state, [
-      { sql: "DELETE FROM typing WHERE username = $1", args: [username] },
-    ]);
+    await query(typingChannel.notification({ username, typing: false }));
   } catch (err) {
     log.warn({ err }, "Failed to stop typing");
   }
@@ -120,18 +70,8 @@ export async function stopTyping(username: Username): Promise<void> {
 
 /** Tells `listener` which site visitors are typing now and on every change. */
 export function subscribeToSiteTyping(listener: Listener): () => void {
-  const state = siteTyping();
-  state.listeners.add(listener);
-  listener(state.typing);
-  if (!state.timer) {
-    void poll(state);
-    state.timer = setInterval(() => void poll(state), POLL_MS).unref();
-  }
-  return () => {
-    state.listeners.delete(listener);
-    if (state.listeners.size > 0) return;
-    clearInterval(state.timer);
-    state.timer = undefined;
-    state.typing = [];
-  };
+  const { listeners, typists } = siteTyping();
+  listeners.add(listener);
+  listener(typists.names());
+  return () => listeners.delete(listener);
 }

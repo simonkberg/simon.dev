@@ -11,6 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { resetPostgres } from "@/mocks/postgres";
 
+import { log } from "./log";
 import { type Client, connect } from "./postgres";
 
 const exporter = new InMemorySpanExporter();
@@ -18,18 +19,23 @@ const exporter = new InMemorySpanExporter();
 let server: PGLiteSocketServer;
 let client: Client;
 
+async function startServer(port = 0): Promise<PGLiteSocketServer> {
+  const started = new PGLiteSocketServer({
+    db: await resetPostgres(["CREATE TABLE t (n BIGINT UNIQUE)"]),
+    port,
+    maxConnections: 10,
+  });
+  await started.start();
+  return started;
+}
+
 beforeEach(async () => {
   trace.setGlobalTracerProvider(
     new BasicTracerProvider({
       spanProcessors: [new SimpleSpanProcessor(exporter)],
     }),
   );
-  server = new PGLiteSocketServer({
-    db: await resetPostgres(["CREATE TABLE t (n BIGINT UNIQUE)"]),
-    port: 0,
-    maxConnections: 10,
-  });
-  await server.start();
+  server = await startServer();
   client = connect(`postgresql://postgres@${server.getServerConn()}/postgres`);
 });
 
@@ -98,6 +104,30 @@ describe("transaction", () => {
     ).rejects.toThrow("duplicate key");
 
     expect((await client.query({ sql: "SELECT n FROM t" })).rows).toEqual([]);
+  });
+});
+
+// Only the connecting: the in-process server doesn't pass notifications between connections.
+describe("listen", () => {
+  it("keeps trying while the server is away, warning once", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout"] });
+    const port = Number(server.getServerConn().split(":").at(-1));
+    await server.stop();
+    const onListen = vi.fn();
+    client.listen("news", vi.fn(), onListen);
+    await vi.waitFor(() => expect(log.warn).toHaveBeenCalled());
+    await vi.advanceTimersByTimeAsync(5_000);
+
+    server = await startServer(port);
+    await vi.waitFor(async () => {
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(onListen).toHaveBeenCalled();
+    });
+
+    expect(log.warn).toHaveBeenCalledExactlyOnceWith(
+      { err: expect.any(Error), channel: "news" },
+      "Not listening to Postgres",
+    );
   });
 });
 

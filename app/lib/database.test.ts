@@ -5,7 +5,7 @@ import { z } from "zod";
 
 import { postgresClient, resetPostgres } from "@/mocks/postgres";
 
-import { batch, query } from "./database";
+import { batch, listen, query } from "./database";
 import { type Client, clientFromEnv } from "./postgres";
 
 vi.mock(import("./postgres"), async (importOriginal) => ({
@@ -92,4 +92,15 @@ describe("batch", () => {
 
     expect(await count()).toBe(0);
   });
+});
+
+it("listen should hear a channel once it is listening", async () => {
+  const onNotify = vi.fn();
+  await new Promise<void>((resolve, reject) => {
+    listen("news", onNotify, resolve).catch(reject);
+  });
+
+  await client.query({ sql: "SELECT pg_notify('news', 'hello')" });
+
+  expect(onNotify).toHaveBeenCalledExactlyOnceWith("hello");
 });

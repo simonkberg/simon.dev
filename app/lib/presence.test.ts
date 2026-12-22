@@ -2,7 +2,7 @@
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { batch, query } from "@/lib/database";
+import { batch, listen, query } from "@/lib/database";
 import { log } from "@/lib/log";
 import type { Username } from "@/lib/session";
 import { failQuery, postgresBeforeEach, selectRows } from "@/mocks/postgres";
@@ -79,16 +79,90 @@ describe("joinPresence", () => {
     expect(first.mock.calls).toEqual([[[]], [["alice"]], [["alice", "bob"]]]);
   });
 
+  it("hears at once of someone joining or leaving on another replica", async () => {
+    const listener = vi.fn();
+    joinPresence(alice, listener);
+    await settle();
+
+    await seenElsewhere(bob);
+    await selectRows(
+      postgres(),
+      `SELECT pg_notify('presence', '"another replica"')`,
+    );
+
+    await vi.waitFor(() =>
+      expect(listener).toHaveBeenLastCalledWith(["alice", "bob"]),
+    );
+  });
+
+  it("ignores other replicas while it has no streams", async () => {
+    joinPresence(alice, vi.fn())();
+    await settle();
+    vi.mocked(batch).mockClear();
+
+    await selectRows(
+      postgres(),
+      `SELECT pg_notify('presence', '"another replica"')`,
+    );
+    await settle();
+
+    expect(batch).not.toHaveBeenCalled();
+  });
+
+  it("looks who is here again after listening resumes", async () => {
+    const listener = vi.fn();
+    joinPresence(alice, listener);
+    await settle();
+    await seenElsewhere(bob);
+    const [, , onListen] = vi.mocked(listen).mock.lastCall!;
+
+    onListen?.();
+    await settle();
+
+    expect(listener).toHaveBeenLastCalledWith(["alice", "bob"]);
+  });
+
+  it("notifies the others when a stream comes or goes, and not on each heartbeat", async () => {
+    const heard = vi.fn();
+    await listen("presence", heard);
+    const leave = joinPresence(alice, vi.fn());
+    await settle();
+    await heartbeat();
+    expect(heard).toHaveBeenCalledOnce();
+
+    leave();
+    await settle();
+
+    expect(heard).toHaveBeenCalledTimes(2);
+  });
+
+  it("notifies the others of a change once a failed heartbeat goes through", async () => {
+    const heard = vi.fn();
+    await listen("presence", heard);
+    vi.mocked(query).mockImplementation(
+      failQuery(postgres(), "SELECT DISTINCT"),
+    );
+    joinPresence(alice, vi.fn());
+    await settle();
+    expect(heard).not.toHaveBeenCalled();
+
+    vi.mocked(query).mockImplementation(postgres());
+    await heartbeat();
+
+    expect(heard).toHaveBeenCalledOnce();
+  });
+
   it("tells a stream without a name who is here without writing anything", async () => {
     joinPresence(alice, vi.fn());
     await settle();
+    vi.mocked(batch).mockClear();
     const listener = vi.fn();
 
     joinPresence(undefined, listener);
     await settle();
 
     expect(listener).toHaveBeenCalledExactlyOnceWith(["alice"]);
-    expect(batch).toHaveBeenCalledOnce();
+    expect(batch).not.toHaveBeenCalled();
   });
 
   it("keeps its own streams and drops one whose heartbeats stopped", async () => {

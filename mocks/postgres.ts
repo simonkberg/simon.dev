@@ -2,18 +2,27 @@ import { PGlite } from "@electric-sql/pglite";
 import { beforeEach, vi } from "vitest";
 import { z } from "zod";
 
-import type { batch, BatchResults, query, QueryResult } from "@/lib/database";
+import type {
+  batch,
+  BatchResults,
+  listen,
+  query,
+  QueryResult,
+} from "@/lib/database";
 import type { Client, Row, Value } from "@/lib/postgres";
 
 export const emptyResult: QueryResult = { rows: [], rowsAffected: 0 };
 
 let postgres: PGlite | undefined;
+let stopListening: (() => Promise<void>)[] = [];
 
 /** An empty Postgres running in this process. One serves a whole test file, since each takes a second to start. */
 export async function resetPostgres(
   setup: readonly string[] = [],
 ): Promise<PGlite> {
   postgres ??= await PGlite.create();
+  await Promise.all(stopListening.map((stop) => stop()));
+  stopListening = [];
   await postgres.exec(
     ["DROP SCHEMA public CASCADE", "CREATE SCHEMA public", ...setup].join(";"),
   );
@@ -24,6 +33,18 @@ const run = async (db: Pick<PGlite, "query">, sql: string, args?: Value[]) => {
   const { rows, affectedRows = 0 } = await db.query<Row>(sql, args);
   return { rows, rowsAffected: affectedRows };
 };
+
+function listenOn(
+  db: PGlite,
+  channel: string,
+  onNotify: (payload: string) => void,
+  onListen?: () => void,
+): void {
+  void db.listen(channel, onNotify).then((stop) => {
+    stopListening.push(() => stop());
+    onListen?.();
+  });
+}
 
 /** The client postgres.ts makes, over an in-process database, so tests exercise the real SQL. */
 export const postgresClient = (db: PGlite): Client => ({
@@ -36,6 +57,7 @@ export const postgresClient = (db: PGlite): Client => ({
       }
       return results;
     }),
+  listen: (...args) => listenOn(db, ...args),
 });
 
 async function createQuery(db: PGlite): Promise<typeof query> {
@@ -84,10 +106,20 @@ export function failQuery(
 }
 
 // The database as a mock module: `batch` runs through `query`, so give `query` an implementation.
-export function mockDatabase(): { query: typeof query; batch: typeof batch } {
+export function mockDatabase(): {
+  query: typeof query;
+  batch: typeof batch;
+  listen: typeof listen;
+} {
   // A mock's call signature drops the generics, though it runs the same function.
   const query = vi.fn() as typeof import("@/lib/database").query;
-  return { query, batch: vi.fn(queryBatch(query)) as typeof batch };
+  return {
+    query,
+    batch: vi.fn(queryBatch(query)) as typeof batch,
+    listen: vi.fn<typeof listen>(async (...args) =>
+      listenOn(postgres!, ...args),
+    ),
+  };
 }
 
 // Goes through the given query, so failures a test injects there reach batches too.
@@ -132,6 +164,8 @@ export function spiedClient(db: PGlite) {
       check(statements);
       return client.transaction(statements);
     }),
+    // Quiet unless a test calls back, so what each reads doesn't hang on timing.
+    listen: vi.fn<Client["listen"]>(),
     fail(prefix: string | undefined) {
       failing = prefix;
     },
