@@ -1,7 +1,8 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "bun:test";
 
-import type { ScrobbleCount, BucketTopArtist } from "@/actions/listening";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
+
+import type { BucketTopArtist, ScrobbleCount } from "@/actions/listening";
 
 import { ScrobbleChart } from "./ScrobbleChart";
 

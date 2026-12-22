@@ -1,6 +1,7 @@
+import { beforeEach, describe, expect, it, vi } from "bun:test";
+
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { useParams } from "next/navigation";
-import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { BucketTopArtist, ScrobbleCount } from "@/actions/listening";
 import { type Day, monthOf } from "@/lib/dates";

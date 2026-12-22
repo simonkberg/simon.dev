@@ -1,6 +1,7 @@
+import { beforeEach, describe, expect, it, vi } from "bun:test";
+
 import { act, render, screen } from "@testing-library/react";
 import { renderToString } from "react-dom/server";
-import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { AnimatedNumber } from "./AnimatedNumber";
 
@@ -73,7 +74,7 @@ describe("AnimatedNumber", () => {
       nextFrame();
 
       // Only a count with its own grow restarts and holds its number.
-      expect(restart.mock.calls).toEqual(restarts);
+      expect(restart.mock.calls).toEqual<unknown>(restarts);
       expect(count).toHaveTextContent("150");
     },
   );

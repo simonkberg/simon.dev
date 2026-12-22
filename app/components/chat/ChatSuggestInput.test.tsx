@@ -1,8 +1,9 @@
+import { beforeEach, describe, expect, it, vi } from "bun:test";
+
 import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { useReducer, useRef } from "react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { type EmojiShortcodes, REACTION_EMOJI } from "@/lib/emoji";
 import { setPreference, variantPreference } from "@/lib/preferences";

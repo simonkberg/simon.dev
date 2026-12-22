@@ -1,5 +1,5 @@
 import "server-only";
-// The `md` name is what marks `SYSTEM_PROMPT` as Markdown for Oxfmt; renaming
+// The `md` name is what marks `SYSTEM_PROMPT` as Markdown for `bun fmt`; renaming
 // it silently stops the prompt being wrapped.
 import md from "string-dedent";
 import { z } from "zod";
@@ -17,8 +17,8 @@ import { type Filters, playCounts, plays, top } from "@/lib/listeningQuery";
 import { log } from "@/lib/log";
 import {
   buildMemoryContext,
-  chatCategories,
   categorySchema,
+  chatCategories,
   contentSchema,
   describeCoreCategories,
   describeMiss,

@@ -16,8 +16,7 @@ interface Toast {
 }
 
 type ToastAction =
-  | { type: "result"; result: ChatToastProps["result"] }
-  | { type: "close" };
+  { type: "result"; result: ChatToastProps["result"] } | { type: "close" };
 
 function toast(state: Toast, action: ToastAction): Toast {
   switch (action.type) {

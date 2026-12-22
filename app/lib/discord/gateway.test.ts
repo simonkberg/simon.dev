@@ -1,7 +1,8 @@
 // @vitest-environment node
 
+import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
+
 import { type WebSocketLink, ws } from "msw";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 
 import { log } from "@/lib/log";

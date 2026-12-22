@@ -1,6 +1,7 @@
+import { beforeEach, describe, expect, it, vi } from "bun:test";
+
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { config } from "@/config";
 

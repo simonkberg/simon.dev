@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "bun:test";
 
 import { isBanned } from "@/lib/bans";
 import { isDeniedRequest } from "@/lib/ipDenyList";

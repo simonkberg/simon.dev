@@ -7,8 +7,7 @@ import { log } from "@/lib/log";
 import { LruMap } from "@/lib/LruMap";
 
 type RateLimitResult =
-  | { success: true }
-  | { success: false; retryAfterSeconds: number };
+  { success: true } | { success: false; retryAfterSeconds: number };
 
 const KEY = "rate-limit-blocked";
 

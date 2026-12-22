@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "bun:test";
 
 import { log } from "@/lib/log";
 import { message, reaction } from "@/mocks/discord";
@@ -115,8 +115,7 @@ function react(
     messageId = "1",
     emoji = SMILE as Emoji,
     member = { user: { username: userId } } as
-      | ReactionAdd["d"]["member"]
-      | null,
+      ReactionAdd["d"]["member"] | null,
   } = {},
 ): ChannelEvent {
   const d = {

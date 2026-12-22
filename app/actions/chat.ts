@@ -27,8 +27,7 @@ import { stopTyping } from "@/lib/siteTyping";
 const MAX_MESSAGE_LENGTH = 500;
 
 export type ChatHistoryResult =
-  | { status: "ok"; messages: Message[] }
-  | { status: "error"; error: string };
+  { status: "ok"; messages: Message[] } | { status: "error"; error: string };
 
 export async function getChatHistory(): Promise<ChatHistoryResult> {
   return getChatHistoryAt(getChannelRevision());
@@ -87,9 +86,7 @@ export async function dismissChatTip() {
 }
 
 export type PostChatMessageResult =
-  | { status: "initial" }
-  | { status: "ok" }
-  | { status: "error"; error: string };
+  { status: "initial" } | { status: "ok" } | { status: "error"; error: string };
 
 export async function postChatMessage(
   formData: FormData,
@@ -150,8 +147,7 @@ const REACTION_RATE_LIMIT = { limit: 30, windowMs: 60_000 };
 const MAX_REACTIONS_CODE = 30010;
 
 export type ReactToChatMessageResult =
-  | { status: "ok" }
-  | { status: "error"; error: string };
+  { status: "ok" } | { status: "error"; error: string };
 
 export async function reactToChatMessage(
   messageId: string,

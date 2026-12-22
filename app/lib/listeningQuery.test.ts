@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "bun:test";
 
 import { query } from "@/lib/database";
 import { MIGRATIONS } from "@/lib/migrations";
@@ -66,7 +66,7 @@ describe("plays", () => {
   ])("should keep plays whose loved is $loved", async ({ loved, names }) => {
     const { plays: found } = await plays({ loved }, "newest", 5);
 
-    expect(found.map(({ name }) => name)).toEqual(names);
+    expect(found.map(({ name }) => name)).toEqual<unknown>(names);
   });
 
   it("should match LIKE's wildcards as text", async () => {

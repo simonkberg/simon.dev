@@ -1,6 +1,7 @@
+import { beforeEach, describe, expect, it, vi } from "bun:test";
+
 import { http, HttpResponse } from "msw";
 import { cacheLife } from "next/cache";
-import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { config } from "@/config";
 import { log } from "@/lib/log";
@@ -139,9 +140,9 @@ describe("inlineCover", () => {
     await expect(inlineCover(cover, 1)).resolves.toBe(
       "data:image/png;base64,AQID",
     );
-    expect(requests.map(({ url }) => url.replace(origin, ""))).toEqual([
-      coverUrls(cover, 1)[0],
-    ]);
+    expect(requests.map(({ url }) => url.replace(origin, ""))).toEqual<unknown>(
+      [coverUrls(cover, 1)[0]],
+    );
     expect(requests[0]?.headers.get("accept")).toBe("image/jpeg,image/png");
     expect(cacheLife).toHaveBeenCalledWith("hours");
   });

@@ -1,5 +1,6 @@
+import { describe, expect, it } from "bun:test";
+
 import { act, render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
 
 import type { Memory } from "@/lib/memory";
 

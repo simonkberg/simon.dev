@@ -1,5 +1,7 @@
 // @vitest-environment node
 
+import { afterEach, beforeEach, describe, expect, it, vi } from "bun:test";
+
 import { PGLiteSocketServer } from "@electric-sql/pglite-socket";
 import { context, trace } from "@opentelemetry/api";
 import {
@@ -7,7 +9,6 @@ import {
   InMemorySpanExporter,
   SimpleSpanProcessor,
 } from "@opentelemetry/sdk-trace-base";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { resetPostgres } from "@/mocks/postgres";
 

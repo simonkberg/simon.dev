@@ -1,1 +1,5 @@
-lint-staged
+# Lint first, so what it fixes gets formatted.
+bun lint --no-script --staged --fix
+bun fmt --staged
+bun run test --changed
+bun lint:types

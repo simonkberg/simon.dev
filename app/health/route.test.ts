@@ -1,5 +1,6 @@
+import { describe, expect, it, vi } from "bun:test";
+
 import { connection } from "next/server";
-import { describe, expect, it, vi } from "vitest";
 
 import { getPendingStages } from "@/lib/readiness";
 

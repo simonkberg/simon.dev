@@ -1,10 +1,25 @@
-import "@testing-library/jest-dom/vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, vi } from "bun:test";
+
+import "@testing-library/jest-dom";
+import type { TestingLibraryMatchers } from "@testing-library/jest-dom/matchers";
 import { cleanup, configure } from "@testing-library/react";
-import { afterAll, afterEach, beforeAll, beforeEach, vi } from "vitest";
+import type { DetachedWindowAPI } from "happy-dom";
 
 import { resetGlobals } from "@/lib/global";
 import { levels, log } from "@/lib/log";
+import { mockEnv } from "@/mocks/env";
 import { server } from "@/mocks/node";
+
+declare module "bun:test" {
+  interface Matchers<T> extends TestingLibraryMatchers<unknown, T> {}
+}
+
+Object.assign(process.env, mockEnv);
+
+if ("happyDOM" in globalThis) {
+  const { settings } = window["happyDOM"] as DetachedWindowAPI;
+  settings.handleDisabledFileLoadingAsSuccess = true;
+}
 
 configure({ reactStrictMode: true });
 
@@ -30,7 +45,7 @@ if (
 vi.mock(import("server-only"), () => ({}));
 
 beforeAll(() => {
-  server.listen({ onUnhandledFrame: "error" });
+  server.enable();
 });
 
 beforeEach(() => {
@@ -63,5 +78,5 @@ afterEach(() => {
 });
 
 afterAll(() => {
-  server.close();
+  server.disable();
 });

@@ -1,3 +1,5 @@
+import { beforeEach, describe, expect, it, vi } from "bun:test";
+
 import {
   act,
   fireEvent,
@@ -8,7 +10,6 @@ import {
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
-import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Reaction } from "@/lib/discord/api";
 import { REACTION_EMOJI, SKIN_TONES } from "@/lib/emoji";

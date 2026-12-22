@@ -1,3 +1,5 @@
+import { vi } from "bun:test";
+
 import {
   AppRouterContext,
   type AppRouterInstance,
@@ -5,7 +7,6 @@ import {
 import { RouterContext } from "next/dist/shared/lib/router-context.shared-runtime";
 import type { NextRouter } from "next/router";
 import { type PropsWithChildren, use, useEffect, useReducer } from "react";
-import { vi } from "vitest";
 
 const Loading = ({ page }: { page: Promise<void> }) => {
   use(page);

@@ -7,8 +7,8 @@ import { getGlobal } from "@/lib/global";
 import { log } from "@/lib/log";
 
 import {
-  type ChannelEvent,
   CHANNEL_EVENTS,
+  type ChannelEvent,
   ChannelEventSchema,
   type GuildCreate,
   GuildCreateSchema,

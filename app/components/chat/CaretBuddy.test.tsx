@@ -1,5 +1,6 @@
+import { beforeEach, describe, expect, it, vi } from "bun:test";
+
 import { act, render, screen } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { CaretBuddy } from "./CaretBuddy";
 

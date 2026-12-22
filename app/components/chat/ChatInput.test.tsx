@@ -1,6 +1,7 @@
+import { beforeEach, describe, expect, it, onTestFinished, vi } from "bun:test";
+
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { postChatMessage, type PostChatMessageResult } from "@/actions/chat";
 import { forgetMe, type ForgetMeResult } from "@/actions/simonBot";

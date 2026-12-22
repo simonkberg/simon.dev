@@ -1,6 +1,7 @@
+import { describe, expect, it, vi } from "bun:test";
+
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import { use } from "react";
-import { describe, expect, it, vi } from "vitest";
 
 import { type ChatHistoryResult, getChatHistory } from "@/actions/chat";
 import {

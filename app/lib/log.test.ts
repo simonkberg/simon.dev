@@ -1,8 +1,7 @@
 // @vitest-environment node
 
+import { describe, expect, it, vi } from "bun:test";
 import { stripVTControlCharacters } from "node:util";
-
-import { describe, expect, it, vi } from "vitest";
 
 import { bridgeConsole, createLogger, type Level, levelFrom, log } from "./log";
 

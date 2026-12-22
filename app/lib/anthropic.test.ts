@@ -1,5 +1,6 @@
+import { beforeEach, describe, expect, it, vi } from "bun:test";
+
 import { http, HttpResponse } from "msw";
-import { beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 
 import { recordPost } from "@/lib/bans";
@@ -23,7 +24,7 @@ import {
 } from "@/lib/memory";
 import { MIGRATIONS } from "@/lib/migrations";
 import { addReaction } from "@/lib/reactions";
-import { type RecentTrack, recentPlays } from "@/lib/scrobbles";
+import { recentPlays, type RecentTrack } from "@/lib/scrobbles";
 import type { Username } from "@/lib/session";
 import { sleep } from "@/lib/sleep";
 import { getStats } from "@/lib/wakaTime";
@@ -110,7 +111,7 @@ function conversation(author: string, text: string): string {
   return `<conversation today="Sunday 2026-10-25">\n<message author="${author}">${text}</message>\n</conversation>`;
 }
 
-function reply(content: unknown[], stop_reason = "end_turn") {
+function reply(content: readonly unknown[], stop_reason = "end_turn") {
   return HttpResponse.json({ content, stop_reason });
 }
 
@@ -433,7 +434,7 @@ describe("createMessage", () => {
   });
 
   it("should retry a connection dropped mid-body", async () => {
-    // Node's body read rejects with this; happy-dom's would wrap it in an EncodingError.
+    // A real body read rejects like this; happy-dom's would wrap it in an EncodingError.
     vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
       Object.assign(new Response(), {
         json: () => Promise.reject(new TypeError("terminated")),
@@ -592,7 +593,7 @@ describe("createMessage", () => {
 
     expect(await ask()).toEqual(["let me check...", "mostly typescript!"]);
     expect(requests).toHaveLength(2);
-    expect(requests[1]?.messages).toEqual([
+    expect(requests[1]?.messages).toEqual<unknown>([
       { role: "user", content: conversation(TEST_USERNAME, "Test") },
       { role: "assistant", content: [thinking, text("let me check..."), use] },
       {
@@ -638,7 +639,7 @@ describe("createMessage", () => {
       expect.objectContaining({ type: "tool_result" }),
       expect.objectContaining({ type: "tool_result" }),
     ]);
-    expect(lastBlocks[4]).toEqual({
+    expect(lastBlocks[4]).toEqual<unknown>({
       type: "text",
       text: expect.stringContaining("Tools are off"),
     });
@@ -725,7 +726,7 @@ describe("createMessage", () => {
       );
 
       expect(await ask()).toEqual(["handled"]);
-      expect(requests[1]?.messages.at(-1)).toEqual({
+      expect(requests[1]?.messages.at(-1)).toEqual<unknown>({
         role: "user",
         content: [
           { type: "tool_result", tool_use_id: "tool_1", content: result },
@@ -761,7 +762,7 @@ describe("createMessage", () => {
     );
 
     expect(await ask()).toEqual(["got both results"]);
-    expect(requests[1]?.messages.at(-1)?.content).toEqual([
+    expect(requests[1]?.messages.at(-1)?.content).toEqual<unknown>([
       {
         type: "tool_result",
         tool_use_id: "tool_1",

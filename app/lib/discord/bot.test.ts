@@ -1,6 +1,6 @@
 // @vitest-environment node
 
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "bun:test";
 
 import { createMessage as createAnthropicMessage } from "@/lib/anthropic";
 import { query } from "@/lib/database";

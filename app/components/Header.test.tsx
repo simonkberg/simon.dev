@@ -1,5 +1,6 @@
+import { describe, expect, it } from "bun:test";
+
 import { render, screen, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
 
 import { config } from "@/config";
 

@@ -1,5 +1,6 @@
+import { beforeEach, describe, expect, it, vi } from "bun:test";
+
 import { cacheLife, cacheTag, refresh, updateTag } from "next/cache";
-import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   dismissChatTip,
@@ -11,10 +12,10 @@ import { setChatTipDismissed } from "@/lib/chatTip";
 import { query } from "@/lib/database";
 import {
   addBotReaction,
-  removeBotReaction,
   DiscordApiError,
   getChannelMessages,
   postChannelMessage,
+  removeBotReaction,
 } from "@/lib/discord/api";
 import { identifiers } from "@/lib/identifiers";
 import { isDeniedRequest } from "@/lib/ipDenyList";
@@ -33,7 +34,7 @@ vi.mock(import("next/cache"), () => ({
 vi.mock(import("@/lib/identifiers"), async (importOriginal) => ({
   ...(await importOriginal()),
   identifiers: vi.fn(() =>
-    Promise.resolve({ ip: "0.0.0.0", userAgent: "vitest" }),
+    Promise.resolve({ ip: "0.0.0.0", userAgent: "test" }),
   ),
 }));
 vi.mock(import("@/lib/session"), () => ({
@@ -57,11 +58,11 @@ function post(text = "Hello!") {
 }
 
 function fromIp(ip: string | undefined) {
-  vi.mocked(identifiers).mockResolvedValue({ ip, userAgent: "vitest" });
+  vi.mocked(identifiers).mockResolvedValue({ ip, userAgent: "test" });
 }
 
 function nextFromIp(ip: string) {
-  vi.mocked(identifiers).mockResolvedValueOnce({ ip, userAgent: "vitest" });
+  vi.mocked(identifiers).mockResolvedValueOnce({ ip, userAgent: "test" });
 }
 
 async function postUpToTheLimit() {
@@ -227,9 +228,9 @@ describe("postChatMessage", () => {
       error: "You've been banned :) blow your shit off smooth",
     };
 
-    expect(await post(spam)).toEqual(banned);
-    expect(await post()).toEqual(banned);
-    expect(await reactToChatMessage("123", "👍")).toEqual(banned);
+    expect(await post(spam)).toEqual<unknown>(banned);
+    expect(await post()).toEqual<unknown>(banned);
+    expect(await reactToChatMessage("123", "👍")).toEqual<unknown>(banned);
     expect(postChannelMessage).not.toHaveBeenCalled();
   });
 

@@ -1,5 +1,6 @@
+import { beforeEach, vi } from "bun:test";
+
 import { PGlite } from "@electric-sql/pglite";
-import { beforeEach, vi } from "vitest";
 import { z } from "zod";
 
 import type {

@@ -1,21 +1,14 @@
 # syntax=docker/dockerfile:1@sha256:572cebbc2b15e6f84c077742952674889cb63cd5e9b80abdffcbe587b6f19183
 # check=skip=SecretsUsedInArgOrEnv;error=true
 
-FROM node:26.15.1-alpine@sha256:5f34ae846dc28d3666d2929d94301a3cf79ca946c36f467525ee869dfb171e33 AS base
+FROM oven/bun:1.5.0-alpine@sha256:7e147893b5d516a55e86dddb9e2613c9ff255533f43d88ae870f5fc86e897645 AS base
 
 # Install dependencies
 FROM base AS deps
-RUN apk add --no-cache libc6-compat
-COPY --from=ghcr.io/pnpm/pnpm:12.30.1-alpine@sha256:1443aab87df6cdd11036df204751e92238a136d08a82869b4dd27d5d4c675c13 /opt/pnpm /opt/pnpm
-ENV PATH=/opt/pnpm:$PATH
 WORKDIR /app
-COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
-
-# Cache the pnpm store and pnpm's metadata, which remembers verified lockfile entries.
-# The base image already has the Node that devEngines.runtime pins.
-RUN --mount=type=cache,id=s/ef8993ce-cfd2-4811-8cd1-005564b52ee4-/root/.local/share/pnpm/store,target=/root/.local/share/pnpm/store \
-    --mount=type=cache,id=s/ef8993ce-cfd2-4811-8cd1-005564b52ee4-/root/.cache/pnpm,target=/root/.cache/pnpm \
-    pnpm i --frozen-lockfile --ignore-scripts --no-runtime
+COPY package.json bun.lock ./
+RUN --mount=type=cache,id=s/ef8993ce-cfd2-4811-8cd1-005564b52ee4-/root/.bun/install/cache,target=/root/.bun/install/cache \
+    bun install --frozen-lockfile --ignore-scripts
 
 # Build the app
 FROM base AS builder
@@ -39,30 +32,37 @@ COPY . .
 # Keyed by environment, since PR previews building into one cache corrupt it.
 # Builds can't reach the private network that the app has its DATABASE_URL on.
 RUN --mount=type=cache,id=s/ef8993ce-cfd2-4811-8cd1-005564b52ee4-${RAILWAY_ENVIRONMENT_ID}-/app/.next/cache,target=/app/.next/cache \
-    DATABASE_URL="${DATABASE_PUBLIC_URL}?sslmode=require" node --run build && \
+    DATABASE_URL="${DATABASE_PUBLIC_URL}?sslmode=require" bun run build && \
     cp -r /app/.next/cache /app/.next/build-cache && \
     rm -rf /app/.next/build-cache/turbopack
+
+# Compiled in place so Next can write its caches under .next: /app must match the runner's.
+FROM base AS compiler
+WORKDIR /app
+COPY --from=builder /app/.next/standalone ./
+COPY tsconfig.json tsconfig.base.json
+# No type check: the build has done it, and standalone leaves out the packages' types.
+RUN echo '{"extends":"./tsconfig.base.json","compilerOptions":{"noCheck":true}}' > tsconfig.json && \
+    bun compile ./server.js ".next/server/**/*.js" cache-handler/index.ts app/lib/postgres.ts \
+    --compile-in-place --outfile server
 
 # Production server
 FROM base AS runner
 WORKDIR /app
 ENV NODE_ENV=production
 
-RUN addgroup --system --gid 1001 nodejs
-RUN adduser --system --uid 1001 nextjs
-
 # Set the correct permission for prerender cache
-RUN mkdir .next && chown nextjs:nodejs .next
+RUN mkdir .next && chown bun:bun .next
 
-COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
-COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
-COPY --from=builder --chown=nextjs:nodejs /app/.next/build-cache ./.next/cache
+COPY --from=compiler --chown=bun:bun /app ./
+COPY --from=builder --chown=bun:bun /app/.next/static ./.next/static
+COPY --from=builder --chown=bun:bun /app/.next/build-cache ./.next/cache
 
-USER nextjs
+USER bun
 
 EXPOSE 3000
 
 ENV PORT=3000
 ENV HOSTNAME="0.0.0.0"
 
-CMD ["node", "server.js"]
+CMD ["./server"]

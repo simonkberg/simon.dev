@@ -1,3 +1,5 @@
+import { beforeEach, describe, expect, it, vi } from "bun:test";
+
 import {
   act,
   render,
@@ -6,7 +8,6 @@ import {
   waitForElementToBeRemoved,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ChatToast } from "./ChatToast";
 

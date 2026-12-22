@@ -1,13 +1,14 @@
+import { beforeEach, describe, expect, it, vi } from "bun:test";
+
 import { cacheLife, refresh } from "next/cache";
-import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { albumGetInfo } from "@/lib/lastfm";
 import { log } from "@/lib/log";
 import {
   countScrobbles,
   playsIn,
-  type RecentTrack,
   recentPlays,
+  type RecentTrack,
   topArtist,
   topArtists,
   topPlayed,
@@ -15,14 +16,14 @@ import {
 } from "@/lib/scrobbles";
 
 import {
-  getDayPlays,
   getDailyScrobbles,
-  getRecentTracks,
+  getDayPlays,
   getOnThisDay,
+  getRecentTracks,
   getScrobbleMonths,
   getScrobbles,
-  getTopArtistByBucket,
   getTopAlbums,
+  getTopArtistByBucket,
   getTopArtists,
   getTopTracks,
   refreshRecentTracks,
@@ -30,7 +31,7 @@ import {
 
 vi.mock(import("@/lib/lastfm"), async (importOriginal) => ({
   ...(await importOriginal()),
-  bulk: (request) => request(),
+  bulk: <T>(request: () => Promise<T>) => request(),
   albumGetInfo: vi.fn(),
 }));
 
@@ -291,7 +292,7 @@ describe("top lists", () => {
 
       const result = await getTopAlbums("3month");
 
-      expect(result).toEqual({
+      expect(result).toEqual<unknown>({
         status: "error",
         error: "Failed to fetch top albums",
       });
@@ -318,11 +319,11 @@ describe("getScrobbles", () => {
       new Date("2026-10-22T22:00:00Z"),
       new Date("2026-10-23T22:00:00Z"),
     );
-    expect(vi.mocked(cacheLife).mock.calls).toEqual([
+    expect(vi.mocked(cacheLife).mock.calls).toEqual<unknown>([
       ...Array.from({ length: 6 }, () => ["days"]),
       [{ stale: 300, revalidate: 3600, expire: 3600 + 86_400 }],
     ]);
-    expect(result).toEqual({
+    expect(result).toEqual<unknown>({
       status: "ok",
       scrobbles: expect.arrayContaining([
         { label: "Oct 23", count: 42, current: true },
@@ -333,7 +334,7 @@ describe("getScrobbles", () => {
   it("should keep a bucket for good once no late scrobble can reach it", async () => {
     await getScrobbles("1month");
 
-    expect(vi.mocked(cacheLife).mock.calls.slice(0, 16)).toEqual([
+    expect(vi.mocked(cacheLife).mock.calls.slice(0, 16)).toEqual<unknown>([
       ...Array.from({ length: 15 }, () => ["max"]),
       ["days"],
     ]);

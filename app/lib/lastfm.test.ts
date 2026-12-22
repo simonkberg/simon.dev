@@ -1,5 +1,6 @@
+import { describe, expect, it, vi } from "bun:test";
+
 import { http, HttpResponse, type JsonBodyType } from "msw";
-import { describe, expect, it, vi } from "vitest";
 
 import { config } from "@/config";
 import { server } from "@/mocks/node";
@@ -136,7 +137,7 @@ describe("Last.fm calls", () => {
   it("should throw a body that isn't JSON", async () => {
     lastfmReturns(new HttpResponse("<html>", { status: 200 }));
 
-    await expect(scrobbles()).rejects.toThrow(SyntaxError);
+    await expect(scrobbles()).rejects.toThrow("JSON Parse error");
   });
 });
 
@@ -185,10 +186,14 @@ describe("albumGetInfo", () => {
   });
 
   it.each([
-    ["no art", ""],
-    ["Last.fm's placeholder star", "2a96cbd8b46e442fc41c2b86b821562f"],
+    ["no art", "", undefined],
+    [
+      "Last.fm's placeholder star",
+      "2a96cbd8b46e442fc41c2b86b821562f",
+      undefined,
+    ],
     ["another host", "abc123", "https://example.com/i/u/"],
-  ])("should leave out the cover for %s", async (_, hash, host?: string) => {
+  ])("should leave out the cover for %s", async (_, hash, host) => {
     page(images(hash, host));
 
     const { cover } = await albumGetInfo("Test Artist", "Test");

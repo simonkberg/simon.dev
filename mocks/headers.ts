@@ -1,3 +1,5 @@
+import { vi } from "bun:test";
+
 import {
   type RequestCookie,
   RequestCookies,
@@ -5,7 +7,6 @@ import {
   ResponseCookies,
 } from "@edge-runtime/cookies";
 import { cookies } from "next/headers";
-import { vi } from "vitest";
 
 // Next.js doesn't export ReadonlyRequestCookies, so we recreate it here
 // to match the interface returned by next/headers cookies()
@@ -60,8 +61,7 @@ class MockCookies implements ReadonlyRequestCookies {
 
   delete(
     ...args:
-      | [key: string]
-      | [options: Omit<ResponseCookie, "value" | "expires">]
+      [key: string] | [options: Omit<ResponseCookie, "value" | "expires">]
   ): ResponseCookies {
     return this.#responseCookies.delete(...args);
   }

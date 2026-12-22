@@ -1,5 +1,6 @@
+import { describe, expect, it, vi } from "bun:test";
+
 import { headers } from "next/headers";
-import { describe, expect, it, vi } from "vitest";
 
 import { identifiers, networkOf } from "./identifiers";
 

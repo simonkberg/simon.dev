@@ -1,5 +1,6 @@
+import { describe, expect, it, vi } from "bun:test";
+
 import { act, render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
 
 import { getBotNotes } from "@/actions/simonBot";
 import type { Memory, PublicCategory } from "@/lib/memory";

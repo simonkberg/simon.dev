@@ -15,26 +15,26 @@ My personal website built with Next.js 16.
 
 Requirements:
 
-- pnpm, which installs the Node version in package.json
+- [Bun](https://bun.com), in the version package.json pins
 
 ```bash
-# Install pnpm if not already installed
-curl -fsSL https://get.pnpm.io/install.sh | sh -
+# Install Bun if not already installed
+curl -fsSL https://bun.com/install | bash
 
 # Install dependencies
-pnpm install
+bun install
 
 # Start development server
-pnpm dev
+bun dev
 
 # Run tests
-pnpm test
+bun run test
 
-# Lint and format (Oxlint + Oxfmt)
-pnpm lint
+# Lint and format (tsc, bun lint and bun fmt)
+bun lint
 
 # Auto-fix lint and formatting issues
-pnpm lint:fix
+bun lint:fix
 ```
 
 ## Environment Variables

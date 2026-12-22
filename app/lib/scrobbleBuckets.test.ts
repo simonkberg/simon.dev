@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "bun:test";
 
 import {
   monthBuckets,
@@ -81,7 +81,7 @@ describe("scrobbleBuckets", () => {
 
 describe("periodStart", () => {
   it("should start where the period's first bucket does", () => {
-    expect(periodStart("3month", now)).toEqual(
+    expect(periodStart("3month", now)).toEqual<unknown>(
       scrobbleBuckets("3month", now)[0]?.from,
     );
   });

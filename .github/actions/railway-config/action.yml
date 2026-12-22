@@ -17,10 +17,11 @@ runs:
   steps:
     - uses: ./.github/actions/setup
     # Without --confirm-destructive, an apply that would delete something fails and is left to a human.
+    # Not bunx: the config checks the CLI's version by running `$_`, which bunx leaves as itself.
     - run: |
         echo '```' >> "$GITHUB_STEP_SUMMARY"
         trap 'echo "\`\`\`" >> "$GITHUB_STEP_SUMMARY"' EXIT
-        pnpm exec railway config "$COMMAND" --environment "$ENVIRONMENT" ${{ inputs.command == 'apply' && '--yes' || '' }} | tee -a "$GITHUB_STEP_SUMMARY"
+        node_modules/.bin/railway config "$COMMAND" --environment "$ENVIRONMENT" ${{ inputs.command == 'apply' && '--yes' || '' }} | tee -a "$GITHUB_STEP_SUMMARY"
       shell: bash
       env:
         COMMAND: ${{ inputs.command }}

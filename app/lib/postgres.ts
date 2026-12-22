@@ -1,4 +1,4 @@
-// Loaded by Node, outside the bundle, so it imports only modules that import nothing of the app's.
+// Loaded by Bun, outside the bundle, so it imports only modules that import nothing of the app's.
 import { type Attributes, SpanKind } from "@opentelemetry/api";
 import postgres from "postgres";
 
