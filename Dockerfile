@@ -40,8 +40,9 @@ RUN --mount=type=cache,id=s/ef8993ce-cfd2-4811-8cd1-005564b52ee4-${RAILWAY_ENVIR
 FROM base AS compiler
 WORKDIR /app
 COPY --from=builder /app/.next/standalone ./
-# The build has type checked already, and standalone leaves out the packages' types.
-RUN echo '{"compilerOptions":{"noCheck":true,"allowImportingTsExtensions":true}}' > tsconfig.json && \
+COPY tsconfig.json tsconfig.base.json
+# No type check: the build has done it, and standalone leaves out the packages' types.
+RUN echo '{"extends":"./tsconfig.base.json","compilerOptions":{"noCheck":true}}' > tsconfig.json && \
     bun compile ./server.js ".next/server/**/*.js" cache-handler/index.ts app/lib/postgres.ts \
     --compile-in-place --outfile server
 
