@@ -10,7 +10,7 @@ import {
 // Railway records this name as the owner of the service; renaming it needs `railway config partials transfer`.
 export const partial = "simon.dev";
 
-// Railway's Postgres sets no public address, and its TCP proxy can't be declared here: it's added by hand.
+// Railway's Postgres sets no public address of its own.
 const PUBLIC_URL =
   "postgresql://${{simon.dev-db.PGUSER}}:${{simon.dev-db.PGPASSWORD}}@${{simon.dev-db.RAILWAY_TCP_PROXY_DOMAIN}}:${{simon.dev-db.RAILWAY_TCP_PROXY_PORT}}/${{simon.dev-db.PGDATABASE}}";
 
@@ -24,6 +24,8 @@ export default defineRailway((ctx) => {
         volume: { backupSchedules: ["DAILY", "WEEKLY"] },
       })
     : undefined;
+  // Builds can't reach the private network.
+  if (database) database.networking = { tcpProxies: { "5432": {} } };
   const simonDev = service("simon.dev", {
     source: github("simonkberg/simon.dev", { checkSuites: false }),
     deploy: {
