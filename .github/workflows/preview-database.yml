@@ -7,8 +7,7 @@ on:
     branches: [main]
     # stacked: a PR opened on another branch joins a stack, which then runs it as targeting main.
     types: [opened, reopened, stacked]
-  # Not pull_request, which GitHub skips on a PR with a merge conflict, keeping its fork.
-  # It has secrets even for PRs from forks: never check out or run a PR's code here.
+  # Runs despite a merge conflict, unlike pull_request. It has secrets: never run PR code here.
   pull_request_target:
     types: [closed]
 
