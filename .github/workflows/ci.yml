@@ -69,7 +69,7 @@ jobs:
           name: bundle-analyzer
           path: .next/diagnostics/analyze
           retention-days: 7
-      # Fails soft: without a preview (bot PRs get none), the comment links the artifact.
+      # Fails soft: without a preview, the comment links the artifact.
       - id: analyzer-host
         if: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
         continue-on-error: true
