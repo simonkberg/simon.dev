@@ -1,7 +1,5 @@
 # Lint first, so what it fixes gets formatted.
 bun lint --no-script --staged --fix
 bun fmt --staged
-if git diff --cached --name-only --diff-filter=ACMR | grep -qE '\.[cm]?[jt]sx?$'; then
-  bun run test --changed
-  bun lint:types
-fi
+bun run test --changed
+bun lint:types
