@@ -401,6 +401,24 @@ describe("createCacheHandler", () => {
       await vi.waitFor(() => expect(client.query).toHaveBeenCalledTimes(2));
     });
 
+    it("reads tags at once when the store says they changed, though reads back off", async () => {
+      const cache = replica();
+      await cache.set("k", entry("hello", { tags: ["a"] }));
+      const [, changed] = client.listen.mock.lastCall!;
+      vi.advanceTimersByTime(1000);
+      client.fail("SELECT tag");
+      await cache.refreshTags();
+      client.fail(undefined);
+      await replica().updateTags(["a"]);
+      await tagsWritten();
+
+      changed("");
+
+      await vi.waitFor(async () => {
+        expect(await cache.get("k", [])).toBeUndefined();
+      });
+    });
+
     it("keeps reading entries while tags back off", async () => {
       await replica().set("k", entry("hello"));
       const cache = replica();

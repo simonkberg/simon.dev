@@ -4,9 +4,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { query } from "@/lib/database";
 import { log } from "@/lib/log";
-import { notification } from "@/lib/notification";
 import type { Username } from "@/lib/session";
-import { failQuery, postgresBeforeEach } from "@/mocks/postgres";
+import { failQuery, postgresBeforeEach, selectRows } from "@/mocks/postgres";
 
 import { setTyping, stopTyping, subscribeToSiteTyping } from "./siteTyping";
 
@@ -20,9 +19,9 @@ const postgres = postgresBeforeEach(query);
 
 // Stands in for a ping that reached the other replica.
 async function typingElsewhere(username: string) {
-  await postgres()(
-    notification("site_typing", JSON.stringify({ username, typing: true })),
-  );
+  await selectRows(postgres(), "SELECT pg_notify('site_typing', $1)", [
+    JSON.stringify({ username, typing: true }),
+  ]);
 }
 
 const settle = () => vi.advanceTimersByTimeAsync(0);
@@ -46,7 +45,7 @@ describe("siteTyping", () => {
 
     await setTyping(alice);
 
-    expect(listener).toHaveBeenLastCalledWith(["alice", "bob"]);
+    expect(listener).toHaveBeenLastCalledWith(["bob", "alice"]);
   });
 
   it("tells a new listener who is typing already, and an old one nothing", async () => {

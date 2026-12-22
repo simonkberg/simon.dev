@@ -116,9 +116,9 @@ export function mockDatabase(): {
   return {
     query,
     batch: vi.fn(queryBatch(query)) as typeof batch,
-    listen: vi.fn(async (channel, onNotify) => {
-      listenOn(postgres!, channel, onNotify);
-    }),
+    listen: vi.fn<typeof listen>(async (...args) =>
+      listenOn(postgres!, ...args),
+    ),
   };
 }
 

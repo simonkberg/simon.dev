@@ -1,17 +1,19 @@
 import "server-only";
 import { z } from "zod";
 
-import { batch, listen, type Statement } from "@/lib/database";
+import { channel } from "@/lib/channel";
+import { batch, type Statement } from "@/lib/database";
 import { getGlobal } from "@/lib/global";
 import { log } from "@/lib/log";
-import { notification } from "@/lib/notification";
 import type { Username } from "@/lib/session";
 import { inBackgroundSpan } from "@/lib/tracing";
 
 const HEARTBEAT_MS = 15_000;
 // Three heartbeats, so one slow request doesn't drop anyone.
 const EXPIRY_MS = 45_000;
-const CHANNEL = "presence";
+
+// Which replica had a stream come or go.
+const presenceChannel = channel("presence", z.string());
 
 type Listener = (here: readonly string[]) => void;
 
@@ -44,9 +46,12 @@ const presence = () =>
       beating: false,
       again: false,
     };
-    void listen(CHANNEL, (replica) => {
-      if (state.timer && replica !== state.replica) void heartbeat(state);
-    });
+    const look = () => {
+      if (state.timer) void heartbeat(state);
+    };
+    presenceChannel.listen((replica) => {
+      if (replica !== state.replica) look();
+    }, look);
     return state;
   });
 
@@ -80,7 +85,7 @@ async function beat(state: Presence): Promise<void> {
       args: [now - EXPIRY_MS],
     },
   ];
-  if (changed) writes.push(notification(CHANNEL, state.replica));
+  if (changed) writes.push(presenceChannel.notification(state.replica));
   try {
     const results = await batch([
       ...writes,

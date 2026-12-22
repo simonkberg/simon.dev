@@ -136,8 +136,8 @@ export function createCacheHandler(store?: Store): CacheHandler {
       {},
       (store) => store.readTags(tagsCursor),
     );
-    tagsReadAt = Date.now();
     if (!changed) return;
+    tagsReadAt = Date.now();
     tagsLoaded = true;
     for (const [tag, { id, ...state }] of changed) {
       tagsCursor = Math.max(tagsCursor, id);
@@ -160,6 +160,8 @@ export function createCacheHandler(store?: Store): CacheHandler {
 
   store?.watchTags(() => {
     tagsChanged = true;
+    // Word from the store means it is back.
+    resumesAt.tagReads = 0;
     void refresh();
   });
 
