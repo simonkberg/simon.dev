@@ -7,7 +7,7 @@ on:
     branches: [main]
     # stacked: a PR opened on another branch joins a stack, which then runs it as targeting main.
     types: [opened, reopened, stacked]
-  # Runs despite a merge conflict, unlike pull_request. It has secrets: never run PR code here.
+  # Runs despite merge conflicts. Has secrets even for fork PRs: never run PR code here.
   pull_request_target:
     types: [closed]
 
