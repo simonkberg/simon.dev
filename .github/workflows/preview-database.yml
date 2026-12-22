@@ -6,24 +6,19 @@ on:
   pull_request:
     branches: [main]
     # stacked: a PR opened on another branch joins a stack, which then runs it as targeting main.
-    types: [opened, reopened, stacked]
-  # Runs despite merge conflicts. Has secrets even for fork PRs: never run PR code here.
-  pull_request_target:
-    types: [closed]
+    types: [opened, reopened, stacked, closed]
 
 # A PR closed right after opening deletes its fork only once the create has finished.
 concurrency:
   group: preview-database-${{ github.event.number }}
 
 env:
-  # Railway names a PR's environment simon.dev-pr-<N>; app/lib/environmentDatabase.ts drops the dot.
-  DATABASE: simondev-pr-${{ github.event.number }}
   DATABASES_URL: https://api.turso.tech/v1/organizations/${{ vars.TURSO_ORGANIZATION }}/databases
 
 jobs:
   create:
     name: Fork the testing database
-    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    if: github.event.action != 'closed' && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     # A fork takes seconds; a hung one fails here rather than waiting out Turso's 504.
     timeout-minutes: 2
@@ -38,19 +33,33 @@ jobs:
           echo "HTTP $status"
           [[ $status == 200 || $status == 409 ]] || { cat response.json; exit 1; }
         env:
+          # Railway names a PR's environment simon.dev-pr-<N>; app/lib/environmentDatabase.ts drops the dot.
+          DATABASE: simondev-pr-${{ github.event.number }}
           GROUP: ${{ vars.TURSO_GROUP }}
           SOURCE: ${{ vars.TURSO_TESTING_DATABASE }}
           TURSO_API_TOKEN: ${{ secrets.TURSO_API_TOKEN }}
 
   delete:
-    name: Delete the fork
-    if: github.event_name == 'pull_request_target' && github.event.pull_request.head.repo.full_name == github.repository
+    name: Delete the forks of closed PRs
+    if: github.event.action == 'closed' && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
+    permissions:
+      pull-requests: read
     steps:
+      # All closed PRs, since GitHub runs nothing for one closed with a merge conflict.
       - run: |
-          status=$(curl -sS --retry 3 -o response.json -w '%{http_code}' -X DELETE "$DATABASES_URL/$DATABASE" \
-            -H "Authorization: Bearer $TURSO_API_TOKEN")
-          echo "HTTP $status"
-          [[ $status == 200 || $status == 404 ]] || { cat response.json; exit 1; }
+          curl -sS --fail --retry 3 -o databases.json "$DATABASES_URL" -H "Authorization: Bearer $TURSO_API_TOKEN"
+          numbers=$(jq -r '.databases[].Name | capture("^simondev-pr-(?<number>[0-9]+)$").number' databases.json)
+          failed=0
+          for number in $numbers; do
+            state=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$number" --jq .state) || { failed=1; continue; }
+            [[ $state == closed ]] || continue
+            status=$(curl -sS --retry 3 -o response.json -w '%{http_code}' -X DELETE \
+              "$DATABASES_URL/simondev-pr-$number" -H "Authorization: Bearer $TURSO_API_TOKEN") || { failed=1; continue; }
+            echo "simondev-pr-$number: HTTP $status"
+            [[ $status == 200 || $status == 404 ]] || { cat response.json; failed=1; }
+          done
+          exit $failed
         env:
+          GH_TOKEN: ${{ github.token }}
           TURSO_API_TOKEN: ${{ secrets.TURSO_API_TOKEN }}
