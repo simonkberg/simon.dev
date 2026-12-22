@@ -1,23 +1,28 @@
 import "server-only";
 import { z } from "zod";
 
-import { batch } from "@/lib/database";
+import { batch, listen, type Statement } from "@/lib/database";
 import { getGlobal } from "@/lib/global";
 import { log } from "@/lib/log";
+import { notification } from "@/lib/notification";
 import type { Username } from "@/lib/session";
 import { inBackgroundSpan } from "@/lib/tracing";
 
 const HEARTBEAT_MS = 15_000;
 // Three heartbeats, so one slow request doesn't drop anyone.
 const EXPIRY_MS = 45_000;
+const CHANNEL = "presence";
 
 type Listener = (here: readonly string[]) => void;
 
 type Presence = {
+  replica: string;
   // Stream id to username, for the streams this replica holds.
   streams: Map<string, string>;
   // Streams that closed, kept until a heartbeat takes their rows out.
   left: Set<string>;
+  // Whether a stream came or went since the last heartbeat, so the other replicas should look.
+  changed: boolean;
   listeners: Set<Listener>;
   here: readonly string[];
   timer?: NodeJS.Timeout;
@@ -28,14 +33,22 @@ type Presence = {
 // One row per stream, so a visitor's tabs and reloads come and go on their own.
 // Each replica sees only its own streams, so the database holds everyone's.
 const presence = () =>
-  getGlobal<Presence>("presence", () => ({
-    streams: new Map(),
-    left: new Set(),
-    listeners: new Set(),
-    here: [],
-    beating: false,
-    again: false,
-  }));
+  getGlobal<Presence>("presence", () => {
+    const state: Presence = {
+      replica: crypto.randomUUID(),
+      streams: new Map(),
+      left: new Set(),
+      changed: false,
+      listeners: new Set(),
+      here: [],
+      beating: false,
+      again: false,
+    };
+    void listen(CHANNEL, (replica) => {
+      if (state.timer && replica !== state.replica) void heartbeat(state);
+    });
+    return state;
+  });
 
 function publish(state: Presence, here: readonly string[]): void {
   if (here.join("\n") === state.here.join("\n")) return;
@@ -52,24 +65,31 @@ const visitorSchema = z
 async function beat(state: Presence): Promise<void> {
   const now = Date.now();
   const left = new Set(state.left);
+  const { changed } = state;
+  state.changed = false;
+  const writes: Statement[] = [
+    {
+      sql: `INSERT INTO presence (stream, username, seen_at)
+            SELECT stream, username, $1 FROM unnest($2::text[], $3::text[]) AS s (stream, username)
+            ON CONFLICT (stream) DO UPDATE SET seen_at = excluded.seen_at`,
+      args: [now, [...state.streams.keys()], [...state.streams.values()]],
+    },
+    { sql: "DELETE FROM presence WHERE stream = ANY($1)", args: [[...left]] },
+    {
+      sql: "DELETE FROM presence WHERE seen_at <= $1",
+      args: [now - EXPIRY_MS],
+    },
+  ];
+  if (changed) writes.push(notification(CHANNEL, state.replica));
   try {
-    const [, , , { rows }] = await batch([
-      {
-        sql: `INSERT INTO presence (stream, username, seen_at)
-              SELECT stream, username, $1 FROM unnest($2::text[], $3::text[]) AS s (stream, username)
-              ON CONFLICT (stream) DO UPDATE SET seen_at = excluded.seen_at`,
-        args: [now, [...state.streams.keys()], [...state.streams.values()]],
-      },
-      { sql: "DELETE FROM presence WHERE stream = ANY($1)", args: [[...left]] },
-      {
-        sql: "DELETE FROM presence WHERE seen_at <= $1",
-        args: [now - EXPIRY_MS],
-      },
+    const results = await batch([
+      ...writes,
       {
         sql: "SELECT DISTINCT username FROM presence ORDER BY username",
         rows: visitorSchema,
       },
     ]);
+    const { rows } = results.at(-1)!;
     for (const stream of left) state.left.delete(stream);
     if (state.listeners.size > 0) {
       publish(state, rows);
@@ -79,6 +99,7 @@ async function beat(state: Presence): Promise<void> {
       state.here = [];
     }
   } catch (err) {
+    state.changed ||= changed;
     log.warn({ err }, "Presence heartbeat failed");
   }
 }
@@ -106,7 +127,10 @@ export function joinPresence(
   const stream = crypto.randomUUID();
   state.listeners.add(listener);
   listener(state.here);
-  if (username) state.streams.set(stream, username);
+  if (username) {
+    state.streams.set(stream, username);
+    state.changed = true;
+  }
   // Someone without a name changes nothing, and is told on the next beat if one is running.
   if (username || !state.timer) void heartbeat(state);
   state.timer ??= setInterval(
@@ -118,6 +142,7 @@ export function joinPresence(
     state.listeners.delete(listener);
     if (!state.streams.delete(stream)) return;
     state.left.add(stream);
+    state.changed = true;
     void heartbeat(state);
   };
 }

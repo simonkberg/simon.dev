@@ -2,7 +2,7 @@
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { resetPostgres, spiedClient } from "@/mocks/postgres";
+import { postgresClient, resetPostgres, spiedClient } from "@/mocks/postgres";
 
 import { log } from "../app/lib/log.ts";
 import { mergeTags } from "./handler.ts";
@@ -90,6 +90,18 @@ describe("postgresStore", () => {
     expect(client.transaction).toHaveBeenLastCalledWith(expect.anything(), {
       lock: "cache-tags",
     });
+  });
+
+  it("says when another replica updates tags", async () => {
+    const onChange = vi.fn();
+    const shared = postgresClient(await resetPostgres());
+    postgresStore(shared).watchTags(onChange);
+    await vi.waitFor(() => expect(onChange).toHaveBeenCalledOnce());
+
+    const update = { stale: 0, expired: NOW, expiredAt: NOW };
+    await postgresStore(shared).writeTags(new Map([["a", update]]));
+
+    await vi.waitFor(() => expect(onChange).toHaveBeenCalledTimes(2));
   });
 
   it("prunes expired entries each hour", async () => {

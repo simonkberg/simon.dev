@@ -37,7 +37,7 @@ CI runs `pnpm peers check`. If a library's peer range is only stale upstream, al
 - **`"use cache: remote"`** (`cache-handler/`, Postgres-backed, shared by replicas and deploys) is for what costs slow queries or Last.fm calls to remake and revalidates after 5 minutes or more, not per-replica state.
 - **Client bundles:** `serverOnlyPackages` in `next.config.ts` (zod, jose, emojibase-data) fail the build if a client imports them. Validate on the server; add new heavy server-only deps there.
 - **Singletons:** `instrumentation.ts` and each route handler are separate module graphs. Share process-wide state through `getGlobal` (`app/lib/global.ts`), not a module-level `let`.
-- **Replicas:** several run at once, with no pub/sub. Work that must happen once takes a lock row in `locks`; cross-replica state lives in Postgres.
+- **Replicas:** several run at once. Work that must happen once takes a lock row in `locks`, or claims a unique key in the work's own transaction, as migrations do. Cross-replica state lives in Postgres; tell the others of a change with `notification` (`app/lib/notification.ts`) and `listen` rather than polling. Notifications sent while a replica is disconnected are lost.
 - **Logging** goes through `log` (`app/lib/log.ts`).
 - **Clock reads:** a client component that reads the clock needs a `<Suspense>` above it for prerendering (see `RelativeTime`).
 - **Preferences:** variant and theme are cookies applied by a `<head>` script. Never read them with `cookies()` in the layout: every page would lose its static shell.

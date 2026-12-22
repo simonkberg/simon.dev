@@ -41,6 +41,8 @@ export type Store = {
   readTags(cursor: number): Promise<Map<string, StoredTag>>;
   /** Merges each update into its tag's stored state. */
   writeTags(updates: Map<string, TagState>): Promise<void>;
+  /** Calls back whenever any replica may have updated tags. */
+  watchTags(onChange: () => void): void;
 };
 
 const MEMORY_BYTES = 50 * 1024 * 1024;
@@ -50,8 +52,8 @@ const MAX_SHARED_BYTES = 1024 * 1024;
 const MIN_SHARED_SECONDS = 5 * 60;
 // After a failure, the store is skipped this long, so an outage costs one wait.
 const BACKOFF_MS = 30 * 1000;
-// Requests refresh tags in the background, a read a second at most, once a first has landed.
-const TAGS_REFRESH_MS = 1000;
+// The store says when tags change; requests also read them this often, in case word was lost.
+const TAGS_REFRESH_MS = 30 * 1000;
 
 const isFresh = (entry: Entry) =>
   entry.timestamp + entry.revalidate * 1000 > Date.now();
@@ -66,8 +68,7 @@ const isShared = (entry: Entry) =>
 /**
  * A `"use cache: remote"` handler: memory in front of an optional store. A stale memory
  * entry checks the store first, since another replica may have renewed it. Store failures
- * read as misses. Tag updates go to the store, and each replica reads the others' at most a
- * second late.
+ * read as misses. Tag updates go to the store, which has the other replicas read them.
  */
 export function createCacheHandler(store?: Store): CacheHandler {
   const memory = new MemoryCache<Entry>(
@@ -85,6 +86,7 @@ export function createCacheHandler(store?: Store): CacheHandler {
   let tagsCursor = 0;
   let tagsReadAt = -Infinity;
   let tagsLoaded = false;
+  let tagsChanged = false;
   let refreshing: Promise<void> | undefined;
   // Updates the store hasn't taken yet, sent again until it does: merging makes that safe.
   const unsent = new Map<string, TagState>();
@@ -142,6 +144,24 @@ export function createCacheHandler(store?: Store): CacheHandler {
       merge(expirations, tag, state);
     }
   }
+
+  // A change heard during a read may be too new for it, so another follows.
+  function refresh(): Promise<void> {
+    refreshing ??= (async () => {
+      do {
+        tagsChanged = false;
+        await readTags();
+      } while (tagsChanged);
+    })().finally(() => {
+      refreshing = undefined;
+    });
+    return refreshing;
+  }
+
+  store?.watchTags(() => {
+    tagsChanged = true;
+    void refresh();
+  });
 
   // Concurrent lookups of one key share its store read.
   function readOnce(key: string): Promise<Entry | undefined> {
@@ -233,10 +253,8 @@ export function createCacheHandler(store?: Store): CacheHandler {
       void sendTags();
       // Until a read lands, requests wait on one: they'd serve what any tag invalidated.
       if (tagsLoaded && Date.now() - tagsReadAt < TAGS_REFRESH_MS) return;
-      refreshing ??= readTags().finally(() => {
-        refreshing = undefined;
-      });
-      if (!tagsLoaded) await refreshing;
+      const read = refresh();
+      if (!tagsLoaded) await read;
     },
 
     async getExpiration(tags) {
@@ -263,7 +281,7 @@ export function createCacheHandler(store?: Store): CacheHandler {
         if (store) merge(unsent, tag, update);
       }
       // Next awaits this in the request that revalidated: this replica already applies it,
-      // and the others read it a second late anyway.
+      // and the others hear of it once it's stored.
       void sendTags();
     },
   };

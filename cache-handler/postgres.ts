@@ -9,6 +9,8 @@ const UNRENEWED_SECONDS = 7 * 24 * 60 * 60;
 // Longer than any entry lives: Next's longest cacheLife expires in a year.
 const TAG_RETENTION_MS = 365 * 24 * 60 * 60 * 1000;
 
+const TAGS_CHANNEL = "cache_tags";
+
 const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS cache_entries (
     key TEXT PRIMARY KEY,
@@ -147,10 +149,16 @@ export function postgresStore(client: Client): Store {
               states.map(({ expiredAt }) => expiredAt),
             ],
           },
+          { sql: "SELECT pg_notify($1, '')", args: [TAGS_CHANNEL] },
         ],
         // So ids commit in order: a replica reading past one still uncommitted would miss it.
         { lock: "cache-tags" },
       );
+    },
+
+    watchTags(onChange) {
+      // On connecting too, for what changed while it wasn't listening.
+      client.listen(TAGS_CHANNEL, onChange, onChange);
     },
   };
 }

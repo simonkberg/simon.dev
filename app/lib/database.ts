@@ -73,3 +73,12 @@ export async function batch<const T extends readonly Statement[]>(
     parseResult(results[index]!, statement),
   ) as BatchResults<T>;
 }
+
+/** Hears a channel's notifications from every replica, this one included, for good. */
+export async function listen(
+  channel: string,
+  onNotify: (payload: string) => void,
+): Promise<void> {
+  const client = await connection();
+  client.listen(channel, onNotify);
+}
