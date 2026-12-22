@@ -48,7 +48,7 @@ const lockStatement = (name: string): Statement => ({
 });
 
 const verbOf = (sql: string) =>
-  /^\s*([a-z]+)/i.exec(sql)?.[1]?.toUpperCase() ?? "QUERY";
+  sql.trimStart().split(/\s/, 1).join().toUpperCase();
 
 // As OpenTelemetry names a batch: by the verb its statements share, if they do.
 function operationOf(statements: readonly Statement[], batch: boolean): string {
