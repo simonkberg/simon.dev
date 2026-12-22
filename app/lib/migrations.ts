@@ -4,7 +4,6 @@ import { createHash } from "node:crypto";
 import { z } from "zod";
 
 import { batch, query } from "@/lib/database";
-import { releaseLock, tryLock } from "@/lib/locks";
 import { log } from "@/lib/log";
 import { sleep } from "@/lib/sleep";
 
@@ -85,7 +84,7 @@ export const MIGRATIONS: readonly string[] = [
   `CREATE INDEX commentary_version_written_at ON commentary (version, written_at)`,
 ];
 
-// Outside MIGRATIONS: the lock and the version list need these before it can run.
+// Outside MIGRATIONS: the version list must exist first, and databases already have locks.
 export const BOOTSTRAP = [
   `CREATE TABLE IF NOT EXISTS locks (
     name TEXT PRIMARY KEY,
@@ -99,30 +98,8 @@ export const BOOTSTRAP = [
   )`,
 ];
 
-const LOCK_NAME = "migrations";
-const LOCK_TTL_MS = 30_000;
-const LOCK_RETRY_MS = 500;
-// Longer than the lease, so a holder that died is outwaited.
-const LOCK_WAIT_MS = 45_000;
 const RETRY_MIN_MS = 1_000;
 const RETRY_MAX_MS = 30_000;
-
-async function acquireLock(owner: string): Promise<void> {
-  const deadline = Date.now() + LOCK_WAIT_MS;
-  let lastError: unknown;
-  while (Date.now() < deadline) {
-    try {
-      if (await tryLock(LOCK_NAME, owner, LOCK_TTL_MS)) return;
-    } catch (err) {
-      lastError = err;
-      log.warn({ err }, "Failed to take the migrations lock, retrying");
-    }
-    await sleep(LOCK_RETRY_MS);
-  }
-  throw new Error("Timed out waiting for the migrations lock", {
-    cause: lastError,
-  });
-}
 
 function checksum(sql: string): string {
   return createHash("sha256").update(sql).digest("hex");
@@ -153,21 +130,19 @@ async function verifyApplied(): Promise<Set<number>> {
   return applied;
 }
 
-async function applyPending(): Promise<void> {
-  const applied = await verifyApplied();
-
-  for (const [index, sql] of MIGRATIONS.entries()) {
-    const version = index + 1;
-    if (applied.has(version)) continue;
-
+async function apply(version: number, sql: string): Promise<void> {
+  try {
     await batch([
-      { sql },
+      // First, so replicas take turns: a second one waits here for the first, then fails.
       {
         sql: "INSERT INTO migrations (version, applied_at, checksum) VALUES ($1, $2, $3)",
         args: [version, new Date().toISOString(), checksum(sql)],
       },
+      { sql },
     ]);
     log.info({ version }, "Applied migration");
+  } catch (err) {
+    if (!(await verifyApplied()).has(version)) throw err;
   }
 }
 
@@ -175,16 +150,12 @@ export async function runMigrations(): Promise<void> {
   // IF NOT EXISTS still fails when two replicas create a table at once.
   await batch(
     BOOTSTRAP.map((sql) => ({ sql })),
-    { lock: LOCK_NAME },
+    { lock: "migrations" },
   );
-  const owner = crypto.randomUUID();
-  await acquireLock(owner);
-  try {
-    await applyPending();
-  } finally {
-    await releaseLock(LOCK_NAME, owner).catch((err: unknown) => {
-      log.warn({ err }, "Failed to release the migrations lock");
-    });
+  const applied = await verifyApplied();
+  for (const [index, sql] of MIGRATIONS.entries()) {
+    const version = index + 1;
+    if (!applied.has(version)) await apply(version, sql);
   }
 }
 

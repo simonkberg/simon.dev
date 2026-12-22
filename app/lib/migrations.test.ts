@@ -4,10 +4,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { query } from "@/lib/database";
 import { log } from "@/lib/log";
-import { failQuery, postgresBeforeEach, selectRows } from "@/mocks/postgres";
+import {
+  emptyResult,
+  failQuery,
+  postgresBeforeEach,
+  selectRows,
+} from "@/mocks/postgres";
 
 import {
-  BOOTSTRAP,
   MIGRATIONS,
   runMigrations,
   runMigrationsUntilApplied,
@@ -19,37 +23,12 @@ vi.mock(import("@/lib/database"), async () =>
 
 const postgres = postgresBeforeEach(query);
 
-function failNext(prefix: string, { afterRunning = false } = {}) {
-  vi.mocked(query).mockImplementation(
-    failQuery(
-      postgres(),
-      prefix,
-      afterRunning ? { afterRunning } : { once: true },
-    ),
-  );
-}
-
-async function holdLock(owner: string, expiresAt: number) {
-  for (const sql of BOOTSTRAP) await query({ sql });
-  await query({
-    sql: "INSERT INTO locks VALUES ('migrations', $1, $2)",
-    args: [owner, expiresAt],
-  });
-}
-
 async function appliedVersions(): Promise<unknown[]> {
   const rows = await selectRows(
     query,
     "SELECT version FROM migrations ORDER BY version",
   );
   return rows.map((row) => row["version"]);
-}
-
-function lockOwners(): unknown[] {
-  return vi
-    .mocked(query)
-    .mock.calls.filter(([{ sql }]) => sql.startsWith("INSERT INTO locks"))
-    .map(([{ args }]) => args?.[1]);
 }
 
 describe("runMigrations", () => {
@@ -72,7 +51,6 @@ describe("runMigrations", () => {
     await expect(runMigrations()).rejects.toThrow(
       "Applied migrations were edited: 1, 3",
     );
-    expect(await selectRows(query, "SELECT * FROM locks")).toEqual([]);
   });
 
   it("should run on a database migrated by newer code, as after a rollback", async () => {
@@ -85,7 +63,7 @@ describe("runMigrations", () => {
     await expect(runMigrations()).resolves.toBeUndefined();
   });
 
-  it("should apply only the pending migrations and release the lock", async () => {
+  it("should apply only the pending migrations", async () => {
     await runMigrations();
     await query({ sql: "DROP TABLE commentary" });
     await query({
@@ -98,102 +76,33 @@ describe("runMigrations", () => {
 
     expect(await appliedVersions()).toEqual(MIGRATIONS.map((_, i) => i + 1));
     expect(log.info).toHaveBeenCalledTimes(2);
-    expect(await selectRows(query, "SELECT * FROM locks")).toEqual([]);
   });
 
-  it("should use a different owner for each run", async () => {
+  it("should skip what another replica applied since it read the list", async () => {
     await runMigrations();
+    vi.mocked(log.info).mockClear();
+    let stale = true;
+    vi.mocked(query).mockImplementation(async (statement) => {
+      if (stale && statement.sql.startsWith("SELECT version")) {
+        stale = false;
+        return emptyResult;
+      }
+      return postgres()(statement);
+    });
+
     await runMigrations();
 
-    const [first, second] = lockOwners();
-    expect(first).toEqual(expect.any(String));
-    expect(first).not.toBe(second);
+    expect(await appliedVersions()).toEqual(MIGRATIONS.map((_, i) => i + 1));
+    expect(log.info).not.toHaveBeenCalled();
   });
 
-  it("should wait for a held lock until its lease expires", async () => {
-    vi.useFakeTimers({ now: 1_000_000 });
-    await holdLock("other", 1_002_000);
-
-    const running = runMigrations();
-    await vi.advanceTimersByTimeAsync(2_000);
-    expect(await appliedVersions()).toEqual([]);
-
-    await vi.advanceTimersByTimeAsync(500);
-    await running;
-    expect(await appliedVersions()).toHaveLength(MIGRATIONS.length);
-  });
-
-  it("should give up when the lock never frees", async () => {
-    vi.useFakeTimers({ now: 1_000_000 });
-    await holdLock("other", Number.MAX_SAFE_INTEGER);
-
-    const expectation = expect(runMigrations()).rejects.toThrow(
-      "Timed out waiting for the migrations lock",
+  it("should not record a migration that fails", async () => {
+    vi.mocked(query).mockImplementation(
+      failQuery(postgres(), String(MIGRATIONS[0])),
     );
-    await vi.runAllTimersAsync();
-    await expectation;
-
-    expect(await appliedVersions()).toEqual([]);
-    expect(await selectRows(query, "SELECT owner FROM locks")).toEqual([
-      { owner: "other" },
-    ]);
-  });
-
-  it("should outwait a lease left behind by a crashed instance", async () => {
-    vi.useFakeTimers({ now: 1_000_000 });
-    await holdLock("crashed", 1_030_000);
-
-    const running = runMigrations();
-    await vi.runAllTimersAsync();
-    await running;
-
-    expect(await appliedVersions()).toHaveLength(MIGRATIONS.length);
-  });
-
-  it("should take the lock when the response to taking it was lost", async () => {
-    vi.useFakeTimers();
-    failNext("INSERT INTO locks", { afterRunning: true });
-
-    const running = runMigrations();
-    await vi.runAllTimersAsync();
-    await running;
-
-    expect(await appliedVersions()).toHaveLength(MIGRATIONS.length);
-    expect(lockOwners()).toHaveLength(2);
-    expect(log.warn).toHaveBeenCalledWith(
-      { err: expect.any(Error) },
-      "Failed to take the migrations lock, retrying",
-    );
-  });
-
-  it("should release the lock when a migration fails", async () => {
-    failNext(String(MIGRATIONS[0]));
-
-    await expect(runMigrations()).rejects.toThrow("boom");
-    expect(await selectRows(query, "SELECT * FROM locks")).toEqual([]);
-  });
-
-  it("should roll back a migration it fails to record", async () => {
-    failNext("INSERT INTO migrations");
 
     await expect(runMigrations()).rejects.toThrow("boom");
     expect(await appliedVersions()).toEqual([]);
-    const rows = await selectRows(
-      query,
-      "SELECT tablename FROM pg_tables WHERE tablename = 'memories'",
-    );
-    expect(rows).toEqual([]);
-  });
-
-  it("should succeed when releasing the lock fails", async () => {
-    failNext("DELETE FROM locks");
-
-    await expect(runMigrations()).resolves.toBeUndefined();
-    expect(await appliedVersions()).toHaveLength(MIGRATIONS.length);
-    expect(log.warn).toHaveBeenCalledWith(
-      { err: expect.any(Error) },
-      "Failed to release the migrations lock",
-    );
   });
 });
 

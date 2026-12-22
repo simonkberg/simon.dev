@@ -71,28 +71,15 @@ export function postgresBeforeEach(
   return () => run;
 }
 
-// Rejects statements starting with prefix and runs the rest. afterRunning
-// rejects once, after the statement ran, like a response lost on the way back.
-type FailOptions = { error?: Error } & (
-  | { once?: boolean; afterRunning?: never }
-  | { afterRunning: true; once?: never }
-);
-
+// Rejects statements starting with prefix and runs the rest.
 export function failQuery(
   run: typeof query,
   prefix: string,
-  options: FailOptions = {},
+  { error = new Error("boom") }: { error?: Error } = {},
 ): typeof query {
-  const { error = new Error("boom") } = options;
-  const afterRunning = options.afterRunning === true;
-  const once = afterRunning || options.once === true;
-  let failed = false;
   return async (statement) => {
-    if (!statement.sql.startsWith(prefix) || (once && failed))
-      return run(statement);
-    if (once) failed = true;
-    if (afterRunning) await run(statement);
-    throw error;
+    if (statement.sql.startsWith(prefix)) throw error;
+    return run(statement);
   };
 }
 
