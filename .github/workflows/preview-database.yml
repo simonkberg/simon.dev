@@ -52,10 +52,10 @@ jobs:
           numbers=$(jq -r '.databases[].Name | capture("^simondev-pr-(?<number>[0-9]+)$").number' databases.json)
           failed=0
           for number in $numbers; do
-            state=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$number" --jq .state)
+            state=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$number" --jq .state) || { failed=1; continue; }
             [[ $state == closed ]] || continue
             status=$(curl -sS --retry 3 -o response.json -w '%{http_code}' -X DELETE \
-              "$DATABASES_URL/simondev-pr-$number" -H "Authorization: Bearer $TURSO_API_TOKEN")
+              "$DATABASES_URL/simondev-pr-$number" -H "Authorization: Bearer $TURSO_API_TOKEN") || { failed=1; continue; }
             echo "simondev-pr-$number: HTTP $status"
             [[ $status == 200 || $status == 404 ]] || { cat response.json; failed=1; }
           done
