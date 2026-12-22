@@ -6,7 +6,10 @@ on:
   pull_request:
     branches: [main]
     # stacked: a PR opened on another branch joins a stack, which then runs it as targeting main.
-    types: [opened, reopened, stacked, closed]
+    types: [opened, reopened, stacked]
+  # Runs despite merge conflicts. Has secrets even for fork PRs: never run PR code here.
+  pull_request_target:
+    types: [closed]
 
 # A PR closed right after opening deletes its fork only once the create has finished.
 concurrency:
@@ -20,7 +23,7 @@ env:
 jobs:
   create:
     name: Fork the testing database
-    if: github.event.action != 'closed' && github.event.pull_request.head.repo.full_name == github.repository
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     # A fork takes seconds; a hung one fails here rather than waiting out Turso's 504.
     timeout-minutes: 2
@@ -41,7 +44,7 @@ jobs:
 
   delete:
     name: Delete the fork
-    if: github.event.action == 'closed' && github.event.pull_request.head.repo.full_name == github.repository
+    if: github.event_name == 'pull_request_target' && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     steps:
       - run: |
