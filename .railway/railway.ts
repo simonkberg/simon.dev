@@ -9,6 +9,11 @@ import {
 } from "railway/iac";
 // Railway records this name as the owner of the service; renaming it needs `railway config partials transfer`.
 export const partial = "simon.dev";
+
+// Railway's Postgres sets no public address, and its TCP proxy can't be declared here: it's added by hand.
+const PUBLIC_URL =
+  "postgresql://${{simon.dev-db.PGUSER}}:${{simon.dev-db.PGPASSWORD}}@${{simon.dev-db.RAILWAY_TCP_PROXY_DOMAIN}}:${{simon.dev-db.RAILWAY_TCP_PROXY_PORT}}/${{simon.dev-db.PGDATABASE}}";
+
 export default defineRailway((ctx) => {
   const production = ctx.isEnvironment("production");
   // Previews share a server in the previews environment instead, which this config leaves alone:
@@ -33,7 +38,7 @@ export default defineRailway((ctx) => {
     networking: { privateNetworkEndpoint: "simon-dev" },
     env: {
       ANTHROPIC_API_KEY: preserve(),
-      DATABASE_PUBLIC_URL: database?.env.DATABASE_PUBLIC_URL ?? preserve(),
+      DATABASE_PUBLIC_URL: database ? PUBLIC_URL : preserve(),
       DATABASE_URL: database?.env.DATABASE_URL ?? preserve(),
       DISCORD_BOT_TOKEN: preserve(),
       DISCORD_CHANNEL_ID: preserve(),
