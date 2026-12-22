@@ -1,5 +1,6 @@
+import { describe, expect, it, vi } from "bun:test";
+
 import { cacheLife } from "next/cache";
-import { describe, expect, it, vi } from "vitest";
 
 import { log } from "@/lib/log";
 import { getStats, type WakaTimeStats } from "@/lib/wakaTime";

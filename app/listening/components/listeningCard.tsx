@@ -4,11 +4,11 @@ import type { CSSProperties } from "react";
 
 import {
   getDailyScrobbles,
-  type GetScrobblesResult,
-  type GetTopArtistByBucketResult,
   getScrobbles,
+  type GetScrobblesResult,
   getTopAlbums,
   getTopArtistByBucket,
+  type GetTopArtistByBucketResult,
   getTopArtists,
   type ScrobbleCount,
   type Span,

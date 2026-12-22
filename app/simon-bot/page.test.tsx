@@ -1,5 +1,6 @@
+import { describe, expect, it, vi } from "bun:test";
+
 import { act, render, screen, within } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
 
 import { getBotNotes, type GetBotNotesResult } from "@/actions/simonBot";
 

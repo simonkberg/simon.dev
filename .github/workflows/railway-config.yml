@@ -11,7 +11,7 @@ on:
       - ".github/actions/**"
       - ".github/workflows/railway-config.yml"
       - "package.json"
-      - "pnpm-lock.yaml"
+      - "bun.lock"
   # Dependency bumps are planned but never applied, so they can't overwrite dashboard changes.
   push:
     branches: [main]

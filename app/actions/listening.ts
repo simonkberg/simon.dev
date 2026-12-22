@@ -5,12 +5,12 @@ import { cacheLife, refresh } from "next/cache";
 import { cacheUntil } from "@/lib/cacheUntil";
 import {
   type Day,
-  type Month,
   dayLabel,
   dayStart,
   firstOfMonth,
   inHistory,
   localDay,
+  type Month,
   monthRange,
   nextMidnight,
   timeOfDay,
@@ -19,16 +19,16 @@ import { albumGetInfo, type AlbumInfo, albumUrl, bulk } from "@/lib/lastfm";
 import { log } from "@/lib/log";
 import { isValidPeriod, type Period, TOP_ALBUMS } from "@/lib/periods";
 import {
-  type ScrobbleBucket,
   monthBuckets,
   monthDayBuckets,
   periodBuckets,
   periodStart,
+  type ScrobbleBucket,
 } from "@/lib/scrobbleBuckets";
 import {
   type ChartItem,
-  type DayInYear,
   countScrobbles,
+  type DayInYear,
   hasSettled,
   LATE_MS,
   type Played,
@@ -36,16 +36,15 @@ import {
   recentPlays,
   type RecentTrack,
   SETTLE_MS,
+  TOP_LIST,
   topArtist,
   topArtists,
-  TOP_LIST,
   topPlayed,
   yearsOnThisDay,
 } from "@/lib/scrobbles";
 
 export type GetRecentTracksResult =
-  | { status: "ok"; tracks: RecentTrack[] }
-  | { status: "error"; error: string };
+  { status: "ok"; tracks: RecentTrack[] } | { status: "error"; error: string };
 
 export async function getRecentTracks(): Promise<GetRecentTracksResult> {
   "use cache";
@@ -74,8 +73,7 @@ type Ranked<T> = T & { rank: number };
 export type TopTrack = Ranked<Played>;
 
 export type GetTopTracksResult =
-  | { status: "ok"; tracks: TopTrack[] }
-  | { status: "error"; error: string };
+  { status: "ok"; tracks: TopTrack[] } | { status: "error"; error: string };
 
 function historyDay(value: string, now: Date): Day {
   const day = inHistory(value, localDay(now));
@@ -136,8 +134,7 @@ export async function getTopTracks(span: Span): Promise<GetTopTracksResult> {
 export type TopArtist = Ranked<ChartItem>;
 
 export type GetTopArtistsResult =
-  | { status: "ok"; artists: TopArtist[] }
-  | { status: "error"; error: string };
+  { status: "ok"; artists: TopArtist[] } | { status: "error"; error: string };
 
 export async function getTopArtists(span: Span): Promise<GetTopArtistsResult> {
   "use cache: remote";
@@ -157,8 +154,7 @@ export async function getTopArtists(span: Span): Promise<GetTopArtistsResult> {
 export type TopAlbum = Ranked<Played> & AlbumInfo;
 
 export type GetTopAlbumsResult =
-  | { status: "ok"; albums: TopAlbum[] }
-  | { status: "error"; error: string };
+  { status: "ok"; albums: TopAlbum[] } | { status: "error"; error: string };
 
 // Last.fm alone knows an album's cover and page, and they rarely change.
 async function getAlbumInfo(artist: string, album: string): Promise<AlbumInfo> {
@@ -224,8 +220,7 @@ const chartEnd = (buckets: readonly { to: Date }[]) =>
   Math.max(...buckets.map(({ to }) => to.getTime()));
 
 type Settled<T> =
-  | { status: "ok"; data: T }
-  | { status: "error"; error: string };
+  { status: "ok"; data: T } | { status: "error"; error: string };
 
 // An ended bar only changes by a late scrobble, and none arrive past LATE_MS.
 function cacheEnded(end: number, now: Date) {
@@ -378,8 +373,7 @@ export interface OnThisDay {
 }
 
 export type GetOnThisDayResult =
-  | { status: "ok"; days: OnThisDay }
-  | { status: "error"; error: string };
+  { status: "ok"; days: OnThisDay } | { status: "error"; error: string };
 
 export async function getOnThisDay(): Promise<GetOnThisDayResult> {
   "use cache: remote";
@@ -405,8 +399,7 @@ export type DayPlay = {
 };
 
 export type GetDayPlaysResult =
-  | { status: "ok"; plays: DayPlay[] }
-  | { status: "error"; error: string };
+  { status: "ok"; plays: DayPlay[] } | { status: "error"; error: string };
 
 /** What played on a "YYYY-MM-DD" Stockholm date, oldest first. */
 export async function getDayPlays(date: Day): Promise<GetDayPlaysResult> {

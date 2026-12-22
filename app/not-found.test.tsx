@@ -1,5 +1,6 @@
+import { beforeEach, describe, expect, it } from "bun:test";
+
 import { render, screen } from "@testing-library/react";
-import { beforeEach, describe, expect, it } from "vitest";
 
 import NotFound, { metadata } from "./not-found";
 

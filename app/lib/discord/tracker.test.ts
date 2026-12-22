@@ -1,6 +1,6 @@
 // @vitest-environment node
 
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "bun:test";
 
 import { log } from "@/lib/log";
 import { gatewayDispatcher as dispatcher } from "@/mocks/gateway";

@@ -68,8 +68,7 @@ interface Animation {
 }
 
 type AnimationAction =
-  | { type: "play"; frames: AnimationFrames }
-  | { type: "advance" };
+  { type: "play"; frames: AnimationFrames } | { type: "advance" };
 
 function animation(state: Animation, action: AnimationAction): Animation {
   switch (action.type) {

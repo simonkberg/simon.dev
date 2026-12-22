@@ -1,6 +1,7 @@
+import { beforeEach, describe, expect, it, vi } from "bun:test";
+
 import { act, render, screen } from "@testing-library/react";
 import { renderToString } from "react-dom/server";
-import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { tap } from "@/mocks/popover";
 

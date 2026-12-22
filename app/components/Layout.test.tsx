@@ -1,6 +1,7 @@
+import { describe, expect, it, vi } from "bun:test";
+
 import { render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { describe, expect, it, vi } from "vitest";
 
 import { Layout } from "@/components/Layout";
 import { config } from "@/config";

@@ -1,5 +1,6 @@
+import { beforeEach, describe, expect, it, vi } from "bun:test";
+
 import { cacheLife } from "next/cache";
-import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { finalText, LISTENING_TOOLS, type LoopEnd } from "@/lib/anthropic";
 import { query } from "@/lib/database";
@@ -15,9 +16,9 @@ import {
   parsePage,
   slotOf,
   startCommentarySchedule,
+  VERSION,
   writeCommentary,
   writeScheduled,
-  VERSION,
 } from "./commentary";
 
 vi.mock(import("@/lib/database"), async () =>
@@ -82,7 +83,7 @@ describe("parsePage", () => {
     ["yesterday", undefined],
     [null, undefined],
   ])("should read %s as %s", (value, page) => {
-    expect(parsePage(value, NOW)).toBe(page);
+    expect(parsePage(value, NOW)).toBe<unknown>(page);
   });
 });
 

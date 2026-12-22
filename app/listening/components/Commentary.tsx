@@ -3,8 +3,8 @@
 import { Suspense, use, useEffect, useReducer } from "react";
 
 import {
-  ANIMATIONS,
   type AnimationFrames,
+  ANIMATIONS,
   useFrameAnimation,
 } from "@/components/faces";
 import { Heading } from "@/components/Heading";

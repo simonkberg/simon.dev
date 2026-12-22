@@ -2,14 +2,14 @@
 
 import { type CSSProperties, type Dispatch, use, useReducer } from "react";
 
-import type { ScrobbleCount, BucketTopArtist } from "@/actions/listening";
+import type { BucketTopArtist, ScrobbleCount } from "@/actions/listening";
 import { AnimatedNumber } from "@/components/AnimatedNumber";
 import { SkeletonStatus } from "@/components/Skeleton";
 import { TooltipText } from "@/components/Tooltip";
 import { formatNumber, formatPlays } from "@/lib/formatNumber";
 import {
-  type Lane,
   labelTick,
+  type Lane,
   lanes,
   type Run,
   stemStats,

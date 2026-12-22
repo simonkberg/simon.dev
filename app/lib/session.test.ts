@@ -1,5 +1,6 @@
+import { describe, expect, it, vi } from "bun:test";
+
 import { SignJWT } from "jose";
-import { describe, expect, it, vi } from "vitest";
 
 import { sessionEnv } from "@/lib/env/session";
 import { log } from "@/lib/log";
@@ -68,9 +69,9 @@ describe("session", () => {
     });
 
     it("accepts a token signed with the previous secret", async () => {
-      expect(await decrypt(await signWith("previous_secret"))).toEqual({
-        username: "testuser",
-      });
+      expect(await decrypt(await signWith("previous_secret"))).toEqual<unknown>(
+        { username: "testuser" },
+      );
       expect(log.info).toHaveBeenCalledOnce();
     });
 
@@ -102,7 +103,7 @@ describe("session", () => {
       const payload = SessionSchema.parse({ username: "testuser" });
       const encrypted = await encrypt(payload);
 
-      vi.advanceTimersByTime(366 * 24 * 60 * 60 * 1000);
+      vi.setSystemTime(Date.now() + 366 * 24 * 60 * 60 * 1000);
 
       const result = await decrypt(encrypted);
       expect(result).toBeUndefined();

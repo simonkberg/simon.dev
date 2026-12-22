@@ -10,20 +10,21 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 # AGENTS.md
 
-Simon's personal site: Next.js 16 (App Router, Cache Components, React Compiler) with a Discord-backed chat, simon-bot (Claude), Last.fm listening pages and WakaTime stats. Postgres is the only datastore. Deployed as a standalone Docker image on Railway. `CLAUDE.md` is a symlink to this file.
+Simon's personal site: Next.js 16 (App Router, Cache Components, React Compiler) on Bun 1.5, with a Discord-backed chat, simon-bot (Claude), Last.fm listening pages and WakaTime stats. Postgres is the only datastore. Deployed as a standalone Docker image on Railway. `CLAUDE.md` is a symlink to this file.
 
 ## Commands
 
-- `pnpm lint` (tsc, Oxlint, Oxfmt in parallel; seconds) and `pnpm lint:fix`
-- `pnpm test` (Vitest), or `pnpm test path/to/file.test.ts` for one file
-- `pnpm dev`, `pnpm build` (needs every env var)
+- `bun lint` (runs the script: tsc, `bun lint` and `bun fmt` in parallel; seconds) and `bun lint:fix`. `bun lint --no-script` is the linter alone. Both are configured in `bunfig.toml`.
+- `bun run test` (`bun:test`, a worker per core), or `bun test path/to/file.test.ts` for one file
+- `bun dev`, `bun run build` (needs every env var). `bun build` and `bun test` are Bun's own commands, not the scripts.
 
-Lint and test need no env vars. Use `pnpm typegen`, not a bare `next typegen` or `next build`: those fail the Zod env check.
+Lint and test need no env vars. Use `bun typegen`, not a bare `next typegen` or `next build`: those fail the Zod env check.
 
-CI runs `pnpm peers check`. If a library's peer range is only stale upstream, allow it with a `library@version>peer` entry in `pnpm-workspace.yaml`'s `peerDependencyRules.allowedVersions`; otherwise hold the peer back.
+CI runs `.github/scripts/peers.ts`, as Bun installs a peer that is out of range silently. If a library's range is only stale upstream, allow it in the script's `STALE`; otherwise hold the peer back.
 
 ## Deploy and config
 
+- The Dockerfile compiles the standalone server to machine code (`bun compile`). Anything the server imports by a computed path has to be an entry point there, or it runs from disk under the interpreter.
 - Railway service config is `.railway/railway.ts`, planned on PRs and applied on merge (`.github/workflows/railway-config.yml`). Variables are `managed`: add a new env var there or apply deletes it. Don't set `builder`.
 - `testing` never runs; PR previews copy it, each with its own database (`simondev-pr-<N>`, a copy of `seed` on the server in the `previews` environment) and a `bundle-analyzer` service.
 - Env vars are validated by Zod in `app/lib/env/`, one module per consumer, so a cached function's key holds only the variables its imports read. A new one also needs an `ARG` in the `Dockerfile` and an entry in `ci.yml`'s build `env`, since builds need every variable. `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY` is a pinned Docker build arg.
@@ -33,7 +34,7 @@ CI runs `pnpm peers check`. If a library's peer range is only stale upstream, al
 
 - **Static shells:** a stale shell on a partially prerendered page breaks the next Server Action (logs "Unexpected end of JSON input"). Keep cached data that revalidates out of the shell by chaining it on `io()`, as `/` does.
 - **Durable cache keys:** a cached function keeps its key across deploys only if Turbopack sees every env var its imports read. Read env vars by literal name (`process.env["NAME"]`), never dynamically, and keep cached functions out of modules that import `next/og`. Never set `NEXT_DEPLOYMENT_ID`: it resets every key on each deploy. CI's `.github/scripts/cache-env.ts` fails when a remote-cached module's env reads change; commit the allowlist it prints if intended.
-- **The Postgres driver** stays out of the bundle: it reads `process.env` whole, which would cost every cached function that queries its durable key. `app/lib/postgres.ts` is loaded by Node, by path, and imports only modules that import nothing of the app's; use `query` and `batch` from `app/lib/database.ts`, and `channel` from `app/lib/channel.ts`.
+- **The Postgres driver** stays out of the bundle: it reads `process.env` whole, which would cost every cached function that queries its durable key. `app/lib/postgres.ts` is loaded by Bun, by path, and imports only modules that import nothing of the app's; use `query` and `batch` from `app/lib/database.ts`, and `channel` from `app/lib/channel.ts`.
 - **`"use cache: remote"`** (`cache-handler/`, Postgres-backed, shared by replicas and deploys) is for what costs slow queries or Last.fm calls to remake and revalidates after 5 minutes or more, not per-replica state.
 - **Client bundles:** `serverOnlyPackages` in `next.config.ts` (zod, jose, emojibase-data) fail the build if a client imports them. Validate on the server; add new heavy server-only deps there.
 - **Singletons:** `instrumentation.ts` and each route handler are separate module graphs. Share process-wide state through `getGlobal` (`app/lib/global.ts`), not a module-level `let`.
@@ -47,7 +48,7 @@ CI runs `pnpm peers check`. If a library's peer range is only stale upstream, al
 ## Conventions
 
 - **Comments:** none by default. Keep one only to explain _why_ (a workaround, a constraint, a deliberate deviation), in one short line.
-- **Lint:** fix the diagnostic, don't suppress it. The codebase has no `oxlint-disable` comments; if no honest fix exists, raise it.
+- **Lint:** fix the diagnostic, don't suppress it. The codebase has no lint-disabling comments; if no honest fix exists, raise it.
 - **Conditional entries:** build an object or array that gains entries on a condition imperatively (`push` or assign under an `if`). Don't spread a ternary or `&&` (`...(x ? [y] : [])`, `...(x && { y })`). A ternary between two values, or a filtering `flatMap`, is fine.
 - **Local state** is a `useReducer` with named states and actions. Adjusting state to changed props by dispatching during render (React's "storing information from previous renders") is intended; don't replace it with `useEffect` or `useMemo`.
 - **Private fields:** `#field`, not TypeScript `private`.
@@ -69,7 +70,7 @@ Co-located `*.test.ts(x)` on happy-dom.
 
 - Check `mocks/` before writing a stub: Postgres (`mocks/postgres.ts`, PGlite: `mockDatabase()`, `MIGRATIONS`, `selectRows`), MSW (`mocks/node.ts`), cookies (`mockCookieJar()` in `mocks/headers.ts`), router (`mocks/router.tsx`), env, gateway and fixtures. A helper for one module's internals belongs in that module's test.
 - Mock with `vi.mock(import("module"), …)`, never a string, and import mocked functions at the top level, never with `await import()`.
-- Lifecycle is global: `vitest.config.ts` and `vitest.setup.ts` reset mocks, envs, globals, DOM and storage and spy every `log` level for each test. Don't repeat it; set mock defaults in the factory or a `beforeEach` (file scope is gone by the second test), and undo other state in `afterEach`.
+- Lifecycle is global: `bunfig.toml` and `bun.setup.ts` reset mocks, envs, globals, DOM and storage and spy every `log` level for each test. Don't repeat it; set mock defaults in the factory or a `beforeEach` (file scope is gone by the second test), and undo other state in `afterEach`.
 - Render components that `use()` a promise in `await act(async () => render(…))`.
 - Hoist setup repeated three times into a hook or helper.
 - Assert outside MSW handlers: record the request and assert after the call.

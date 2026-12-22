@@ -2,7 +2,7 @@ import type { Env } from "@/lib/env";
 
 /**
  * Centralized mock environment variables for tests.
- * Used in vitest.config.ts and tests to ensure consistent test data.
+ * Used in bun.setup.ts and tests to ensure consistent test data.
  */
 export const mockEnv = {
   SESSION_SECRET: "test",

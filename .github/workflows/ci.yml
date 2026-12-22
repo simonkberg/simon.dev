@@ -21,21 +21,21 @@ jobs:
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .next/cache
-          key: nextjs-${{ hashFiles('pnpm-lock.yaml') }}-${{ github.sha }}
+          key: nextjs-${{ hashFiles('bun.lock') }}-${{ github.sha }}
           restore-keys: |
-            nextjs-${{ hashFiles('pnpm-lock.yaml') }}-
+            nextjs-${{ hashFiles('bun.lock') }}-
             nextjs-
       - uses: ./.github/actions/setup
-      - run: pnpm peers check
-      - run: pnpm lint
-      - run: pnpm test
+      - run: bun .github/scripts/peers.ts
+      - run: bun run lint
+      - run: bun run test --coverage --coverage-reporter=text --coverage-reporter=lcov --reporter=junit --reporter-outfile=junit.xml
       - uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
       - if: ${{ !cancelled() }}
         uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         with:
           report_type: test_results
       # Testing's secrets, against the PR's database (testing's on main), so the prerender reads real data.
-      - run: pnpm build --analyze
+      - run: bun run build --analyze
         env:
           # Forks get no secrets.
           SKIP_ENV_VALIDATION: ${{ github.event.pull_request.head.repo.fork == true }}
@@ -49,7 +49,7 @@ jobs:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
           # The driver doesn't encrypt unless told to, and this crosses the internet.
           PGSSLMODE: require
-      - run: node .github/scripts/cache-env.ts
+      - run: bun .github/scripts/cache-env.ts
       # main's analyzer history replaces this build's, so the analyzer compares against it.
       - if: ${{ github.event_name == 'pull_request' }}
         run: rm -rf .next/diagnostics/analyze/history
@@ -75,7 +75,7 @@ jobs:
         continue-on-error: true
         run: |
           cp -r .next/diagnostics/analyze .github/bundle-analyzer/srv
-          railway() { pnpm exec railway "$@" --service bundle-analyzer --environment "$ENVIRONMENT"; }
+          railway() { bunx railway "$@" --service bundle-analyzer --environment "$ENVIRONMENT"; }
           domain() { railway domain "$@" --json | grep -oE '[a-z0-9-]+\.up\.railway\.app' | head -1; }
           railway up .github/bundle-analyzer --path-as-root --no-gitignore --ci
           host=$(domain list)
@@ -88,7 +88,7 @@ jobs:
           RAILWAY_PROJECT_ID: 8690fc81-5c07-4648-b2b8-5661eb0ffec1
       - id: bundle-size
         run: |
-          node .github/scripts/bundle-size.ts
+          bun .github/scripts/bundle-size.ts
           cat .next/bundle-size.md >> "$GITHUB_STEP_SUMMARY"
           { echo 'comment<<EOF'; cat .next/bundle-size.md; echo EOF; } >> "$GITHUB_OUTPUT"
         env:

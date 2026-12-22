@@ -1,9 +1,9 @@
+import { describe, expect, it } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { runInNewContext } from "node:vm";
 
 import { render } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
 
 import { ThemeColorTags } from "@/components/ThemeColorTags";
 

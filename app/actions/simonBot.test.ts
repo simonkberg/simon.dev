@@ -1,5 +1,6 @@
+import { describe, expect, it, vi } from "bun:test";
+
 import { cacheLife } from "next/cache";
-import { describe, expect, it, vi } from "vitest";
 
 import { log } from "@/lib/log";
 import { forgetPerson, readPersonNotes, readPublicNotes } from "@/lib/memory";
@@ -58,7 +59,7 @@ describe("getNotesOnMe", () => {
       },
     ]);
 
-    await expect(getNotesOnMe()).resolves.toEqual({
+    await expect(getNotesOnMe()).resolves.toEqual<unknown>({
       status: "ok",
       data: { username: "brave-otter", notes: ["likes jazz"] },
     });

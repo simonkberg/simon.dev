@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, expectTypeOf, it, vi } from "vitest";
+import { beforeEach, describe, expect, expectTypeOf, it, vi } from "bun:test";
 
 import { mockEnv } from "@/mocks/env";
 
@@ -51,7 +51,7 @@ describe("env", () => {
 
       const { env } = await import(".");
 
-      expect(env).toEqual({});
+      expect(env).toEqual<unknown>({});
     });
 
     it("should treat an empty SKIP_ENV_VALIDATION as unset", async () => {

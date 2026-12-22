@@ -1,6 +1,7 @@
+import { beforeEach, describe, expect, it, vi } from "bun:test";
+
 import { act, render, screen } from "@testing-library/react";
 import { useRouter } from "next/navigation";
-import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { dwell } from "@/mocks/popover";
 
@@ -63,7 +64,7 @@ describe("ChatStream", () => {
   };
 
   beforeEach(() => {
-    vi.mocked(useRouter, { partial: true }).mockReturnValue({ refresh });
+    vi.mocked(useRouter).mockReturnValue({ ...useRouter(), refresh });
     vi.useFakeTimers();
     mockEventSource = createMockEventSource();
     vi.stubGlobal("EventSource", mockEventSource.MockEventSource);

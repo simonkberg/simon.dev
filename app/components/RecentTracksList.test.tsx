@@ -1,5 +1,6 @@
+import { beforeEach, describe, expect, it, vi } from "bun:test";
+
 import { act, render, screen, within } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { GetRecentTracksResult } from "@/actions/listening";
 import { refreshRecentTracks } from "@/actions/listening";

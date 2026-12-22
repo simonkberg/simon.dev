@@ -12,16 +12,14 @@
   "scripts": {
     "build": "next build --experimental-app-only",
     "dev": "next dev",
-    "lint": "conc -g -c auto 'node:lint:*(!fix)'",
-    "lint:fix": "node --run lint:oxlint:fix && node --run lint:oxfmt:fix",
-    "lint:oxfmt": "oxfmt --check .",
-    "lint:oxfmt:fix": "oxfmt .",
-    "lint:oxlint": "oxlint --max-warnings=0 .",
-    "lint:oxlint:fix": "oxlint --max-warnings=0 --fix .",
-    "lint:tsc": "node --run typegen && tsc --noEmit",
-    "prepare": "husky && node --run typegen",
+    "lint": "bun run --parallel lint:types lint:rules lint:format",
+    "lint:fix": "bun lint:rules --fix && bun fmt",
+    "lint:format": "bun fmt --check",
+    "lint:rules": "bun lint",
+    "lint:types": "bun typegen && tsc --noEmit",
+    "prepare": "husky && bun typegen",
     "start": "next start",
-    "test": "vitest",
+    "test": "bun test --parallel",
     "typegen": "SKIP_ENV_VALIDATION=1 next typegen"
   },
   "browserslist": [
@@ -53,40 +51,27 @@
     "@edge-runtime/cookies": "6.0.0",
     "@electric-sql/pglite": "0.6.3",
     "@electric-sql/pglite-socket": "0.3.4",
+    "@mswjs/interceptors": "0.45.15",
     "@opentelemetry/context-async-hooks": "2.12.1",
     "@railway/cli": "5.91.2",
     "@testing-library/dom": "10.4.2",
     "@testing-library/jest-dom": "8.0.0",
     "@testing-library/react": "16.3.3",
     "@testing-library/user-event": "14.6.15",
+    "@types/bun": "1.5.0",
     "@types/node": "26.6.12",
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
-    "@vitejs/plugin-react": "6.3.1",
-    "@vitest/coverage-v8": "5.1.2",
-    "@vitest/ui": "5.1.2",
-    "concurrently": "10.1.0",
     "emojibase": "18.0.0",
     "happy-dom": "21.0.4",
     "husky": "9.1.7",
-    "jiti": "2.7.0",
-    "lint-staged": "17.7.0",
     "msw": "3.0.12",
-    "oxc-transform-react": "0.158.0",
-    "oxfmt": "0.83.0",
-    "oxlint": "1.98.0",
-    "oxlint-tsgolint": "7.1.2000",
     "railway": "3.26.0",
     "typescript": "7.1.2",
-    "vitest": "5.1.2",
     "zod": "4.6.7"
   },
-  "packageManager": "pnpm@12.30.1",
-  "devEngines": {
-    "runtime": {
-      "name": "node",
-      "version": "26.15.1",
-      "onFail": "download"
-    }
-  }
+  "packageManager": "bun@1.5.0",
+  "trustedDependencies": [
+    "@railway/cli"
+  ]
 }

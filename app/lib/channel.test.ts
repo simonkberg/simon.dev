@@ -1,6 +1,7 @@
 // @vitest-environment node
 
-import { beforeEach, expect, it, vi } from "vitest";
+import { beforeEach, expect, it, vi } from "bun:test";
+
 import { z } from "zod";
 
 import { listen, query } from "@/lib/database";

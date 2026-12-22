@@ -1,6 +1,7 @@
+import { beforeEach, describe, expect, it, vi } from "bun:test";
+
 import { act, render, screen } from "@testing-library/react";
 import { useParams } from "next/navigation";
-import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   getScrobbleMonths,

@@ -1,0 +1,78 @@
+[install]
+exact = true
+
+# Next's own `node` shebang would otherwise run it on Node.
+[run]
+bun = true
+
+[test]
+environment = "happy-dom"
+preload = ["./bun.setup.ts"]
+mockReset = true
+restoreMocks = true
+unstubEnvs = true
+unstubGlobals = true
+reactCompiler = ["app"]
+coveragePathIgnorePatterns = ["bun.setup.ts", "mocks/**"]
+
+[fmt]
+objectWrap = "collapse"
+sortImports = true
+ignorePatterns = ["iosevka-license.md"]
+
+# Wraps the embedded Markdown in `app/lib/anthropic.ts`.
+[[fmt.overrides]]
+files = ["**/*.ts"]
+options = { proseWrap = "always" }
+
+[lint]
+typeAware = true
+maxWarnings = 0
+
+[lint.categories]
+correctness = "error"
+
+[lint.rules]
+"import/no-anonymous-default-export" = "error"
+"@typescript-eslint/no-require-imports" = "error"
+"react/display-name" = "error"
+"react/jsx-no-comment-textnodes" = "error"
+"react/no-unescaped-entities" = "error"
+"react/unsupported-syntax" = "error"
+"unicorn/no-abusive-eslint-disable" = "error"
+# `Image` here is `next/image`.
+"jsx-a11y/alt-text" = ["error", { elements = ["img"], img = ["Image"] }]
+# Bun hoists `vi.mock`, so nothing has to wait for the promise it returns.
+"@typescript-eslint/no-floating-promises" = [
+  "error",
+  { allowForKnownSafeCalls = [
+    { from = "package", package = "bun:test", name = "mock" },
+  ] },
+]
+# `<output>` only takes phrasing content, so it can't replace every `role="status"`.
+"jsx-a11y/prefer-tag-over-role" = "off"
+# Server actions and cached functions are async whether or not they await.
+"@typescript-eslint/require-await" = "off"
+"@typescript-eslint/no-unnecessary-type-assertion" = "off"
+# How matcher types are added to `bun:test`.
+"@typescript-eslint/no-empty-object-type" = [
+  "error",
+  { allowInterfaces = "with-single-extends" },
+]
+"@typescript-eslint/no-unsafe-argument" = "off"
+"@typescript-eslint/no-unsafe-assignment" = "off"
+"@typescript-eslint/no-unsafe-member-access" = "off"
+"@typescript-eslint/no-unsafe-return" = "off"
+# `.then(dispatch)` is how a promise reaches a reducer.
+"promise/no-callback-in-promise" = "off"
+# Local state is a reducer, so its states and the actions between them are spelled out.
+"no-restricted-imports" = [
+  "error",
+  { paths = [
+    { name = "react", importNames = ["useState"], message = "Model local state with useReducer." },
+  ] },
+]
+"no-restricted-properties" = [
+  "error",
+  { object = "React", property = "useState", message = "Model local state with useReducer." },
+]

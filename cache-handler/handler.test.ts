@@ -1,9 +1,9 @@
 // @vitest-environment node
 
+import { beforeEach, describe, expect, it, vi } from "bun:test";
 import { AsyncLocalStorage } from "node:async_hooks";
 
 import type { CacheEntry } from "next/cache";
-import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { resetPostgres, spiedClient } from "@/mocks/postgres";
 

@@ -1,6 +1,7 @@
+import { describe, expect, it, vi } from "bun:test";
+
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
 
 import { type ChatHistoryResult, reactToChatMessage } from "@/actions/chat";
 import type { Message, Reaction } from "@/lib/discord/api";

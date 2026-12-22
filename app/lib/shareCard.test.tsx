@@ -1,9 +1,9 @@
 // @vitest-environment node
+import { describe, expect, it, vi } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it, vi } from "vitest";
 
 import { color, shareCard, Stems } from "./shareCard";
 

@@ -1,14 +1,14 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "bun:test";
 
 import {
   addDays,
   clockTime,
   dayIndex,
   dayInMonth,
-  firstOfMonth,
-  lastOfMonth,
   dayStart,
+  firstOfMonth,
   fullDayLabel,
+  lastOfMonth,
   monthIndex,
   monthLabel,
   monthOf,

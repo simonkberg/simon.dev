@@ -1,7 +1,8 @@
+import { beforeEach, describe, expect, it, vi } from "bun:test";
+
 import { act, render, screen } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { Activity } from "react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { server } from "@/mocks/node";
 

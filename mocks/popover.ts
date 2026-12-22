@@ -1,6 +1,7 @@
+import { vi } from "bun:test";
+
 import { act, fireEvent, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { vi } from "vitest";
 
 import { HOVER_DELAY_MS } from "@/components/Tooltip";
 

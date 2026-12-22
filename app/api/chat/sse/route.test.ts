@@ -1,4 +1,3 @@
-import { connection, NextRequest } from "next/server";
 import {
   afterEach,
   beforeEach,
@@ -7,7 +6,9 @@ import {
   it,
   type Mock,
   vi,
-} from "vitest";
+} from "bun:test";
+
+import { connection, NextRequest } from "next/server";
 
 import { subscribeToChannel } from "@/lib/discord/api";
 import { subscribeToStatus } from "@/lib/discord/gateway";
@@ -49,12 +50,12 @@ async function readText(reader: ReadableStreamDefaultReader<Uint8Array>) {
 
 describe("GET /api/chat/sse", () => {
   let controller: AbortController;
-  let mockUnsubscribe: Mock;
-  let mockUnsubscribeStatus: Mock;
-  let mockLeavePresence: Mock;
-  let mockUnsubscribeTyping: Mock;
-  let mockUnsubscribeOnline: Mock;
-  let mockUnsubscribeSiteTyping: Mock;
+  let mockUnsubscribe: Mock<() => void>;
+  let mockUnsubscribeStatus: Mock<() => void>;
+  let mockLeavePresence: Mock<() => void>;
+  let mockUnsubscribeTyping: Mock<() => void>;
+  let mockUnsubscribeOnline: Mock<() => void>;
+  let mockUnsubscribeSiteTyping: Mock<() => void>;
 
   function open() {
     return GET(
@@ -153,7 +154,7 @@ describe("GET /api/chat/sse", () => {
       await reader.read();
       onPresence(here);
 
-      expect(username).toBe("bob");
+      expect(username).toBe<unknown>("bob");
       expect(await readText(reader)).toBe(
         `event: presence\ndata: ${JSON.stringify(sent)}\n\n`,
       );

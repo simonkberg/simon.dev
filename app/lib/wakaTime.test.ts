@@ -1,5 +1,6 @@
+import { describe, expect, it, vi } from "bun:test";
+
 import { http, HttpResponse, type JsonBodyType } from "msw";
-import { describe, expect, it, vi } from "vitest";
 
 import { server } from "@/mocks/node";
 

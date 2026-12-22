@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "bun:test";
 
 import { forgetMe, getNotesOnMe } from "@/actions/simonBot";
 import type { Username } from "@/lib/session";

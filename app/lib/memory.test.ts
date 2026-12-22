@@ -1,6 +1,6 @@
 // @vitest-environment node
 
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "bun:test";
 
 import { batch, query } from "@/lib/database";
 import { postgresBeforeEach, selectRows } from "@/mocks/postgres";
@@ -81,7 +81,7 @@ describe("remember", () => {
       content: "  i like trains  ",
     });
 
-    expect(result).toEqual({
+    expect(result).toEqual<unknown>({
       status: "ok",
       memory: {
         id: expect.any(Number),
@@ -179,7 +179,7 @@ describe("recall", () => {
     const memories = await recall({});
 
     expect(memories).toHaveLength(20);
-    expect(memories[0]).toEqual({
+    expect(memories[0]).toEqual<unknown>({
       id: 21,
       category: "jokes",
       content: "joke 21",

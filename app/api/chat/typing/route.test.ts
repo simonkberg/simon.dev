@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "bun:test";
 
 import { isDeniedRequest } from "@/lib/ipDenyList";
 import { log } from "@/lib/log";
@@ -12,7 +12,7 @@ vi.mock(import("next/headers"), () => ({ cookies: vi.fn() }));
 vi.mock(import("@/lib/identifiers"), async (importOriginal) => ({
   ...(await importOriginal()),
   identifiers: vi.fn(() =>
-    Promise.resolve({ ip: "1.1.1.1", userAgent: "vitest" }),
+    Promise.resolve({ ip: "1.1.1.1", userAgent: "test" }),
   ),
 }));
 vi.mock(import("@/lib/ipDenyList"), () => ({

@@ -1,8 +1,8 @@
+import { expect, it } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import emojibase from "emojibase-data/en/data.json" with { type: "json" };
-import { expect, it } from "vitest";
 
 const value = /prop: "unicode-range",\s*value:\s*"([^"]*)"/.exec(
   readFileSync(join(import.meta.dirname, "fonts.ts"), "utf8"),

@@ -1,5 +1,6 @@
+import { describe, expect, it, vi } from "bun:test";
+
 import { render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
 
 import type { ScrobbleCount } from "@/actions/listening";
 import type { Day, Month } from "@/lib/dates";

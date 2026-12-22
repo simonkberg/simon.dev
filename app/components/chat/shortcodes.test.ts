@@ -1,5 +1,6 @@
+import { expect, it } from "bun:test";
+
 import { http, HttpResponse } from "msw";
-import { expect, it } from "vitest";
 
 import { REACTION_EMOJI } from "@/lib/emoji";
 import { server } from "@/mocks/node";
@@ -21,6 +22,6 @@ it("falls back to the reactions when the set can't load, and retries on reload",
   const skull = [["☠️", ["skull_crossbones"], []]];
   server.use(http.get("*/api/emoji", () => HttpResponse.json(skull)));
 
-  expect(await reloadShortcodes()).toEqual(skull);
+  expect(await reloadShortcodes()).toEqual<unknown>(skull);
   expect(await reloadShortcodes()).toBe(await loadShortcodes());
 });

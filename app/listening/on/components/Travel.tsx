@@ -7,6 +7,7 @@ import {
   startTransition,
   use,
   useEffect,
+  useEffectEvent,
   useOptimistic,
   useReducer,
   useRef,
@@ -81,13 +82,14 @@ export const TravelProvider = ({ children }: PropsWithChildren) => {
   const settle = () => place({ type: "settle" });
 
   // A day reached another way (back, forward) wins over a scrub not yet sent.
-  useEffect(() => {
-    if (date !== sent.current) {
+  const arriveAt = useEffectEvent((day: string | undefined) => {
+    if (day !== sent.current) {
       focusing.current = undefined;
       settle();
     }
     sent.current = undefined;
-  }, [date]);
+  });
+  useEffect(() => arriveAt(date), [date]);
   useEffect(() => () => clearTimeout(timer.current), []);
 
   const go = (to: Day) => {

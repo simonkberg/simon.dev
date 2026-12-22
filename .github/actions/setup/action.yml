@@ -1,11 +1,23 @@
 name: Setup
-description: Install Node from devEngines.runtime and the project's dependencies.
+description: Install the Bun that packageManager pins and the project's dependencies.
 
 runs:
   using: composite
   steps:
-    - uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
+    - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
       with:
-        cache: true
-        # pnpm/setup saves a store per job, so only main's runs write it.
-        save-cache: ${{ github.ref == 'refs/heads/main' }}
+        bun-version-file: package.json
+    # Only main's runs write the cache, which PRs can then read.
+    - id: cache
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.bun/install/cache
+        key: bun-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+        restore-keys: bun-${{ runner.os }}-
+    - run: bun install --frozen-lockfile
+      shell: bash
+    - if: ${{ github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true' }}
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.bun/install/cache
+        key: ${{ steps.cache.outputs.cache-primary-key }}

@@ -1,11 +1,12 @@
 // @vitest-environment node
 
+import { expect, it } from "bun:test";
+
 import {
   BasicTracerProvider,
   InMemorySpanExporter,
   SimpleSpanProcessor,
 } from "@opentelemetry/sdk-trace-base";
-import { expect, it } from "vitest";
 
 import { redactSecrets } from "./redactSecrets";
 

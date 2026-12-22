@@ -1,11 +1,11 @@
 import "server-only";
-// The `md` name is what marks the prompt as Markdown for Oxfmt.
+// The `md` name is what marks the prompt as Markdown for `bun fmt`.
 import md from "string-dedent";
 
 import {
   buildSystem,
-  type ChatMessage,
   chatMemory,
+  type ChatMessage,
   formatConversation,
   MEMORY_TOOLS,
   runAgentLoop,

@@ -285,8 +285,7 @@ export async function playsIn(from: Date, to: Date): Promise<Play[]> {
 export type TopOfDay = Pick<Play, "artist" | "track"> & { plays: number };
 
 export type DayInYear = { year: string; day: Day; count: number } & (
-  | { top: TopOfDay }
-  | { top?: never }
+  { top: TopOfDay } | { top?: never }
 );
 
 export type PlayedYear = Extract<DayInYear, { top: TopOfDay }>;

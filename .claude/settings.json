@@ -1,10 +1,11 @@
 {
   "permissions": {
     "allow": [
-      "Bash(pnpm dev:*)",
-      "Bash(pnpm install:*)",
-      "Bash(pnpm lint:*)",
-      "Bash(pnpm test:*)",
+      "Bash(bun dev:*)",
+      "Bash(bun install:*)",
+      "Bash(bun lint:*)",
+      "Bash(bun run test:*)",
+      "Bash(bun test:*)",
       "mcp__next-devtools"
     ],
     "deny": ["Read(./.env.local)"]

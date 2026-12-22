@@ -1,7 +1,8 @@
-import { act, render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "bun:test";
 
-import { type GetOnThisDayResult, getOnThisDay } from "@/actions/listening";
+import { act, render, screen } from "@testing-library/react";
+
+import { getOnThisDay, type GetOnThisDayResult } from "@/actions/listening";
 import { shareCard } from "@/lib/shareCard";
 
 import openGraphImage from "./opengraph-image";

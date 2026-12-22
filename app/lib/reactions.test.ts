@@ -1,6 +1,6 @@
 // @vitest-environment node
 
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "bun:test";
 
 import { batch, query } from "@/lib/database";
 import { addBotReaction, removeBotReaction } from "@/lib/discord/api";

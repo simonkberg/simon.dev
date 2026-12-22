@@ -1,6 +1,6 @@
 // @vitest-environment node
 
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "bun:test";
 
 import { batch, query } from "@/lib/database";
 import {
@@ -16,12 +16,12 @@ import { postgresBeforeEach, selectRows } from "@/mocks/postgres";
 import {
   countScrobbles,
   playsIn,
-  yearsOnThisDay,
   recentPlays,
   startScrobbleSync,
   syncScrobbles,
   topArtist,
   topPlayed,
+  yearsOnThisDay,
 } from "./scrobbles";
 
 vi.mock(import("@/lib/database"), async () =>
@@ -574,7 +574,7 @@ describe("topPlayed", () => {
     async (kind, top) => {
       await expect(
         topPlayed(kind, new Date(0), new Date(7), 2),
-      ).resolves.toEqual(top);
+      ).resolves.toEqual<unknown>(top);
     },
   );
 });

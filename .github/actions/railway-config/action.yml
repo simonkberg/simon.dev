@@ -20,7 +20,7 @@ runs:
     - run: |
         echo '```' >> "$GITHUB_STEP_SUMMARY"
         trap 'echo "\`\`\`" >> "$GITHUB_STEP_SUMMARY"' EXIT
-        pnpm exec railway config "$COMMAND" --environment "$ENVIRONMENT" ${{ inputs.command == 'apply' && '--yes' || '' }} | tee -a "$GITHUB_STEP_SUMMARY"
+        bunx railway config "$COMMAND" --environment "$ENVIRONMENT" ${{ inputs.command == 'apply' && '--yes' || '' }} | tee -a "$GITHUB_STEP_SUMMARY"
       shell: bash
       env:
         COMMAND: ${{ inputs.command }}
