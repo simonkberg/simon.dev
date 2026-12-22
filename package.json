@@ -69,7 +69,7 @@
     "husky": "9.1.7",
     "jiti": "2.7.0",
     "lint-staged": "17.7.0",
-    "msw": "3.0.11",
+    "msw": "3.0.12",
     "oxc-transform-react": "0.158.0",
     "oxfmt": "0.83.0",
     "oxlint": "1.98.0",
