@@ -26,8 +26,7 @@ ARG DISCORD_GUILD_ID
 ARG DISCORD_CHANNEL_ID
 ARG LAST_FM_API_KEY
 ARG ANTHROPIC_API_KEY
-ARG TURSO_DATABASE_URL
-ARG TURSO_AUTH_TOKEN
+ARG DATABASE_PUBLIC_URL
 ARG NEXT_SERVER_ACTIONS_ENCRYPTION_KEY
 ARG RAILWAY_ENVIRONMENT_ID
 ARG RAILWAY_ENVIRONMENT_NAME
@@ -38,8 +37,9 @@ COPY . .
 # mount so it's available in the layer for the runner stage. The
 # Turbopack cache is build-only and would just bloat the image.
 # Keyed by environment, since PR previews building into one cache corrupt it.
+# Builds can't reach the private network that the app has its DATABASE_URL on.
 RUN --mount=type=cache,id=s/ef8993ce-cfd2-4811-8cd1-005564b52ee4-${RAILWAY_ENVIRONMENT_ID}-/app/.next/cache,target=/app/.next/cache \
-    node --run build && \
+    DATABASE_URL="${DATABASE_PUBLIC_URL}?sslmode=require" node --run build && \
     cp -r /app/.next/cache /app/.next/build-cache && \
     rm -rf /app/.next/build-cache/turbopack
 

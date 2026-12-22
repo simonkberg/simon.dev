@@ -44,7 +44,7 @@ export type Store = {
 };
 
 const MEMORY_BYTES = 50 * 1024 * 1024;
-// Larger entries (base64) stay in memory: a store takes each as one statement's argument.
+// Larger entries stay in memory: a store takes each as one statement's argument.
 const MAX_SHARED_BYTES = 1024 * 1024;
 // Shorter-lived entries stay in memory: a row read costs more than they save.
 const MIN_SHARED_SECONDS = 5 * 60;
@@ -52,9 +52,6 @@ const MIN_SHARED_SECONDS = 5 * 60;
 const BACKOFF_MS = 30 * 1000;
 // Requests refresh tags in the background, a read a second at most, once a first has landed.
 const TAGS_REFRESH_MS = 1000;
-
-/** How long `bytes` grow as base64, the form a store sends them in. */
-export const base64Bytes = (bytes: number) => Math.ceil(bytes / 3) * 4;
 
 const isFresh = (entry: Entry) =>
   entry.timestamp + entry.revalidate * 1000 > Date.now();
@@ -64,7 +61,7 @@ const isExpired = (entry: Entry) =>
 
 const isShared = (entry: Entry) =>
   entry.revalidate >= MIN_SHARED_SECONDS &&
-  base64Bytes(entry.value.byteLength) <= MAX_SHARED_BYTES;
+  entry.value.byteLength <= MAX_SHARED_BYTES;
 
 /**
  * A `"use cache: remote"` handler: memory in front of an optional store. A stale memory

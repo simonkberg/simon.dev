@@ -48,12 +48,11 @@ DISCORD_GUILD_ID=your-guild-id
 DISCORD_CHANNEL_ID=your-channel-id
 LAST_FM_API_KEY=your-lastfm-api-key
 ANTHROPIC_API_KEY=your-anthropic-api-key
-TURSO_DATABASE_URL=libsql://your-db.turso.io
-TURSO_AUTH_TOKEN=your-turso-token
+DATABASE_URL=postgresql://postgres:postgres@localhost:5432/postgres
 ```
 
-For local development, `turso dev` serves the same HTTP API on
-`http://127.0.0.1:8080` and ignores the token.
+For local development, `docker run -e POSTGRES_PASSWORD=postgres -p 5432:5432 postgres:18`
+serves that database. The app makes its tables when it starts.
 
 ## Deployment
 

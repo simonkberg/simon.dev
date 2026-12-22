@@ -3,13 +3,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createMessage as createAnthropicMessage } from "@/lib/anthropic";
+import { query } from "@/lib/database";
 import { log } from "@/lib/log";
 import { MIGRATIONS } from "@/lib/migrations";
 import { reflect } from "@/lib/reflection";
-import { query } from "@/lib/turso";
 import { message } from "@/mocks/discord";
 import { gatewayDispatcher } from "@/mocks/gateway";
-import { failQuery, sqliteBeforeEach, selectRows } from "@/mocks/sqlite";
+import { failQuery, postgresBeforeEach, selectRows } from "@/mocks/postgres";
 
 import {
   type ChainMessage,
@@ -21,7 +21,7 @@ import {
 import { handleMessage, startBotSubscription } from "./bot";
 import { subscribe } from "./gateway";
 
-vi.mock(import("@/lib/turso"), () => ({ query: vi.fn() }));
+vi.mock(import("@/lib/database"), () => ({ query: vi.fn() }));
 
 vi.mock(import("@/lib/reflection"), () => ({ reflect: vi.fn() }));
 
@@ -79,10 +79,11 @@ const heyTurn = {
 
 const OOPS = "oops, something went wrong... try again later!";
 
-const sqlite = sqliteBeforeEach(query, MIGRATIONS);
+const postgres = postgresBeforeEach(query, MIGRATIONS);
 
 beforeEach(() => {
-  vi.mocked(reflect).mockResolvedValue(undefined);
+  // Reset once more: the last test's reflection can land while its database is replaced.
+  vi.mocked(reflect).mockReset().mockResolvedValue(undefined);
   vi.mocked(postChannelMessage).mockResolvedValue("response-1");
 });
 
@@ -94,7 +95,7 @@ describe("handleMessage", () => {
   });
 
   it("should respond when bot is mentioned in the message, even if pruning fails", async () => {
-    vi.mocked(query).mockImplementation(failQuery(sqlite(), "DELETE"));
+    vi.mocked(query).mockImplementation(failQuery(postgres(), "DELETE"));
     replyWith("hello there!");
 
     await handleMessage(message("msg-1", { content: "User1: hey simon-bot!" }));

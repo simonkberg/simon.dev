@@ -2,17 +2,17 @@
 
 import { describe, expect, it, vi } from "vitest";
 
+import { batch, query } from "@/lib/database";
 import { addBotReaction, removeBotReaction } from "@/lib/discord/api";
 import { log } from "@/lib/log";
 import type { Username } from "@/lib/session";
-import { batch, query } from "@/lib/turso";
 import { createMessage } from "@/mocks/messages";
 import {
   emptyResult,
   failQuery,
-  sqliteBeforeEach,
+  postgresBeforeEach,
   selectRows,
-} from "@/mocks/sqlite";
+} from "@/mocks/postgres";
 
 import { REACTION_EMOJI } from "./emoji";
 import { MIGRATIONS } from "./migrations";
@@ -24,8 +24,8 @@ import {
   withSiteReactions,
 } from "./reactions";
 
-vi.mock(import("@/lib/turso"), async () =>
-  (await import("@/mocks/sqlite")).mockTurso(),
+vi.mock(import("@/lib/database"), async () =>
+  (await import("@/mocks/postgres")).mockDatabase(),
 );
 vi.mock(import("@/lib/discord/api"), () => ({
   addBotReaction: vi.fn(() => Promise.resolve()),
@@ -35,10 +35,10 @@ vi.mock(import("@/lib/discord/api"), () => ({
 const alice = "alice" as Username;
 const bob = "bob" as Username;
 
-const sqlite = sqliteBeforeEach(query, MIGRATIONS);
+const postgres = postgresBeforeEach(query, MIGRATIONS);
 
 async function storedReactions() {
-  return await selectRows(sqlite(), "SELECT * FROM reactions");
+  return await selectRows(postgres(), "SELECT * FROM reactions");
 }
 
 describe("toggleReaction", () => {
@@ -57,6 +57,9 @@ describe("toggleReaction", () => {
 
     expect(await toggleReaction("1", "👍", bob)).toBe("removed");
     expect(removeBotReaction).toHaveBeenCalledWith("1", "👍");
+    expect(batch).toHaveBeenLastCalledWith(expect.anything(), {
+      lock: "reactions/1/👍",
+    });
   });
 
   it("still removes the reaction when Discord fails to drop the mirror", async () => {
@@ -70,7 +73,7 @@ describe("toggleReaction", () => {
   it("removes nothing when counting the rest fails", async () => {
     await toggleReaction("1", "👍", alice);
     vi.mocked(query).mockImplementation(
-      failQuery(sqlite(), "SELECT EXISTS", { error: new Error("blip") }),
+      failQuery(postgres(), "SELECT EXISTS", { error: new Error("blip") }),
     );
 
     await expect(toggleReaction("1", "👍", alice)).rejects.toThrow("blip");
@@ -118,7 +121,7 @@ describe("toggleReaction", () => {
   it("still adds when replacing the other tones fails", async () => {
     await addReaction("1", "👍🏽", alice);
     vi.mocked(query).mockImplementation(
-      failQuery(sqlite(), "SELECT emoji", { error: new Error("blip") }),
+      failQuery(postgres(), "SELECT emoji", { error: new Error("blip") }),
     );
 
     await addReaction("1", "👍🏿", alice);
@@ -145,7 +148,7 @@ describe("toggleReaction", () => {
   it("keeps Discord's error when the rollback fails", async () => {
     vi.mocked(addBotReaction).mockRejectedValueOnce(new Error("30010"));
     vi.mocked(query).mockImplementation(
-      failQuery(sqlite(), "DELETE", { error: new Error("timeout") }),
+      failQuery(postgres(), "DELETE", { error: new Error("timeout") }),
     );
 
     await expect(addReaction("1", "👍", alice)).rejects.toThrow("30010");
@@ -230,7 +233,7 @@ describe("withSiteReactions", () => {
     ]);
   });
 
-  it("falls back to Discord's reactions when Turso fails", async () => {
+  it("falls back to Discord's reactions when the database fails", async () => {
     vi.mocked(query).mockRejectedValueOnce(new Error("down"));
     const messages = [createMessage({ id: "1" })];
 

@@ -2,27 +2,27 @@
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { batch, query } from "@/lib/database";
 import { log } from "@/lib/log";
 import type { Username } from "@/lib/session";
-import { batch, query } from "@/lib/turso";
-import { failQuery, sqliteBeforeEach, selectRows } from "@/mocks/sqlite";
+import { failQuery, postgresBeforeEach, selectRows } from "@/mocks/postgres";
 
 import { MIGRATIONS } from "./migrations";
 import { joinPresence } from "./presence";
 
-vi.mock(import("@/lib/turso"), async () =>
-  (await import("@/mocks/sqlite")).mockTurso(),
+vi.mock(import("@/lib/database"), async () =>
+  (await import("@/mocks/postgres")).mockDatabase(),
 );
 
 const alice = "alice" as Username;
 const bob = "bob" as Username;
 
-const sqlite = sqliteBeforeEach(query, MIGRATIONS);
+const postgres = postgresBeforeEach(query, MIGRATIONS);
 
 // Stands in for a stream on the other replica.
 async function seenElsewhere(username: string, at = Date.now()) {
-  await sqlite()({
-    sql: "INSERT INTO presence (stream, username, seen_at) VALUES (?, ?, ?)",
+  await postgres()({
+    sql: "INSERT INTO presence (stream, username, seen_at) VALUES ($1, $2, $3)",
     args: [`elsewhere-${username}`, username, at],
   });
 }
@@ -30,7 +30,7 @@ async function seenElsewhere(username: string, at = Date.now()) {
 // One name per stored stream.
 async function stored() {
   const rows = await selectRows(
-    sqlite(),
+    postgres(),
     "SELECT username FROM presence ORDER BY username",
   );
   return rows.map((row) => row["username"]);
@@ -172,7 +172,7 @@ describe("joinPresence", () => {
     joinPresence(alice, listener);
     await settle();
 
-    vi.mocked(query).mockImplementation(failQuery(sqlite(), "SELECT"));
+    vi.mocked(query).mockImplementation(failQuery(postgres(), "SELECT"));
     await heartbeat();
     await heartbeat();
     expect(log.warn).toHaveBeenCalledWith(
@@ -182,8 +182,8 @@ describe("joinPresence", () => {
     expect(listener).toHaveBeenLastCalledWith(["alice", "bob"]);
 
     // Expired by the other replica meanwhile.
-    await sqlite()({ sql: "DELETE FROM presence" });
-    vi.mocked(query).mockImplementation(sqlite());
+    await postgres()({ sql: "DELETE FROM presence" });
+    vi.mocked(query).mockImplementation(postgres());
     await heartbeat();
 
     expect(await stored()).toEqual(["alice"]);

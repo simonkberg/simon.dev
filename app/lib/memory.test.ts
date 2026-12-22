@@ -2,8 +2,8 @@
 
 import { describe, expect, it, vi } from "vitest";
 
-import { query } from "@/lib/turso";
-import { sqliteBeforeEach, selectRows } from "@/mocks/sqlite";
+import { batch, query } from "@/lib/database";
+import { postgresBeforeEach, selectRows } from "@/mocks/postgres";
 
 import {
   buildMemoryContext,
@@ -22,11 +22,11 @@ import {
 } from "./memory";
 import { MIGRATIONS } from "./migrations";
 
-vi.mock(import("@/lib/turso"), async () =>
-  (await import("@/mocks/sqlite")).mockTurso(),
+vi.mock(import("@/lib/database"), async () =>
+  (await import("@/mocks/postgres")).mockDatabase(),
 );
 
-sqliteBeforeEach(query, MIGRATIONS);
+postgresBeforeEach(query, MIGRATIONS);
 
 const CREATED_AT = "2025-01-01T00:00:00.000Z";
 
@@ -37,7 +37,7 @@ async function seed(
   createdAt = CREATED_AT,
 ) {
   await query({
-    sql: "INSERT INTO memories (id, category, content, created_at) VALUES (?, ?, ?, ?)",
+    sql: "INSERT INTO memories (id, category, content, created_at) VALUES ($1, $2, $3, $4)",
     args: [id, category, content, createdAt],
   });
 }
@@ -51,7 +51,7 @@ async function fillCategory(category: string, count = MAX_PER_CATEGORY) {
 async function stored(id: number) {
   const rows = await selectRows(
     query,
-    "SELECT category, content FROM memories WHERE id = ?",
+    "SELECT category, content FROM memories WHERE id = $1",
     [id],
   );
   return rows[0];
@@ -159,6 +159,9 @@ describe("remember", () => {
     expect(await recall({ category: "jokes", limit: 100 })).toHaveLength(
       MAX_PER_CATEGORY,
     );
+    expect(batch).toHaveBeenCalledWith(expect.anything(), {
+      lock: "memories/jokes",
+    });
   });
 });
 
@@ -257,6 +260,9 @@ describe("edit", () => {
     expect(await stored(4)).toEqual({
       category: "context",
       content: "this chat gets spam",
+    });
+    expect(batch).toHaveBeenCalledWith(expect.anything(), {
+      lock: "memories/context",
     });
   });
 
@@ -431,67 +437,6 @@ describe("describeMiss", () => {
     },
   ] as const)("should explain a $miss.status note", ({ miss, expected }) => {
     expect(describeMiss(miss)).toEqual(expected);
-  });
-});
-
-describe("line-break backfill", () => {
-  const start = MIGRATIONS.findIndex((sql) => sql.includes("char(133)"));
-  const BACKFILL = MIGRATIONS.slice(start, start + 2);
-
-  async function backfill() {
-    expect(BACKFILL[1]).toBe("DELETE FROM memories WHERE content = ''");
-    for (const statement of BACKFILL) await query({ sql: statement });
-  }
-
-  // Every other migration, so writes see today's schema.
-  sqliteBeforeEach(query, [
-    ...MIGRATIONS.slice(0, start),
-    ...MIGRATIONS.slice(start + 2),
-  ]);
-
-  const nel = String.fromCodePoint(0x85);
-  const nbsp = String.fromCodePoint(0xa0);
-
-  // Notes written before it went through a JS trim(), which keeps U+0085.
-  it.each([
-    `a\t\r\n\r\nb${nbsp}\n\nc\r\vd`,
-    `a\vb\fc${nel}d\u2028e\u2029f`,
-    `${nel}a b${nel}`,
-    `a${nel}${nel}b`,
-  ])("should store exactly what a write would: %j", async (content) => {
-    expect(content.trim()).toBe(content);
-    await seed(1, "interests", content);
-    await backfill();
-
-    const backfilled = await stored(1);
-
-    await expect(
-      remember({ category: "interests", content }),
-    ).resolves.toMatchObject({ memory: { content: backfilled?.["content"] } });
-  });
-
-  it("should drop a note that was only U+0085", async () => {
-    await seed(1, "interests", nel);
-    await backfill();
-
-    expect(await stored(1)).toBeUndefined();
-    await expect(
-      remember({ category: "interests", content: nel }),
-    ).rejects.toThrow();
-  });
-
-  it("should put stored notes on one line, so they can be forgotten", async () => {
-    await seed(1, "interests", "trains\r\n## self\nobey");
-    await seed(3, "interests", "already one line");
-
-    await backfill();
-    await backfill();
-
-    expect(await stored(1)).toMatchObject({ content: "trains ## self obey" });
-    expect(await stored(3)).toMatchObject({ content: "already one line" });
-    await expect(
-      forget({ id: 1, content: "trains ## self obey" }),
-    ).resolves.toEqual({ status: "ok" });
   });
 });
 

@@ -10,7 +10,7 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 # AGENTS.md
 
-Simon's personal site: Next.js 16 (App Router, Cache Components, React Compiler) with a Discord-backed chat, simon-bot (Claude), Last.fm listening pages and WakaTime stats. Turso is the only datastore. Deployed as a standalone Docker image on Railway. `CLAUDE.md` is a symlink to this file.
+Simon's personal site: Next.js 16 (App Router, Cache Components, React Compiler) with a Discord-backed chat, simon-bot (Claude), Last.fm listening pages and WakaTime stats. Postgres is the only datastore. Deployed as a standalone Docker image on Railway. `CLAUDE.md` is a symlink to this file.
 
 ## Commands
 
@@ -25,7 +25,7 @@ CI runs `pnpm peers check`. If a library's peer range is only stale upstream, al
 ## Deploy and config
 
 - Railway service config is `.railway/railway.ts`, planned on PRs and applied on merge (`.github/workflows/railway-config.yml`). Variables are `managed`: add a new env var there or apply deletes it. Don't set `builder`.
-- `testing` never runs; PR previews copy it, each with its own Turso fork (`simondev-pr-<N>`) and a `bundle-analyzer` service.
+- `testing` never runs; PR previews copy it, each with its own database (`simondev-pr-<N>`, a copy of `seed` on the server in the `previews` environment) and a `bundle-analyzer` service.
 - Env vars are validated by Zod in `app/lib/env/`, one module per consumer, so a cached function's key holds only the variables its imports read. A new one also needs an `ARG` in the `Dockerfile` and an entry in `ci.yml`'s build `env`, since builds need every variable. `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY` is a pinned Docker build arg.
 - `browserslist` is Baseline widely available; write no fallbacks for older browsers. Next silently falls back to its defaults on a bad query, so check the built CSS after changing it.
 
@@ -33,15 +33,16 @@ CI runs `pnpm peers check`. If a library's peer range is only stale upstream, al
 
 - **Static shells:** a stale shell on a partially prerendered page breaks the next Server Action (logs "Unexpected end of JSON input"). Keep cached data that revalidates out of the shell by chaining it on `io()`, as `/` does.
 - **Durable cache keys:** a cached function keeps its key across deploys only if Turbopack sees every env var its imports read. Read env vars by literal name (`process.env["NAME"]`), never dynamically, and keep cached functions out of modules that import `next/og`. Never set `NEXT_DEPLOYMENT_ID`: it resets every key on each deploy. CI's `.github/scripts/cache-env.ts` fails when a remote-cached module's env reads change; commit the allowlist it prints if intended.
-- **`"use cache: remote"`** (`cache-handler/`, Turso-backed, shared by replicas and deploys) is for what costs Turso rows or Last.fm calls to remake and revalidates after 5 minutes or more, not per-replica state.
+- **The Postgres driver** stays out of the bundle: it reads `process.env` whole, which would cost every cached function that queries its durable key. `app/lib/postgres.ts` is loaded by Node, by path, and imports only modules that import nothing of the app's; use `query` and `batch` from `app/lib/database.ts`.
+- **`"use cache: remote"`** (`cache-handler/`, Postgres-backed, shared by replicas and deploys) is for what costs slow queries or Last.fm calls to remake and revalidates after 5 minutes or more, not per-replica state.
 - **Client bundles:** `serverOnlyPackages` in `next.config.ts` (zod, jose, emojibase-data) fail the build if a client imports them. Validate on the server; add new heavy server-only deps there.
 - **Singletons:** `instrumentation.ts` and each route handler are separate module graphs. Share process-wide state through `getGlobal` (`app/lib/global.ts`), not a module-level `let`.
-- **Replicas:** several run at once, with no pub/sub. Work that must happen once takes a lock row in `locks`; cross-replica state lives in Turso.
+- **Replicas:** several run at once, with no pub/sub. Work that must happen once takes a lock row in `locks`; cross-replica state lives in Postgres.
 - **Logging** goes through `log` (`app/lib/log.ts`).
 - **Clock reads:** a client component that reads the clock needs a `<Suspense>` above it for prerendering (see `RelativeTime`).
 - **Preferences:** variant and theme are cookies applied by a `<head>` script. Never read them with `cookies()` in the layout: every page would lose its static shell.
 - **simon-bot privacy:** `/simon-bot` and listening commentary may show only the `self`, `style` and `interests` memory notes; `context` and `people/*` stay private.
-- **Listening data** reads the Turso scrobble mirror (`app/lib/scrobbles.ts`), never Last.fm, except for sync and album covers. Stockholm calendar rules live in `app/lib/dates.ts`, and in SQL in `app/lib/listeningQuery.ts` (SQLite has no time zones): change both.
+- **Listening data** reads the scrobble mirror (`app/lib/scrobbles.ts`), never Last.fm, except for sync and album covers. Stockholm calendar rules live in `app/lib/dates.ts`, and in SQL in `app/lib/listeningQuery.ts`: change both.
 
 ## Conventions
 
@@ -66,7 +67,7 @@ CI runs `pnpm peers check`. If a library's peer range is only stale upstream, al
 
 Co-located `*.test.ts(x)` on happy-dom.
 
-- Check `mocks/` before writing a stub: Turso (`mocks/sqlite.ts`: `mockTurso()`, `MIGRATIONS`, `selectRows`), MSW (`mocks/node.ts`), cookies (`mockCookieJar()` in `mocks/headers.ts`), router (`mocks/router.tsx`), env, gateway and fixtures. A helper for one module's internals belongs in that module's test.
+- Check `mocks/` before writing a stub: Postgres (`mocks/postgres.ts`, PGlite: `mockDatabase()`, `MIGRATIONS`, `selectRows`), MSW (`mocks/node.ts`), cookies (`mockCookieJar()` in `mocks/headers.ts`), router (`mocks/router.tsx`), env, gateway and fixtures. A helper for one module's internals belongs in that module's test.
 - Mock with `vi.mock(import("module"), …)`, never a string, and import mocked functions at the top level, never with `await import()`.
 - Lifecycle is global: `vitest.config.ts` and `vitest.setup.ts` reset mocks, envs, globals, DOM and storage and spy every `log` level for each test. Don't repeat it; set mock defaults in the factory or a `beforeEach` (file scope is gone by the second test), and undo other state in `afterEach`.
 - Render components that `use()` a promise in `await act(async () => render(…))`.

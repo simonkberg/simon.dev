@@ -16,16 +16,14 @@ export async function register() {
     const { runMigrationsUntilApplied } = await import("@/lib/migrations");
     const { markReady } = await import("@/lib/readiness");
     const { startScrobbleSync } = await import("@/lib/scrobbles");
-    const { keepWarm } = await import("@/lib/turso");
 
     bridgeConsole();
     void refreshIpDenyList();
 
-    // Not awaited, so /health can answer 503 while Turso is out.
+    // Not awaited, so /health can answer 503 while the database is out.
     runMigrationsUntilApplied()
       .then(() => {
         markReady("migrations");
-        keepWarm();
         startScrobbleSync();
         startCommentarySchedule();
         watchOnline();

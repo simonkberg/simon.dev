@@ -1,6 +1,7 @@
 import "server-only";
 import { z } from "zod";
 
+import { batch, query } from "@/lib/database";
 import {
   addBotReaction,
   type Message,
@@ -10,8 +11,6 @@ import {
 import { RGI_EMOJI, withoutSkinTone } from "@/lib/emoji";
 import { log } from "@/lib/log";
 import type { Username } from "@/lib/session";
-import { flag } from "@/lib/sql";
-import { batch, query } from "@/lib/turso";
 
 /** One emoji as Discord stores a reaction's name. */
 export const EmojiSchema = z.string().regex(RGI_EMOJI);
@@ -19,7 +18,7 @@ export const EmojiSchema = z.string().regex(RGI_EMOJI);
 export const MessageIdSchema = z.string().max(20).regex(/^\d+$/);
 
 const DELETE_ROW =
-  "DELETE FROM reactions WHERE message_id = ? AND emoji = ? AND username = ?";
+  "DELETE FROM reactions WHERE message_id = $1 AND emoji = $2 AND username = $3";
 
 /** Adds the visitor's reaction, or takes it back if they already reacted with that emoji. */
 export async function toggleReaction(
@@ -32,7 +31,7 @@ export async function toggleReaction(
   return "added";
 }
 
-const foundSchema = z.object({ found: flag });
+const foundSchema = z.object({ found: z.boolean() });
 const emojiSchema = z.object({ emoji: z.string() });
 const reactionSchema = z.object({
   message_id: z.string(),
@@ -45,18 +44,21 @@ async function removeReaction(
   emoji: string,
   username: Username,
 ): Promise<boolean> {
-  // The count rides along when nothing was deleted too, saving a removal a round trip.
-  const [{ rowsAffected }, { rows: remaining }] = await batch([
-    { sql: DELETE_ROW, args: [messageId, emoji, username] },
-    {
-      sql: "SELECT EXISTS (SELECT 1 FROM reactions WHERE message_id = ? AND emoji = ?) AS found",
-      args: [messageId, emoji],
-      rows: foundSchema,
-    },
-  ]);
+  const [{ rowsAffected }, { rows: remaining }] = await batch(
+    [
+      { sql: DELETE_ROW, args: [messageId, emoji, username] },
+      {
+        sql: "SELECT EXISTS (SELECT 1 FROM reactions WHERE message_id = $1 AND emoji = $2) AS found",
+        args: [messageId, emoji],
+        rows: foundSchema,
+      },
+    ],
+    // Else two last removals at once would each still see the other's row.
+    { lock: `reactions/${messageId}/${emoji}` },
+  );
   if (rowsAffected === 0) return false;
   if (!remaining[0]?.found) {
-    // The site counts from Turso, so a stale mirror only shows on Discord.
+    // The site counts from the database, so a stale mirror only shows on Discord.
     await removeBotReaction(messageId, emoji).catch((err: unknown) => {
       log.warn({ err, messageId, emoji }, "Failed to remove bot reaction");
     });
@@ -72,7 +74,7 @@ export async function addReaction(
 ): Promise<void> {
   // The row goes in first so a concurrent removal counts it and keeps the mirror.
   const inserted = await query({
-    sql: "INSERT INTO reactions (message_id, emoji, username) VALUES (?, ?, ?) ON CONFLICT DO NOTHING",
+    sql: "INSERT INTO reactions (message_id, emoji, username) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING",
     args: [messageId, emoji, username],
   });
   if (inserted.rowsAffected > 0) {
@@ -106,7 +108,7 @@ async function removeOtherTones(
 ): Promise<void> {
   const base = withoutSkinTone(emoji);
   const { rows } = await query({
-    sql: "SELECT emoji FROM reactions WHERE message_id = ? AND username = ? AND emoji != ?",
+    sql: "SELECT emoji FROM reactions WHERE message_id = $1 AND username = $2 AND emoji != $3",
     args: [messageId, username, emoji],
     rows: emojiSchema,
   });
@@ -188,9 +190,9 @@ export async function withSiteReactions<T extends Reactable<T>>(
   try {
     const { rows } = await query({
       sql: `SELECT message_id, emoji, username FROM reactions
-       WHERE message_id IN (SELECT value FROM json_each(?))
+       WHERE message_id = ANY($1)
        ORDER BY id`,
-      args: [JSON.stringify(ids)],
+      args: [ids],
       rows: reactionSchema,
     });
 

@@ -2,19 +2,19 @@
 
 import { describe, expect, it, vi } from "vitest";
 
+import { query } from "@/lib/database";
 import { log } from "@/lib/log";
 import type { Username } from "@/lib/session";
-import { query } from "@/lib/turso";
-import { failQuery, sqliteBeforeEach, selectRows } from "@/mocks/sqlite";
+import { failQuery, postgresBeforeEach, selectRows } from "@/mocks/postgres";
 
 import { ban, banPost, isBanned, isSpam, recordPost } from "./bans";
 import { MIGRATIONS } from "./migrations";
 
-vi.mock(import("@/lib/turso"), async () =>
-  (await import("@/mocks/sqlite")).mockTurso(),
+vi.mock(import("@/lib/database"), async () =>
+  (await import("@/mocks/postgres")).mockDatabase(),
 );
 
-const sqlite = sqliteBeforeEach(query, MIGRATIONS);
+const postgres = postgresBeforeEach(query, MIGRATIONS);
 const user = "test-user" as Username;
 
 describe("isSpam", () => {
@@ -42,7 +42,7 @@ describe("ban", () => {
   it("fails open", async () => {
     const error = new Error("boom");
     vi.mocked(query).mockImplementation(
-      failQuery(sqlite(), "INSERT", { error }),
+      failQuery(postgres(), "INSERT", { error }),
     );
 
     await ban("192.0.2.1");
@@ -59,7 +59,7 @@ describe("isBanned", () => {
     await ban("192.0.2.1");
     const error = new Error("boom");
     vi.mocked(query).mockImplementation(
-      failQuery(sqlite(), "SELECT", { error }),
+      failQuery(postgres(), "SELECT", { error }),
     );
 
     expect(await isBanned("192.0.2.1")).toBe(false);
@@ -103,7 +103,7 @@ describe("recordPost", () => {
   it("fails open", async () => {
     const error = new Error("boom");
     vi.mocked(query).mockImplementation(
-      failQuery(sqlite(), "INSERT", { error }),
+      failQuery(postgres(), "INSERT", { error }),
     );
 
     await recordPost("1", user, "192.0.2.1");

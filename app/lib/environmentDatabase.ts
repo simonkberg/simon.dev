@@ -1,6 +1,6 @@
 /**
  * Fills a URL's `{environment}` with the Railway environment's database name, as
- * preview-database.yml names each PR's fork; undefined if it has none to fill it with.
+ * preview-database.yml names each PR's copy; undefined if it has none to fill it with.
  */
 export function environmentDatabase(
   url: string,

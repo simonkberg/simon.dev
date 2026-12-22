@@ -2,20 +2,20 @@
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { batch, query } from "@/lib/database";
 import { log } from "@/lib/log";
-import { query } from "@/lib/turso";
 import {
   emptyResult,
   failQuery,
-  sqliteBeforeEach,
+  postgresBeforeEach,
   selectRows,
-} from "@/mocks/sqlite";
+} from "@/mocks/postgres";
 
 import { MIGRATIONS } from "./migrations";
 import { rateLimit } from "./rateLimit";
 
-vi.mock(import("@/lib/turso"), async () =>
-  (await import("@/mocks/sqlite")).mockTurso(),
+vi.mock(import("@/lib/database"), async () =>
+  (await import("@/mocks/postgres")).mockDatabase(),
 );
 
 const options = { limit: 3, windowMs: 30_000 };
@@ -25,7 +25,7 @@ async function countRows(): Promise<unknown> {
   return rows[0]?.["n"];
 }
 
-const sqlite = sqliteBeforeEach(query, MIGRATIONS);
+const postgres = postgresBeforeEach(query, MIGRATIONS);
 
 describe("rateLimit", () => {
   beforeEach(() => {
@@ -61,6 +61,10 @@ describe("rateLimit", () => {
     expect(results.filter((result) => result.success)).toHaveLength(
       options.limit,
     );
+    // PGlite's one connection can't race, so only the lock shows it's safe.
+    expect(batch).toHaveBeenCalledWith(expect.anything(), {
+      lock: "rate_limits/a",
+    });
   });
 
   it("should reset from the oldest request of this key inside the window", async () => {
@@ -78,6 +82,9 @@ describe("rateLimit", () => {
 
   it("should ask for a retry soon when the oldest request left the window meanwhile", async () => {
     vi.mocked(query)
+      // BEGIN, the INSERT and COMMIT.
+      .mockResolvedValueOnce(emptyResult)
+      .mockResolvedValueOnce(emptyResult)
       .mockResolvedValueOnce(emptyResult)
       .mockResolvedValueOnce({ ...emptyResult, rows: [{ reset: null }] });
 
@@ -138,7 +145,7 @@ describe("rateLimit", () => {
   });
 
   it("should log rather than throw when pruning fails", async () => {
-    vi.mocked(query).mockImplementation(failQuery(sqlite(), "DELETE"));
+    vi.mocked(query).mockImplementation(failQuery(postgres(), "DELETE"));
 
     expect(await rateLimit("a", options)).toEqual({ success: true });
     await vi.waitFor(() =>

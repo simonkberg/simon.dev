@@ -24,7 +24,9 @@ it("redacts Last.fm's API key from a fetch span's name and URL", () => {
   provider.getTracer("test").startSpan("render").end();
   provider
     .getTracer("test")
-    .startSpan("fetch GET", { attributes: { "http.url": "https://turso.io/" } })
+    .startSpan("fetch GET", {
+      attributes: { "http.url": "https://discord.com/" },
+    })
     .end();
 
   const redacted =
@@ -33,5 +35,5 @@ it("redacts Last.fm's API key from a fetch span's name and URL", () => {
   expect(span?.name).toBe(`fetch GET ${redacted}`);
   expect(span?.attributes["http.url"]).toBe(redacted);
   expect(render?.attributes).toEqual({});
-  expect(keyless?.attributes["http.url"]).toBe("https://turso.io/");
+  expect(keyless?.attributes["http.url"]).toBe("https://discord.com/");
 });

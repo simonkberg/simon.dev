@@ -11,6 +11,5 @@ export const mockEnv = {
   DISCORD_CHANNEL_ID: "test-discord-channel-id",
   LAST_FM_API_KEY: "test-last-fm-api-key",
   ANTHROPIC_API_KEY: "test-anthropic-api-key",
-  TURSO_DATABASE_URL: "https://test-db.turso.io",
-  TURSO_AUTH_TOKEN: "test-turso-token",
+  DATABASE_URL: "postgresql://user:password@localhost:5432/test",
 } satisfies Env;

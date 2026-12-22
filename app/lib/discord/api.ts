@@ -313,7 +313,7 @@ const ReactionSchema = z.object({
 
 export type Reaction = z.infer<typeof ReactionSchema>;
 
-// The bot's own reaction mirrors the site's, which are counted from Turso instead.
+// The bot's own reaction mirrors the site's, which are counted from the database instead.
 function toReactions(msg: DiscordMessage): Reaction[] {
   const reactions: Reaction[] = [];
   for (const { count, me, emoji } of msg.reactions ?? []) {

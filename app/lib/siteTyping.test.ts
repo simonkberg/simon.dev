@@ -2,32 +2,35 @@
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { batch, query } from "@/lib/database";
 import { log } from "@/lib/log";
 import type { Username } from "@/lib/session";
-import { batch, query } from "@/lib/turso";
-import { failQuery, sqliteBeforeEach, selectRows } from "@/mocks/sqlite";
+import { failQuery, postgresBeforeEach, selectRows } from "@/mocks/postgres";
 
 import { MIGRATIONS } from "./migrations";
 import { setTyping, stopTyping, subscribeToSiteTyping } from "./siteTyping";
 
-vi.mock(import("@/lib/turso"), async () =>
-  (await import("@/mocks/sqlite")).mockTurso(),
+vi.mock(import("@/lib/database"), async () =>
+  (await import("@/mocks/postgres")).mockDatabase(),
 );
 
 const alice = "alice" as Username;
 
-const sqlite = sqliteBeforeEach(query, MIGRATIONS);
+const postgres = postgresBeforeEach(query, MIGRATIONS);
 
 // Stands in for a ping that reached the other replica.
 async function typingElsewhere(username: string) {
-  await sqlite()({
-    sql: "INSERT INTO typing (username, until) VALUES (?, ?)",
+  await postgres()({
+    sql: "INSERT INTO typing (username, until) VALUES ($1, $2)",
     args: [username, Date.now() + 4_000],
   });
 }
 
 async function stored() {
-  const rows = await selectRows(sqlite(), "SELECT username, until FROM typing");
+  const rows = await selectRows(
+    postgres(),
+    "SELECT username, until FROM typing",
+  );
   return rows;
 }
 
@@ -86,7 +89,7 @@ describe("siteTyping", () => {
 
   it("takes the next ping at once after one fails to store", async () => {
     const run = vi.mocked(query).getMockImplementation()!;
-    vi.mocked(query).mockImplementation(failQuery(sqlite(), "INSERT"));
+    vi.mocked(query).mockImplementation(failQuery(postgres(), "INSERT"));
     await expect(setTyping(alice)).rejects.toThrow("boom");
     vi.mocked(query).mockImplementation(run);
 
@@ -116,7 +119,7 @@ describe("siteTyping", () => {
   });
 
   it("logs a failed stop rather than throw", async () => {
-    vi.mocked(query).mockImplementation(failQuery(sqlite(), "DELETE"));
+    vi.mocked(query).mockImplementation(failQuery(postgres(), "DELETE"));
 
     await stopTyping(alice);
 
@@ -127,7 +130,7 @@ describe("siteTyping", () => {
   });
 
   it("logs a failed read once per outage", async () => {
-    vi.mocked(query).mockImplementation(failQuery(sqlite(), "SELECT"));
+    vi.mocked(query).mockImplementation(failQuery(postgres(), "SELECT"));
     subscribeToSiteTyping(vi.fn());
     await vi.advanceTimersByTimeAsync(2_000);
 

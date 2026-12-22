@@ -1,20 +1,20 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { query } from "@/lib/database";
 import { MIGRATIONS } from "@/lib/migrations";
-import { query } from "@/lib/turso";
-import { sqliteBeforeEach } from "@/mocks/sqlite";
+import { postgresBeforeEach } from "@/mocks/postgres";
 
 import { playCounts, plays, top } from "./listeningQuery";
 
-vi.mock(import("@/lib/turso"), async () =>
-  (await import("@/mocks/sqlite")).mockTurso(),
+vi.mock(import("@/lib/database"), async () =>
+  (await import("@/mocks/postgres")).mockDatabase(),
 );
 
-sqliteBeforeEach(query, MIGRATIONS);
+postgresBeforeEach(query, MIGRATIONS);
 
 const play = (at: string, artist: string, track: string, album = "") =>
   query({
-    sql: "INSERT INTO scrobbles VALUES (?, ?, ?, ?)",
+    sql: "INSERT INTO scrobbles VALUES ($1, $2, $3, $4)",
     args: [new Date(at).getTime(), artist, track, album],
   });
 

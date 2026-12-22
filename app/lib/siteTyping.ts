@@ -1,16 +1,16 @@
 import "server-only";
 import { z } from "zod";
 
+import { batch, type Statement } from "@/lib/database";
 import { getGlobal } from "@/lib/global";
 import { log } from "@/lib/log";
 import { LruMap } from "@/lib/LruMap";
 import type { Username } from "@/lib/session";
 import { untraced } from "@/lib/tracing";
-import { batch, type Statement } from "@/lib/turso";
 
 // The input pings every 2s while its text changes, so a typist outlasts one late ping.
 const TYPING_MS = 4_000;
-// Turso has no pub/sub, so each replica reads who is typing this often while it has streams.
+// Each replica reads who is typing this often while it has streams.
 const POLL_MS = 1_000;
 // Kept in memory rather than with rateLimit, which would cost a write per ping.
 const PING_MIN_MS = 1_000;
@@ -43,7 +43,7 @@ const typistSchema = z
   .object({ username: z.string() })
   .transform(({ username }) => username);
 
-// Runs the writes, if any, and reads who is typing after them in the same request.
+// Runs the writes, if any, and reads who is typing after them in the same transaction.
 async function read(
   state: SiteTyping,
   writes: Statement[] = [],
@@ -52,7 +52,7 @@ async function read(
   const results = await batch([
     ...writes,
     {
-      sql: "SELECT username FROM typing WHERE until > ? ORDER BY username",
+      sql: "SELECT username FROM typing WHERE until > $1 ORDER BY username",
       args: [Date.now()],
       rows: typistSchema,
     },
@@ -91,9 +91,9 @@ export async function setTyping(username: Username): Promise<void> {
   try {
     await read(state, [
       // Pruned here rather than by the polls, so those stay reads.
-      { sql: "DELETE FROM typing WHERE until <= ?", args: [now] },
+      { sql: "DELETE FROM typing WHERE until <= $1", args: [now] },
       {
-        sql: `INSERT INTO typing (username, until) VALUES (?, ?)
+        sql: `INSERT INTO typing (username, until) VALUES ($1, $2)
               ON CONFLICT (username) DO UPDATE SET until = excluded.until`,
         args: [username, now + TYPING_MS],
       },
@@ -111,7 +111,7 @@ export async function stopTyping(username: Username): Promise<void> {
   state.pinged.delete(username);
   try {
     await read(state, [
-      { sql: "DELETE FROM typing WHERE username = ?", args: [username] },
+      { sql: "DELETE FROM typing WHERE username = $1", args: [username] },
     ]);
   } catch (err) {
     log.warn({ err }, "Failed to stop typing");

@@ -2,6 +2,7 @@ import "server-only";
 import { z } from "zod";
 
 import { config } from "@/config";
+import { batch, query, type Statement } from "@/lib/database";
 import { type Day, localDay } from "@/lib/dates";
 import { getGlobal, repeat } from "@/lib/global";
 import {
@@ -16,9 +17,8 @@ import { type Group, top } from "@/lib/listeningQuery";
 import { tryLock } from "@/lib/locks";
 import { log } from "@/lib/log";
 import { sameDayBuckets } from "@/lib/scrobbleBuckets";
-import { epochMs, flag } from "@/lib/sql";
+import { epochMs } from "@/lib/sql";
 import { inBackgroundSpan } from "@/lib/tracing";
-import { batch, query, type Statement, type Value } from "@/lib/turso";
 
 const PAGE = 200;
 const LOVED_PAGE = 1000;
@@ -73,26 +73,19 @@ function fetchPage(params: {
   );
 }
 
-function insertRows(into: string, rows: Value[][]): Statement {
-  return {
-    sql: `INSERT OR IGNORE INTO ${into}
-          VALUES ${rows.map((row) => `(${row.map(() => "?").join(", ")})`).join(", ")}`,
-    args: rows.flat(),
-  };
-}
-
 async function store(tracks: Tracks): Promise<void> {
   if (tracks.length === 0) return;
-  const { sql, args } = insertRows(
-    "scrobbles (played_at, artist, track, album)",
-    tracks.map(({ playedAt, artist, name, album }) => [
-      playedAt.getTime(),
-      artist,
-      name,
-      album,
-    ]),
-  );
-  await query({ sql, args });
+  await query({
+    sql: `INSERT INTO scrobbles (played_at, artist, track, album)
+     SELECT * FROM unnest($1::bigint[], $2::text[], $3::text[], $4::text[])
+     ON CONFLICT DO NOTHING`,
+    args: [
+      tracks.map(({ playedAt }) => playedAt.getTime()),
+      tracks.map(({ artist }) => artist),
+      tracks.map(({ name }) => name),
+      tracks.map(({ album }) => album),
+    ],
+  });
 }
 
 async function storeNowPlaying(track: Page["nowPlaying"]): Promise<void> {
@@ -101,8 +94,10 @@ async function storeNowPlaying(track: Page["nowPlaying"]): Promise<void> {
     return;
   }
   await query({
-    sql: `INSERT OR REPLACE INTO now_playing (id, artist, track, album, until)
-     VALUES (1, ?, ?, ?, ?)`,
+    sql: `INSERT INTO now_playing (id, artist, track, album, until)
+     VALUES (1, $1, $2, $3, $4)
+     ON CONFLICT (id) DO UPDATE SET artist = excluded.artist, track = excluded.track,
+       album = excluded.album, until = excluded.until`,
     // A sync that stopped leaves its row behind, so it lasts only as long as a sync could still renew it.
     args: [track.artist, track.name, track.album, Date.now() + LOCK_TTL_MS],
   });
@@ -202,7 +197,7 @@ async function syncLoved(): Promise<void> {
   const [tracks, { rows: stored }] = await Promise.all([
     lovedTracks(),
     query({
-      sql: "SELECT artist, track, loved_at AS lovedAt FROM loved",
+      sql: 'SELECT artist, track, loved_at AS "lovedAt" FROM loved',
       rows: loveSchema,
     }),
   ]);
@@ -212,18 +207,29 @@ async function syncLoved(): Promise<void> {
     lovedAt: lovedAt.getTime(),
   }));
   const removed = missingFrom(stored, listed);
-  const writes: Statement[] = removed.map(({ artist, track }) => ({
-    sql: "DELETE FROM loved WHERE artist = ? AND track = ?",
-    args: [artist, track],
-  }));
+  const writes: Statement[] = [];
+  if (removed.length > 0) {
+    writes.push({
+      sql: `DELETE FROM loved USING unnest($1::text[], $2::text[]) AS gone (artist, track)
+       WHERE loved.artist = gone.artist AND loved.track = gone.track`,
+      args: [
+        removed.map(({ artist }) => artist),
+        removed.map(({ track }) => track),
+      ],
+    });
+  }
   const added = missingFrom(listed, stored);
   if (added.length > 0) {
-    writes.push(
-      insertRows(
-        "loved (artist, track, loved_at)",
-        added.map(({ artist, track, lovedAt }) => [artist, track, lovedAt]),
-      ),
-    );
+    writes.push({
+      sql: `INSERT INTO loved (artist, track, loved_at)
+       SELECT * FROM unnest($1::text[], $2::text[], $3::bigint[])
+       ON CONFLICT DO NOTHING`,
+      args: [
+        added.map(({ artist }) => artist),
+        added.map(({ track }) => track),
+        added.map(({ lovedAt }) => lovedAt),
+      ],
+    });
   }
   if (writes.length === 0) return;
   await batch(writes);
@@ -251,7 +257,7 @@ const countSchema = z.object({ count: z.number() });
 /** Scrobbles played from `from` until `to`. */
 export async function countScrobbles(from: Date, to: Date): Promise<number> {
   const { rows } = await query({
-    sql: "SELECT COUNT(*) AS count FROM scrobbles WHERE played_at >= ? AND played_at < ?",
+    sql: "SELECT COUNT(*) AS count FROM scrobbles WHERE played_at >= $1 AND played_at < $2",
     args: [from.getTime(), to.getTime()],
     rows: countSchema,
   });
@@ -269,7 +275,7 @@ export type Play = z.infer<typeof playSchema>;
 /** What played from `from` until `to`, oldest first. */
 export async function playsIn(from: Date, to: Date): Promise<Play[]> {
   const { rows } = await query({
-    sql: "SELECT played_at AS playedAt, artist, track FROM scrobbles WHERE played_at >= ? AND played_at < ? ORDER BY played_at, artist, track",
+    sql: 'SELECT played_at AS "playedAt", artist, track FROM scrobbles WHERE played_at >= $1 AND played_at < $2 ORDER BY played_at, artist, track',
     args: [from.getTime(), to.getTime()],
     rows: playSchema,
   });
@@ -328,7 +334,7 @@ const recentPlaySchema = z
     artist: z.string(),
     track: z.string(),
     album: z.string(),
-    loved: flag,
+    loved: z.boolean(),
   })
   .transform(({ played_at, artist, track, album, loved }): RecentTrack => {
     const played = { name: track, artist, album, loved };
@@ -342,16 +348,14 @@ export async function recentPlays(limit: number): Promise<RecentTrack[]> {
   const { rows } = await query({
     sql: `SELECT r.played_at, r.artist, r.track, r.album, l.track IS NOT NULL AS loved
      FROM (
-       SELECT NULL AS played_at, artist, track, album FROM now_playing WHERE until > ?
+       SELECT NULL AS played_at, artist, track, album FROM now_playing WHERE until > $1
        UNION ALL
-       SELECT * FROM (
-         SELECT played_at, artist, track, album FROM scrobbles ORDER BY played_at DESC LIMIT ?
-       )
+       (SELECT played_at, artist, track, album FROM scrobbles ORDER BY played_at DESC LIMIT $2)
      ) r
      LEFT JOIN loved l ON l.artist = r.artist AND l.track = r.track
-     ORDER BY r.played_at IS NULL DESC, r.played_at DESC
-     LIMIT ?`,
-    args: [Date.now(), limit, limit],
+     ORDER BY r.played_at DESC NULLS FIRST
+     LIMIT $2`,
+    args: [Date.now(), limit],
     rows: recentPlaySchema,
   });
   return rows;

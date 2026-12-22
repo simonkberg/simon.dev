@@ -8,6 +8,7 @@ import {
   reactToChatMessage,
 } from "@/actions/chat";
 import { setChatTipDismissed } from "@/lib/chatTip";
+import { query } from "@/lib/database";
 import {
   addBotReaction,
   removeBotReaction,
@@ -20,9 +21,8 @@ import { isDeniedRequest } from "@/lib/ipDenyList";
 import { log } from "@/lib/log";
 import { MIGRATIONS } from "@/lib/migrations";
 import { getSession, type Username } from "@/lib/session";
-import { query } from "@/lib/turso";
 import { createMessage } from "@/mocks/messages";
-import { sqliteBeforeEach, selectRows } from "@/mocks/sqlite";
+import { postgresBeforeEach, selectRows } from "@/mocks/postgres";
 
 vi.mock(import("next/cache"), () => ({
   cacheLife: vi.fn(),
@@ -46,8 +46,8 @@ vi.mock(import("@/lib/ipDenyList"), () => ({
 }));
 vi.mock(import("@/lib/chatTip"), () => ({ setChatTipDismissed: vi.fn() }));
 vi.mock(import("@/lib/discord/api"));
-vi.mock(import("@/lib/turso"), async () =>
-  (await import("@/mocks/sqlite")).mockTurso(),
+vi.mock(import("@/lib/database"), async () =>
+  (await import("@/mocks/postgres")).mockDatabase(),
 );
 
 function post(text = "Hello!") {
@@ -70,7 +70,7 @@ async function postUpToTheLimit() {
   }
 }
 
-sqliteBeforeEach(query, MIGRATIONS);
+postgresBeforeEach(query, MIGRATIONS);
 
 beforeEach(() => {
   vi.useFakeTimers({ now: 1_000_000, toFake: ["Date"] });
