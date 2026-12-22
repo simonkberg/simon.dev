@@ -15,11 +15,6 @@
     // (its versionless title makes "auto" recreate it). @vercel/otel's own PR is the signal to
     // reopen it from the Dependency Dashboard.
     { matchPackageNames: ["@opentelemetry/**"], recreateWhen: "never" },
-    // A person merges these: only the deploy compiles the server, which Bun calls experimental.
-    {
-      matchPackageNames: ["bun", "oven/bun", "@types/bun"],
-      groupName: "bun",
-      automerge: false,
-    },
+    { matchPackageNames: ["bun", "oven/bun", "@types/bun"], groupName: "bun" },
   ],
 }
