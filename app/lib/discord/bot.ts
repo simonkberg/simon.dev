@@ -1,10 +1,10 @@
 import "server-only";
 import { BOT_USERNAME, type ChatMessage, createMessage } from "@/lib/anthropic";
+import { query } from "@/lib/database";
 import { log } from "@/lib/log";
 import { withSiteReactions } from "@/lib/reactions";
 import { reflect } from "@/lib/reflection";
 import { inBackgroundSpan } from "@/lib/tracing";
-import { query } from "@/lib/turso";
 
 import {
   type ChainMessage,
@@ -70,7 +70,7 @@ const SEEN_RETENTION_MS = 60 * 60 * 1000;
 async function pruneSeen(): Promise<void> {
   try {
     await query({
-      sql: "DELETE FROM seen_messages WHERE at <= ?",
+      sql: "DELETE FROM seen_messages WHERE at <= $1",
       args: [Date.now() - SEEN_RETENTION_MS],
     });
   } catch (err) {
@@ -93,7 +93,7 @@ async function toChatMessages(
 
 async function markSeen(messageId: string): Promise<boolean> {
   const { rowsAffected } = await query({
-    sql: "INSERT OR IGNORE INTO seen_messages (id, at) VALUES (?, ?)",
+    sql: "INSERT INTO seen_messages (id, at) VALUES ($1, $2) ON CONFLICT DO NOTHING",
     args: [messageId, Date.now()],
   });
   if (rowsAffected === 0) return false;

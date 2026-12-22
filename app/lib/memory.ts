@@ -1,8 +1,8 @@
 import "server-only";
 import { z } from "zod";
 
+import { batch, query, type Value } from "@/lib/database";
 import { likeContains } from "@/lib/sql";
-import { batch, query, type Value } from "@/lib/turso";
 
 export const CORE_CATEGORIES = {
   self: "who you are",
@@ -44,7 +44,7 @@ export const contentSchema = z
   .max(MAX_CONTENT_LENGTH);
 
 const COLUMNS =
-  "id, category, content, created_at AS createdAt, updated_at AS updatedAt";
+  'id, category, content, created_at AS "createdAt", updated_at AS "updatedAt"';
 
 const memorySchema = z.object({
   id: z.number(),
@@ -68,6 +68,9 @@ export function peopleCategory(username: string): string | undefined {
   return slug ? `${PEOPLE_PREFIX}${slug}` : undefined;
 }
 
+// So parallel tool calls can't both slip past a category's cap.
+const countingNotes = (category: string) => ({ lock: `memories/${category}` });
+
 export async function remember(input: {
   category: string;
   content: string;
@@ -75,21 +78,19 @@ export async function remember(input: {
   const category = categorySchema.parse(input.category);
   const content = contentSchema.parse(input.content);
 
-  // One statement so parallel tool calls can't both slip past the cap.
-  const { rows } = await query({
-    sql: `INSERT INTO memories (category, content, created_at)
-     SELECT ?, ?, ?
-     WHERE (SELECT COUNT(*) FROM memories WHERE category = ?) < ?
-     RETURNING ${COLUMNS}`,
-    args: [
-      category,
-      content,
-      new Date().toISOString(),
-      category,
-      MAX_PER_CATEGORY,
+  const [{ rows }] = await batch(
+    [
+      {
+        sql: `INSERT INTO memories (category, content, created_at)
+       SELECT $1, $2, $3
+       WHERE (SELECT COUNT(*) FROM memories WHERE category = $1) < $4
+       RETURNING ${COLUMNS}`,
+        args: [category, content, new Date().toISOString(), MAX_PER_CATEGORY],
+        rows: memorySchema,
+      },
     ],
-    rows: memorySchema,
-  });
+    countingNotes(category),
+  );
   const memory = rows[0];
   return memory === undefined
     ? { status: "full", category }
@@ -105,19 +106,18 @@ export async function recall(input: {
   const args: Value[] = [];
 
   if (input.category !== undefined) {
-    conditions.push("category = ?");
-    args.push(categorySchema.parse(input.category));
+    const category = categorySchema.parse(input.category);
+    conditions.push(`category = $${args.push(category)}`);
   }
   if (input.search !== undefined) {
-    conditions.push("content LIKE ? ESCAPE '\\'");
-    args.push(likeContains(input.search));
+    conditions.push(`content ILIKE $${args.push(likeContains(input.search))}`);
   }
 
   const where =
     conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : "";
   const { rows } = await query({
     sql: `SELECT ${COLUMNS} FROM memories
-     ${where} ORDER BY created_at DESC, id DESC LIMIT ?`,
+     ${where} ORDER BY created_at DESC, id DESC LIMIT $${args.length + 1}`,
     args: [...args, input.limit ?? 20],
     rows: memorySchema,
   });
@@ -149,7 +149,7 @@ export function describeMiss(miss: WriteMiss) {
 
 async function explainMiss(id: number): Promise<WriteMiss> {
   const { rows } = await query({
-    sql: `SELECT ${COLUMNS} FROM memories WHERE id = ?`,
+    sql: `SELECT ${COLUMNS} FROM memories WHERE id = $1`,
     args: [id],
     rows: memorySchema,
   });
@@ -185,27 +185,29 @@ export async function edit(input: {
     input.category === undefined ? null : categorySchema.parse(input.category);
   const read = asRead(input.id, input.oldContent);
   // A move into another category counts against that category's cap.
-  const { rows } = await query({
-    sql: `UPDATE memories
-     SET content = ?, category = COALESCE(?, category),
-       updated_at = CASE WHEN content = ? THEN updated_at ELSE ? END
-     WHERE id = ? AND content IN (?, ?)
-       AND (COALESCE(?, category) = category
-         OR (SELECT COUNT(*) FROM memories WHERE category = ?) < ?)
-     RETURNING ${COLUMNS}`,
-    args: [
-      newContent,
-      category,
-      newContent,
-      new Date().toISOString(),
-      input.id,
-      ...read,
-      category,
-      category,
-      MAX_PER_CATEGORY,
+  const [{ rows }] = await batch(
+    [
+      {
+        sql: `UPDATE memories
+       SET content = $1, category = COALESCE($2, category),
+         updated_at = CASE WHEN content = $1 THEN updated_at ELSE $3 END
+       WHERE id = $4 AND content = ANY($5)
+         AND (COALESCE($2, category) = category
+           OR (SELECT COUNT(*) FROM memories WHERE category = $2) < $6)
+       RETURNING ${COLUMNS}`,
+        args: [
+          newContent,
+          category,
+          new Date().toISOString(),
+          input.id,
+          read,
+          MAX_PER_CATEGORY,
+        ],
+        rows: memorySchema,
+      },
     ],
-    rows: memorySchema,
-  });
+    category === null ? {} : countingNotes(category),
+  );
   const memory = rows[0];
   if (memory !== undefined) return { status: "ok", memory };
   const miss = await explainMiss(input.id);
@@ -219,7 +221,7 @@ export async function forget(input: {
   content: string;
 }): Promise<{ status: "ok" } | WriteMiss> {
   const { rowsAffected } = await query({
-    sql: "DELETE FROM memories WHERE id = ? AND content IN (?, ?)",
+    sql: "DELETE FROM memories WHERE id = $1 AND content IN ($2, $3)",
     args: [input.id, ...asRead(input.id, input.content)],
   });
   return rowsAffected > 0 ? { status: "ok" } : explainMiss(input.id);
@@ -227,9 +229,9 @@ export async function forget(input: {
 
 const notesIn = (categories: readonly string[]) => ({
   sql: `SELECT ${COLUMNS} FROM memories
-     WHERE category IN (${categories.map(() => "?").join(", ")})
+     WHERE category = ANY($1)
      ORDER BY created_at, id`,
-  args: [...categories],
+  args: [categories],
   rows: memorySchema,
 });
 
@@ -248,7 +250,7 @@ export async function forgetPerson(username: string): Promise<number> {
   const category = peopleCategory(username);
   if (category === undefined) return 0;
   const { rowsAffected } = await query({
-    sql: "DELETE FROM memories WHERE category = ?",
+    sql: "DELETE FROM memories WHERE category = $1",
     args: [category],
   });
   return rowsAffected;

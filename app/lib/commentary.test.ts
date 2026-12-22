@@ -2,13 +2,13 @@ import { cacheLife } from "next/cache";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { finalText, LISTENING_TOOLS, type LoopEnd } from "@/lib/anthropic";
+import { query } from "@/lib/database";
 import { releaseLock, tryLock } from "@/lib/locks";
 import { log } from "@/lib/log";
 import { buildMemoryContext, PUBLIC_CATEGORIES } from "@/lib/memory";
 import { BOOTSTRAP, MIGRATIONS } from "@/lib/migrations";
 import { periods } from "@/lib/periods";
-import { query } from "@/lib/turso";
-import { sqliteBeforeEach, selectRows } from "@/mocks/sqlite";
+import { postgresBeforeEach, selectRows } from "@/mocks/postgres";
 
 import {
   getCommentary,
@@ -20,8 +20,8 @@ import {
   VERSION,
 } from "./commentary";
 
-vi.mock(import("@/lib/turso"), async () =>
-  (await import("@/mocks/sqlite")).mockTurso(),
+vi.mock(import("@/lib/database"), async () =>
+  (await import("@/mocks/postgres")).mockDatabase(),
 );
 
 vi.mock(import("next/cache"), () => ({ cacheLife: vi.fn() }));
@@ -37,7 +37,7 @@ vi.mock(import("@/lib/locks"), async (importOriginal) => ({
   releaseLock: vi.fn(async () => {}),
 }));
 
-sqliteBeforeEach(query, [...BOOTSTRAP, ...MIGRATIONS]);
+postgresBeforeEach(query, [...BOOTSTRAP, ...MIGRATIONS]);
 
 // Noon on Saturday, October 31st, in Stockholm.
 const NOW = new Date("2026-10-31T11:00:00Z");
@@ -48,7 +48,7 @@ function reply(text: string, end: LoopEnd = "end_turn") {
 
 const play = (at: string, artist: string, track: string, album: string) =>
   query({
-    sql: "INSERT INTO scrobbles VALUES (?, ?, ?, ?)",
+    sql: "INSERT INTO scrobbles VALUES ($1, $2, $3, $4)",
     args: [new Date(at).getTime(), artist, track, album],
   });
 
@@ -59,7 +59,7 @@ const store = (
   { version = VERSION, writtenAt = 0 } = {},
 ) =>
   query({
-    sql: "INSERT INTO commentary VALUES (?, ?, ?, ?, ?)",
+    sql: "INSERT INTO commentary VALUES ($1, $2, $3, $4, $5)",
     args: [page, slot, version, text, writtenAt],
   });
 

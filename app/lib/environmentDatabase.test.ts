@@ -6,20 +6,25 @@ describe("environmentDatabase", () => {
   it.each([
     [
       "a URL without {environment}",
-      "libsql://db.turso.io",
+      "postgresql://localhost/db",
       undefined,
-      "libsql://db.turso.io",
+      "postgresql://localhost/db",
     ],
     [
       "every {environment} in the URL",
-      "libsql://{environment}-{environment}.turso.io",
+      "postgresql://{environment}/{environment}",
       "simon.dev-pr-1",
-      "libsql://simondev-pr-1-simondev-pr-1.turso.io",
+      "postgresql://simondev-pr-1/simondev-pr-1",
     ],
-    ["no environment", "libsql://{environment}.turso.io", undefined, undefined],
+    [
+      "no environment",
+      "postgresql://localhost/{environment}",
+      undefined,
+      undefined,
+    ],
     [
       "an environment that names no database",
-      "libsql://{environment}.turso.io",
+      "postgresql://localhost/{environment}",
       "..",
       undefined,
     ],

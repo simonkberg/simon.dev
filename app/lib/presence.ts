@@ -1,11 +1,11 @@
 import "server-only";
 import { z } from "zod";
 
+import { batch } from "@/lib/database";
 import { getGlobal } from "@/lib/global";
 import { log } from "@/lib/log";
 import type { Username } from "@/lib/session";
 import { inBackgroundSpan } from "@/lib/tracing";
-import { batch } from "@/lib/turso";
 
 const HEARTBEAT_MS = 15_000;
 // Three heartbeats, so one slow request doesn't drop anyone.
@@ -26,7 +26,7 @@ type Presence = {
 };
 
 // One row per stream, so a visitor's tabs and reloads come and go on their own.
-// Each replica sees only its own streams, so Turso holds everyone's.
+// Each replica sees only its own streams, so the database holds everyone's.
 const presence = () =>
   getGlobal<Presence>("presence", () => ({
     streams: new Map(),
@@ -55,18 +55,14 @@ async function beat(state: Presence): Promise<void> {
   try {
     const [, , , { rows }] = await batch([
       {
-        // WHERE true keeps SQLite from reading ON CONFLICT as a join constraint.
         sql: `INSERT INTO presence (stream, username, seen_at)
-              SELECT key, value, ? FROM json_each(?) WHERE true
+              SELECT stream, username, $1 FROM unnest($2::text[], $3::text[]) AS s (stream, username)
               ON CONFLICT (stream) DO UPDATE SET seen_at = excluded.seen_at`,
-        args: [now, JSON.stringify(Object.fromEntries(state.streams))],
+        args: [now, [...state.streams.keys()], [...state.streams.values()]],
       },
+      { sql: "DELETE FROM presence WHERE stream = ANY($1)", args: [[...left]] },
       {
-        sql: "DELETE FROM presence WHERE stream IN (SELECT value FROM json_each(?))",
-        args: [JSON.stringify([...left])],
-      },
-      {
-        sql: "DELETE FROM presence WHERE seen_at <= ?",
+        sql: "DELETE FROM presence WHERE seen_at <= $1",
         args: [now - EXPIRY_MS],
       },
       {

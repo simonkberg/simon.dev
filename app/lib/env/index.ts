@@ -1,8 +1,8 @@
 import { anthropicEnv } from "./anthropic";
+import { databaseEnv } from "./database";
 import { discordEnv } from "./discord";
 import { lastfmEnv } from "./lastfm";
 import { sessionEnv } from "./session";
-import { tursoEnv } from "./turso";
 
 // Only next.config.ts and tests import this: a cached function would key on every secret.
 export const env = {
@@ -10,7 +10,7 @@ export const env = {
   ...discordEnv,
   ...lastfmEnv,
   ...anthropicEnv,
-  ...tursoEnv,
+  ...databaseEnv,
 };
 
 export type Env = typeof env;

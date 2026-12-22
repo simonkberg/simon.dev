@@ -2,6 +2,7 @@
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { batch, query } from "@/lib/database";
 import {
   type PlayedTrack,
   type PlayingTrack,
@@ -10,8 +11,7 @@ import {
 } from "@/lib/lastfm";
 import { log } from "@/lib/log";
 import { BOOTSTRAP, MIGRATIONS } from "@/lib/migrations";
-import { batch, query } from "@/lib/turso";
-import { sqliteBeforeEach, selectRows } from "@/mocks/sqlite";
+import { postgresBeforeEach, selectRows } from "@/mocks/postgres";
 
 import {
   countScrobbles,
@@ -24,8 +24,8 @@ import {
   topPlayed,
 } from "./scrobbles";
 
-vi.mock(import("@/lib/turso"), async () =>
-  (await import("@/mocks/sqlite")).mockTurso(),
+vi.mock(import("@/lib/database"), async () =>
+  (await import("@/mocks/postgres")).mockDatabase(),
 );
 
 vi.mock(import("@/lib/lastfm"), async (importOriginal) => ({
@@ -34,7 +34,7 @@ vi.mock(import("@/lib/lastfm"), async (importOriginal) => ({
   userGetScrobbles: vi.fn(),
 }));
 
-sqliteBeforeEach(query, [...BOOTSTRAP, ...MIGRATIONS]);
+postgresBeforeEach(query, [...BOOTSTRAP, ...MIGRATIONS]);
 
 const NOW = Date.UTC(2026, 9, 27);
 
@@ -282,7 +282,7 @@ describe("syncScrobbles", () => {
   it("should leave the sync to the replica holding the lock", async () => {
     lastfm = played(10);
     await query({
-      sql: "INSERT INTO locks VALUES ('scrobbles', 'other', ?)",
+      sql: "INSERT INTO locks VALUES ('scrobbles', 'other', $1)",
       args: [NOW + 60_000],
     });
 
@@ -313,7 +313,7 @@ describe("syncScrobbles loved tracks", () => {
     // The backfill is done, so the loved tracks sync from here.
     await syncScrobbles();
     await query({
-      sql: "INSERT INTO loved VALUES ('Artist', 'Kept', ?), ('Artist', 'Unloved', ?), ('Artist', 'Loved again', ?)",
+      sql: "INSERT INTO loved VALUES ('Artist', 'Kept', $1), ('Artist', 'Unloved', $2), ('Artist', 'Loved again', $3)",
       args: [NOW, NOW, NOW],
     });
     vi.mocked(batch).mockClear();
@@ -338,7 +338,6 @@ describe("syncScrobbles loved tracks", () => {
       ["New", NOW],
     ]);
     expect(batch).toHaveBeenCalledOnce();
-    expect(vi.mocked(batch).mock.calls[0]?.[0]).toHaveLength(3);
     // A re-loved track is removed and added again.
     expect(log.info).toHaveBeenCalledWith(
       { added: 2, removed: 2 },
@@ -451,8 +450,8 @@ describe("yearsOnThisDay", () => {
     // October 23rd 2025 in Stockholm, and one play the day after.
     await query({
       sql: `INSERT INTO scrobbles VALUES
-       (?, 'Top', 'First', ''), (?, 'Top', 'First', ''), (?, 'Top', 'Second', ''),
-       (?, 'Top', 'Second', ''), (?, 'Other', 'Late', ''), (?, 'Other', 'Next', '')`,
+       ($1, 'Top', 'First', ''), ($2, 'Top', 'First', ''), ($3, 'Top', 'Second', ''),
+       ($4, 'Top', 'Second', ''), ($5, 'Other', 'Late', ''), ($6, 'Other', 'Next', '')`,
       args: [
         Date.parse("2025-10-23T08:00:00Z"),
         Date.parse("2025-10-23T08:01:00Z"),
@@ -495,7 +494,7 @@ describe("recentPlays", () => {
 
   const playingUntil = (until: number) =>
     query({
-      sql: "INSERT INTO now_playing VALUES (1, 'C', 'Playing', 'Z', ?)",
+      sql: "INSERT INTO now_playing VALUES (1, 'C', 'Playing', 'Z', $1)",
       args: [until],
     });
 

@@ -5,49 +5,40 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import type { CacheEntry } from "next/cache";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import {
-  createSqliteExecute,
-  createSqliteQuery,
-  failQuery,
-} from "@/mocks/sqlite";
+import { resetPostgres, spiedClient } from "@/mocks/postgres";
 
 import { log } from "../app/lib/log.ts";
 import { createCacheHandler, mergeTags, type Store } from "./handler.ts";
-import { type Execute, sqlStore } from "./turso.ts";
+import { postgresStore } from "./postgres.ts";
 
 const NOW = 1_000_000_000;
 
-let database: ReturnType<typeof createSqliteQuery>;
-let sqlite: Execute;
-let execute: Execute;
+let client: ReturnType<typeof spiedClient>;
 let store: Store;
 
-beforeEach(() => {
-  // setImmediate stays real: the store sends its writes on it.
+beforeEach(async () => {
   vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
-  database = createSqliteQuery();
-  sqlite = createSqliteExecute(database);
-  execute = vi.fn(sqlite);
-  store = sqlStore((statements) => execute(statements));
+  client = spiedClient(await resetPostgres());
+  store = postgresStore(client);
+  await store.readTags(0);
+  clearCalls();
 });
+
+function clearCalls(): void {
+  client.query.mockClear();
+  client.transaction.mockClear();
+}
 
 // A replica of its own, sharing the store.
 const replica = () => createCacheHandler(store);
 
-function failing(prefix: string): void {
-  vi.mocked(execute).mockImplementation(
-    createSqliteExecute(failQuery(database, prefix)),
-  );
-}
-
 // Tag writes go out in the background, after updateTags returns.
 async function tagsWritten(): Promise<void> {
-  for (let round = 0; round < 2; round++) {
-    await new Promise((resolve) => setImmediate(resolve));
-    await Promise.allSettled(
-      vi.mocked(execute).mock.results.map(({ value }) => value),
-    );
-  }
+  await new Promise((resolve) => setImmediate(resolve));
+  await Promise.allSettled(
+    client.transaction.mock.results.map(({ value }) => value),
+  );
+  await new Promise((resolve) => setImmediate(resolve));
 }
 
 function entry(
@@ -107,11 +98,11 @@ describe("createCacheHandler", () => {
   it("serves a stored entry from memory, a fresh stream each time", async () => {
     const cache = replica();
     await cache.set("k", entry("hello"));
-    vi.mocked(execute).mockClear();
+    clearCalls();
 
     expect(await read(cache, "k")).toMatchObject({ text: "hello" });
     expect(await read(cache, "k")).toMatchObject({ text: "hello" });
-    expect(execute).not.toHaveBeenCalled();
+    expect(client.query).not.toHaveBeenCalled();
   });
 
   it("misses an entry past its expiry", async () => {
@@ -134,9 +125,10 @@ describe("createCacheHandler", () => {
     const writer = replica();
     const reader = replica();
     const stores: Array<string | undefined> = [];
-    vi.mocked(execute).mockImplementation(async (statements) => {
+    const run = client.query.getMockImplementation()!;
+    client.query.mockImplementation(async (statement) => {
       stores.push(request.getStore());
-      return sqlite(statements);
+      return run(statement);
     });
 
     await request.run("request", async () => {
@@ -151,15 +143,15 @@ describe("createCacheHandler", () => {
   it("shares one store read between concurrent lookups of a key", async () => {
     await replica().set("k", entry("hello"));
     const cache = replica();
-    vi.mocked(execute).mockClear();
+    clearCalls();
 
     await Promise.all([cache.get("k", []), cache.get("k", [])]);
 
-    expect(execute).toHaveBeenCalledOnce();
+    expect(client.query).toHaveBeenCalledOnce();
   });
 
   it("misses when the store fails to read", async () => {
-    failing("SELECT");
+    client.fail("SELECT");
 
     expect(await replica().get("k", [])).toBeUndefined();
     expect(log.warn).toHaveBeenCalledWith(
@@ -170,40 +162,40 @@ describe("createCacheHandler", () => {
 
   it("skips the store for a while after it fails to read", async () => {
     const cache = replica();
-    failing("SELECT");
+    client.fail("SELECT");
     await cache.get("a", []);
-    vi.mocked(execute).mockClear();
+    clearCalls();
 
     await cache.get("b", []);
-    expect(execute).not.toHaveBeenCalled();
+    expect(client.query).not.toHaveBeenCalled();
 
     vi.advanceTimersByTime(30_000);
     await cache.get("b", []);
-    expect(execute).toHaveBeenCalled();
+    expect(client.query).toHaveBeenCalled();
   });
 
   it("skips the store for a while after it fails to write", async () => {
     const cache = replica();
-    failing("INSERT");
+    client.fail("INSERT");
     await cache.set("a", entry("hello"));
-    vi.mocked(execute).mockClear();
+    clearCalls();
 
     await cache.set("b", entry("hello"));
     await cache.get("c", []);
-    expect(execute).not.toHaveBeenCalled();
+    expect(client.query).not.toHaveBeenCalled();
   });
 
   it("serves its stale entry when the store fails to read", async () => {
     const cache = replica();
     await cache.set("k", entry("hello"));
     vi.advanceTimersByTime(900_000);
-    failing("SELECT");
+    client.fail("SELECT");
 
     expect(await read(cache, "k")).toMatchObject({ text: "hello" });
   });
 
   it("keeps an entry in memory when the store fails to write it", async () => {
-    failing("INSERT");
+    client.fail("INSERT");
     const cache = replica();
 
     await cache.set("k", entry("hello"));
@@ -228,10 +220,10 @@ describe("createCacheHandler", () => {
     );
   });
 
-  it("keeps an entry over a megabyte in base64 to memory", async () => {
+  it("keeps an entry over a megabyte to memory", async () => {
     const cache = replica();
 
-    await cache.set("k", entry("x".repeat(786_433)));
+    await cache.set("k", entry("x".repeat(1024 * 1024 + 1)));
 
     expect(await cache.get("k", [])).toBeDefined();
     expect(await replica().get("k", [])).toBeUndefined();
@@ -276,11 +268,10 @@ describe("createCacheHandler", () => {
 
   it("serves an entry from memory while the store is still writing it", async () => {
     const { promise: written, resolve: finish } = Promise.withResolvers<void>();
-    vi.mocked(execute).mockImplementation(async (statements) => {
-      if (statements.some(({ sql }) => sql.trimStart().startsWith("INSERT"))) {
-        await written;
-      }
-      return sqlite(statements);
+    const run = client.query.getMockImplementation()!;
+    client.query.mockImplementation(async (statement) => {
+      if (statement.sql.startsWith("INSERT")) await written;
+      return run(statement);
     });
     const cache = replica();
 
@@ -304,10 +295,10 @@ describe("createCacheHandler", () => {
     const cache = replica();
     await cache.set("k", entry("hello", { revalidate: 60 }));
     vi.advanceTimersByTime(60_000);
-    vi.mocked(execute).mockClear();
+    clearCalls();
 
     expect(await read(cache, "k")).toMatchObject({ text: "hello" });
-    expect(execute).not.toHaveBeenCalled();
+    expect(client.query).not.toHaveBeenCalled();
   });
 
   it("keeps a newer row over an older render", async () => {
@@ -372,7 +363,7 @@ describe("createCacheHandler", () => {
       vi.advanceTimersByTime(1000);
       await replica().updateTags(["a"]);
       await tagsWritten();
-      vi.mocked(execute).mockClear();
+      clearCalls();
 
       await Promise.all([cache.refreshTags(), cache.refreshTags()]);
       expect(await read(cache, "k")).toMatchObject({ text: "hello" });
@@ -381,13 +372,13 @@ describe("createCacheHandler", () => {
         expect(await cache.get("k", [])).toBeUndefined();
       });
       await cache.refreshTags();
-      expect(execute).toHaveBeenCalledOnce();
+      expect(client.query).toHaveBeenCalledOnce();
     });
 
     it("keeps reading entries while tags back off", async () => {
       await replica().set("k", entry("hello"));
       const cache = replica();
-      failing("SELECT tag");
+      client.fail("SELECT tag");
       await cache.refreshTags();
 
       expect(await read(cache, "k")).toMatchObject({ text: "hello" });
@@ -397,10 +388,10 @@ describe("createCacheHandler", () => {
       const cache = replica();
       await cache.set("k", entry("hello", { tags: ["a"] }));
       vi.advanceTimersByTime(1000);
-      failing("INSERT OR REPLACE INTO cache_tags");
+      client.fail("INSERT INTO cache_tags");
       await cache.updateTags(["b"]);
       await tagsWritten();
-      vi.mocked(execute).mockImplementation(sqlite);
+      client.fail(undefined);
       await replica().updateTags(["a"]);
       await tagsWritten();
 
@@ -413,7 +404,7 @@ describe("createCacheHandler", () => {
       const cache = replica();
       await cache.set("k", entry("hello", { tags: ["a"] }));
       vi.advanceTimersByTime(1000);
-      failing("INSERT OR REPLACE INTO cache_tags");
+      client.fail("INSERT INTO cache_tags");
 
       await cache.updateTags(["a"]);
       await tagsWritten();
@@ -432,7 +423,7 @@ describe("createCacheHandler", () => {
       await replica().updateTags(["a"], { expire: 60 });
       await tagsWritten();
       vi.advanceTimersByTime(1000);
-      failing("INSERT OR REPLACE INTO cache_tags");
+      client.fail("INSERT INTO cache_tags");
       await cache.updateTags(["a"]);
       await tagsWritten();
 
@@ -444,10 +435,10 @@ describe("createCacheHandler", () => {
 
     it("sends an update the store failed to take once it backs off no more", async () => {
       const cache = replica();
-      failing("INSERT OR REPLACE INTO cache_tags");
+      client.fail("INSERT INTO cache_tags");
       await cache.updateTags(["a"]);
       await tagsWritten();
-      vi.mocked(execute).mockImplementation(sqlite);
+      client.fail(undefined);
 
       vi.advanceTimersByTime(30_000);
       await cache.refreshTags();
@@ -468,9 +459,9 @@ describe("createCacheHandler", () => {
       vi.advanceTimersByTime(1000);
       await replica().updateTags(["a"]);
       await tagsWritten();
-      failing("SELECT tag");
+      client.fail("SELECT tag");
       await cache.refreshTags();
-      vi.mocked(execute).mockImplementation(sqlite);
+      client.fail(undefined);
 
       vi.advanceTimersByTime(30_000);
       await cache.refreshTags();

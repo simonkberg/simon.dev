@@ -12,6 +12,7 @@ import {
   PERSONALITY,
 } from "@/lib/anthropic";
 import { cacheUntil } from "@/lib/cacheUntil";
+import { query } from "@/lib/database";
 import {
   addDays,
   type Day,
@@ -58,7 +59,6 @@ import {
 } from "@/lib/scrobbles";
 import { sleep } from "@/lib/sleep";
 import { inBackgroundSpan } from "@/lib/tracing";
-import { query } from "@/lib/turso";
 
 // Bump to have every page written again, after a change to the prompt.
 export const VERSION = 9;
@@ -168,7 +168,7 @@ const takeSchema = z.object({ slot: z.string(), text: z.string() });
 
 async function readRecent() {
   const { rows } = await query({
-    sql: "SELECT text FROM commentary WHERE version = ? ORDER BY written_at DESC LIMIT ?",
+    sql: "SELECT text FROM commentary WHERE version = $1 ORDER BY written_at DESC LIMIT $2",
     args: [VERSION, RECENT],
     rows: textSchema,
   });
@@ -187,7 +187,7 @@ async function readLatest(
   compare: "<" | "<=" | "=",
 ) {
   const { rows } = await query({
-    sql: `SELECT slot, text FROM commentary WHERE page = ? AND slot ${compare} ? AND version = ? ORDER BY slot DESC LIMIT 1`,
+    sql: `SELECT slot, text FROM commentary WHERE page = $1 AND slot ${compare} $2 AND version = $3 ORDER BY slot DESC LIMIT 1`,
     args: [page, slot, VERSION],
     rows: takeSchema,
   });
@@ -443,7 +443,7 @@ export async function writeCommentary(
       return text;
     }
     await query({
-      sql: `INSERT INTO commentary (page, slot, version, text, written_at) VALUES (?, ?, ?, ?, ?)
+      sql: `INSERT INTO commentary (page, slot, version, text, written_at) VALUES ($1, $2, $3, $4, $5)
        ON CONFLICT (page, slot) DO UPDATE SET version = excluded.version, text = excluded.text, written_at = excluded.written_at`,
       args: [slot.page, slot.slot, VERSION, text, Date.now()],
     });

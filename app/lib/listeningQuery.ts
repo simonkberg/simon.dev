@@ -1,8 +1,8 @@
 import "server-only";
 import { z } from "zod";
 
-import { epochMs, flag, likeContains } from "@/lib/sql";
-import { query, type Value } from "@/lib/turso";
+import { query, type Value } from "@/lib/database";
+import { epochMs, likeContains } from "@/lib/sql";
 
 export type Filters = {
   from?: Date | undefined;
@@ -24,19 +24,15 @@ function matching(
   const where = [...conditions];
   const args: Value[] = [];
   if (filters.from !== undefined) {
-    where.push("s.played_at >= ?");
-    args.push(filters.from.getTime());
+    where.push(`s.played_at >= $${args.push(filters.from.getTime())}`);
   }
   if (filters.to !== undefined) {
-    where.push("s.played_at < ?");
-    args.push(filters.to.getTime());
+    where.push(`s.played_at < $${args.push(filters.to.getTime())}`);
   }
   for (const column of ["artist", "track", "album"] as const) {
     const text = filters[column];
     if (text === undefined) continue;
-    // LIKE ignores case, though only for ASCII letters.
-    where.push(`s.${column} LIKE ? ESCAPE '\\'`);
-    args.push(likeContains(text));
+    where.push(`s.${column} ILIKE $${args.push(likeContains(text))}`);
   }
   if (filters.loved !== undefined) {
     where.push(`l.track IS ${filters.loved ? "NOT NULL" : "NULL"}`);
@@ -48,21 +44,16 @@ function matching(
   };
 }
 
-const seconds = "s.played_at / 1000";
-const utc = `datetime(${seconds}, 'unixepoch')`;
-const year = `strftime('%Y', ${seconds}, 'unixepoch')`;
-// Summer time runs from 01:00 UTC on the last Sundays of March and October.
-const summerFrom = `datetime(date(${year} || '-03-25', 'weekday 0'), '+1 hour')`;
-const summerTo = `datetime(date(${year} || '-10-25', 'weekday 0'), '+1 hour')`;
-// A play's Stockholm time, as SQLite knows no time zones.
-const LOCAL_TIME = `datetime(${seconds}, 'unixepoch', CASE WHEN ${utc} >= ${summerFrom} AND ${utc} < ${summerTo} THEN '+2 hours' ELSE '+1 hour' END)`;
+// A play's Stockholm time.
+const LOCAL_TIME =
+  "to_timestamp(s.played_at / 1000) AT TIME ZONE 'Europe/Stockholm'";
 
 const playSchema = z.object({
   name: z.string(),
   artist: z.string(),
   album: z.string(),
   playedAt: epochMs,
-  loved: flag,
+  loved: z.boolean(),
   total: z.number(),
 });
 
@@ -78,9 +69,9 @@ export async function plays(
   const direction = order === "newest" ? "DESC" : "ASC";
   const { rows } = await query({
     // The total is counted before the limit, so it counts every match.
-    sql: `SELECT s.track AS name, s.artist, s.album, s.played_at AS playedAt, l.track IS NOT NULL AS loved,
+    sql: `SELECT s.track AS name, s.artist, s.album, s.played_at AS "playedAt", l.track IS NOT NULL AS loved,
        COUNT(*) OVER () AS total
-     ${sql} ORDER BY s.played_at ${direction} LIMIT ?`,
+     ${sql} ORDER BY s.played_at ${direction} LIMIT $${args.length + 1}`,
     args: [...args, limit],
     rows: playSchema,
   });
@@ -120,41 +111,27 @@ export async function top(
   const { by, conditions } = groups[group];
   const { sql, args } = matching(filters, { conditions: [...conditions] });
   const { rows } = await query({
-    sql: `SELECT ${by}, COUNT(*) AS plays, MIN(s.played_at) AS firstPlayed, MAX(s.played_at) AS lastPlayed
-     ${sql} GROUP BY ${by} ORDER BY plays DESC, ${by} LIMIT ?`,
+    sql: `SELECT ${by}, COUNT(*) AS plays, MIN(s.played_at) AS "firstPlayed", MAX(s.played_at) AS "lastPlayed"
+     ${sql} GROUP BY ${by} ORDER BY plays DESC, ${by} LIMIT $${args.length + 1}`,
     args: [...args, limit],
     rows: topSchema,
   });
   return rows;
 }
 
-const weekdays = [
-  "Sunday",
-  "Monday",
-  "Tuesday",
-  "Wednesday",
-  "Thursday",
-  "Friday",
-  "Saturday",
-];
-
-const weekday = `strftime('%w', ${LOCAL_TIME})`;
-
 type Per = "hour" | "weekday" | "day" | "week" | "month" | "year";
 
-const periods: Record<Per, { key: string; name?: string; sort?: string }> = {
-  hour: { key: `strftime('%H', ${LOCAL_TIME})` },
-  weekday: {
-    key: weekday,
-    name: `CASE ${weekday} ${weekdays.map((day, i) => `WHEN '${i}' THEN '${day}'`).join(" ")} END`,
-    // Monday first.
-    sort: "(key + 6) % 7",
-  },
-  day: { key: `date(${LOCAL_TIME})` },
+const localTime = (format: string) => `to_char(${LOCAL_TIME}, '${format}')`;
+
+const periods: Record<Per, { key: string; name?: string }> = {
+  hour: { key: localTime("HH24") },
+  // Keyed by its ISO number, so Monday comes first.
+  weekday: { key: localTime("ID"), name: localTime("FMDay") },
+  day: { key: localTime("YYYY-MM-DD") },
   // The Monday the week starts on.
-  week: { key: `date(${LOCAL_TIME}, '-6 days', 'weekday 1')` },
-  month: { key: `strftime('%Y-%m', ${LOCAL_TIME})` },
-  year: { key: `strftime('%Y', ${LOCAL_TIME})` },
+  week: { key: `to_char(date_trunc('week', ${LOCAL_TIME}), 'YYYY-MM-DD')` },
+  month: { key: localTime("YYYY-MM") },
+  year: { key: localTime("YYYY") },
 };
 
 const totalSchema = z.object({ total: z.number() });
@@ -186,11 +163,11 @@ export async function playCounts(
     });
     return { total: Number(rows[0]?.total) };
   }
-  const { key, name = key, sort = "key" } = periods[per];
+  const { key, name = key } = periods[per];
   const { rows } = await query({
     // The total is summed before the limit, so it counts every period.
-    sql: `SELECT ${key} AS key, ${name} AS period, COUNT(*) AS plays, SUM(COUNT(*)) OVER () AS total ${sql}
-     GROUP BY key ORDER BY ${order === "plays" ? "plays DESC, " : ""}${sort} LIMIT ?`,
+    sql: `SELECT ${key} AS key, ${name} AS period, COUNT(*) AS plays, (SUM(COUNT(*)) OVER ())::bigint AS total ${sql}
+     GROUP BY key, period ORDER BY ${order === "plays" ? "plays DESC, " : ""}key LIMIT $${args.length + 1}`,
     // One more than asked, to tell whether there are more.
     args: [...args, limit + 1],
     rows: countSchema,

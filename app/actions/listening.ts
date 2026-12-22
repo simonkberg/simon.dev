@@ -52,7 +52,7 @@ export async function getRecentTracks(): Promise<GetRecentTracksResult> {
 
   try {
     const tracks = await recentPlays(5);
-    // A few rows from Turso, so it rereads often rather than add a minute to the sync's.
+    // A few rows from the database, so it rereads often rather than add a minute to the sync's.
     cacheLife({ stale: 15, revalidate: 15, expire: 15 });
     return { status: "ok", tracks };
   } catch (err) {
@@ -96,7 +96,7 @@ function spanRange(span: Span, now: Date) {
   return monthRange(span);
 }
 
-// A list reads every play in its span, and Turso bills rows read, so the longer ones are read once a day.
+// A list reads every play in its span, so the longer ones are read once a day.
 function cacheTopList(span: Span, to: Date, now: Date) {
   if (cacheSettled(to.getTime(), now)) return;
   if (!isValidPeriod(span) || span === "7day" || span === "1month") {

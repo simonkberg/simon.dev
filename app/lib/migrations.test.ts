@@ -2,9 +2,9 @@
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { query } from "@/lib/database";
 import { log } from "@/lib/log";
-import { query } from "@/lib/turso";
-import { failQuery, sqliteBeforeEach, selectRows } from "@/mocks/sqlite";
+import { failQuery, postgresBeforeEach, selectRows } from "@/mocks/postgres";
 
 import {
   BOOTSTRAP,
@@ -13,44 +13,35 @@ import {
   runMigrationsUntilApplied,
 } from "./migrations";
 
-vi.mock(import("@/lib/turso"), async () =>
-  (await import("@/mocks/sqlite")).mockTurso(),
+vi.mock(import("@/lib/database"), async () =>
+  (await import("@/mocks/postgres")).mockDatabase(),
 );
 
-const sqlite = sqliteBeforeEach(query);
+const postgres = postgresBeforeEach(query);
 
 function failNext(prefix: string, { afterRunning = false } = {}) {
   vi.mocked(query).mockImplementation(
     failQuery(
-      sqlite(),
+      postgres(),
       prefix,
       afterRunning ? { afterRunning } : { once: true },
     ),
   );
 }
 
-// Not every migration can run twice, so these build their state without one.
 async function holdLock(owner: string, expiresAt: number) {
   for (const sql of BOOTSTRAP) await query({ sql });
   await query({
-    sql: "INSERT INTO locks VALUES ('migrations', ?, ?)",
+    sql: "INSERT INTO locks VALUES ('migrations', $1, $2)",
     args: [owner, expiresAt],
   });
 }
 
-// As made before checksums were recorded, with only the first migration applied.
-async function applyFirstOnly() {
-  await query({
-    sql: "CREATE TABLE migrations (version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL)",
-  });
-  await query({ sql: String(MIGRATIONS[0]) });
-  await query({
-    sql: "INSERT INTO migrations VALUES (1, '2025-01-01T00:00:00.000Z')",
-  });
-}
-
 async function appliedVersions(): Promise<unknown[]> {
-  const rows = await selectRows(query, "SELECT version FROM migrations");
+  const rows = await selectRows(
+    query,
+    "SELECT version FROM migrations ORDER BY version",
+  );
   return rows.map((row) => row["version"]);
 }
 
@@ -87,45 +78,26 @@ describe("runMigrations", () => {
   it("should run on a database migrated by newer code, as after a rollback", async () => {
     await runMigrations();
     await query({
-      sql: "INSERT INTO migrations VALUES (?, '2025-01-01T00:00:00.000Z', 'from the future')",
+      sql: "INSERT INTO migrations VALUES ($1, '2025-01-01T00:00:00.000Z', 'from the future')",
       args: [MIGRATIONS.length + 1],
     });
 
     await expect(runMigrations()).resolves.toBeUndefined();
   });
 
-  it("should upgrade a migrations table from before checksums", async () => {
-    await applyFirstOnly();
-
-    await runMigrations();
-
-    expect(await appliedVersions()).toEqual(MIGRATIONS.map((_, i) => i + 1));
-    const rows = await selectRows(
-      query,
-      "SELECT count(*) AS missing FROM migrations WHERE checksum IS NULL",
-    );
-    expect(rows).toEqual([{ missing: 0 }]);
-    await expect(runMigrations()).resolves.toBeUndefined();
-  });
-
-  it("should report the real error when checking for the checksum column fails", async () => {
-    await runMigrations();
-    failNext("SELECT checksum FROM migrations LIMIT 0");
-
-    await expect(runMigrations()).rejects.toThrow("boom");
-  });
-
   it("should apply only the pending migrations and release the lock", async () => {
-    await applyFirstOnly();
+    await runMigrations();
+    await query({ sql: "DROP TABLE commentary" });
+    await query({
+      sql: "DELETE FROM migrations WHERE version > $1",
+      args: [MIGRATIONS.length - 2],
+    });
+    vi.mocked(log.info).mockClear();
 
     await runMigrations();
 
     expect(await appliedVersions()).toEqual(MIGRATIONS.map((_, i) => i + 1));
-    expect(log.info).toHaveBeenCalledTimes(MIGRATIONS.length - 1);
-    expect(log.info).not.toHaveBeenCalledWith(
-      { version: 1 },
-      "Applied migration",
-    );
+    expect(log.info).toHaveBeenCalledTimes(2);
     expect(await selectRows(query, "SELECT * FROM locks")).toEqual([]);
   });
 
@@ -208,7 +180,7 @@ describe("runMigrations", () => {
     expect(await appliedVersions()).toEqual([]);
     const rows = await selectRows(
       query,
-      "SELECT name FROM sqlite_master WHERE name = 'memories'",
+      "SELECT tablename FROM pg_tables WHERE tablename = 'memories'",
     );
     expect(rows).toEqual([]);
   });
@@ -230,7 +202,7 @@ describe("runMigrationsUntilApplied", () => {
     vi.useFakeTimers();
   });
 
-  it("should retry with capped backoff until Turso answers", async () => {
+  it("should retry with capped backoff until the database answers", async () => {
     const outage = new Error("The operation was aborted due to timeout");
     const failures = 6;
     for (let i = 0; i < failures; i++) {

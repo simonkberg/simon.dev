@@ -1,10 +1,10 @@
 import "server-only";
 import { z } from "zod";
 
+import { batch, query } from "@/lib/database";
 import { getGlobal } from "@/lib/global";
 import { log } from "@/lib/log";
 import { LruMap } from "@/lib/LruMap";
-import { query } from "@/lib/turso";
 
 type RateLimitResult =
   | { success: true }
@@ -28,7 +28,7 @@ function rejected(reset: number, now: number): RateLimitResult {
 async function prune(): Promise<void> {
   try {
     await query({
-      sql: "DELETE FROM rate_limits WHERE expires_at <= ?",
+      sql: "DELETE FROM rate_limits WHERE expires_at <= $1",
       args: [Date.now()],
     });
   } catch (err) {
@@ -49,13 +49,17 @@ export async function rateLimit(
   if (cached !== undefined && cached > now) return rejected(cached, now);
 
   try {
-    // One statement, so SQLite's single writer makes count and insert atomic.
-    const { rowsAffected } = await query({
-      sql: `INSERT INTO rate_limits (key, expires_at)
-       SELECT ?, ?
-       WHERE (SELECT count(*) FROM rate_limits WHERE key = ? AND expires_at > ?) < ?`,
-      args: [key, now + windowMs, key, now, limit],
-    });
+    const [{ rowsAffected }] = await batch(
+      [
+        {
+          sql: `INSERT INTO rate_limits (key, expires_at)
+         SELECT $1, $2::bigint
+         WHERE (SELECT count(*) FROM rate_limits WHERE key = $1 AND expires_at > $3) < $4`,
+          args: [key, now + windowMs, now, limit],
+        },
+      ],
+      { lock: `rate_limits/${key}` },
+    );
     if (rowsAffected > 0) {
       // Only inserts add rows, so only they need to clear out old ones.
       void prune();
@@ -63,7 +67,7 @@ export async function rateLimit(
     }
 
     const { rows } = await query({
-      sql: "SELECT min(expires_at) AS reset FROM rate_limits WHERE key = ? AND expires_at > ?",
+      sql: "SELECT min(expires_at) AS reset FROM rate_limits WHERE key = $1 AND expires_at > $2",
       args: [key, now],
       rows: resetSchema,
     });

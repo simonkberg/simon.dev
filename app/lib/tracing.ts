@@ -1,14 +1,12 @@
 // No app imports: the cache handler, loaded outside the app's bundle, uses it.
 import {
   context,
-  type Context,
-  ROOT_CONTEXT,
   type Span,
   type SpanOptions,
   SpanStatusCode,
   trace,
 } from "@opentelemetry/api";
-import { isTracingSuppressed, suppressTracing } from "@opentelemetry/core";
+import { suppressTracing } from "@opentelemetry/core";
 
 const tracer = trace.getTracer("simon.dev");
 
@@ -41,18 +39,4 @@ export function inBackgroundSpan<T>(
 /** Runs work too frequent to be worth a trace, such as a poll each second, recording none of it. */
 export function untraced<T>(run: () => Promise<T>): Promise<T> {
   return context.with(suppressTracing(context.active()), run);
-}
-
-/**
- * Where work shared by several callers runs: the first traced one's in a span, so neither an untraced caller
- * nor one outside any span takes it out of a span's trace.
- */
-export function sharedContext(callers: Context[]): Context {
-  const traced = callers.filter((caller) => !isTracingSuppressed(caller));
-  return (
-    traced.find((caller) => trace.getSpan(caller)) ??
-    traced[0] ??
-    callers[0] ??
-    ROOT_CONTEXT
-  );
 }

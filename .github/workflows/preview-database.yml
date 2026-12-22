@@ -8,39 +8,31 @@ on:
     # stacked: a PR opened on another branch joins a stack, which then runs it as targeting main.
     types: [opened, reopened, stacked, closed]
 
-# A PR closed right after opening deletes its fork only once the create has finished.
+# A PR closed right after opening drops its database only once the create has finished.
 concurrency:
   group: preview-database-${{ github.event.number }}
 
-env:
-  DATABASES_URL: https://api.turso.tech/v1/organizations/${{ vars.TURSO_ORGANIZATION }}/databases
-
 jobs:
   create:
-    name: Fork the testing database
+    name: Copy the seed database
     if: github.event.action != 'closed' && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
-    # A fork takes seconds; a hung one fails here rather than waiting out Turso's 504.
     timeout-minutes: 2
     steps:
-      # A reopened PR whose fork survived gets 409, which is fine. The response is printed
-      # only on failure, since the logs are public and Turso's has room for credentials.
+      # A reopened PR's database may have survived. seed takes no connections, since
+      # Postgres won't copy a database that has one.
       - run: |
-          body=$(jq -n --arg name "$DATABASE" --arg group "$GROUP" --arg source "$SOURCE" \
-            '{name: $name, group: $group, seed: {type: "database", name: $source}}')
-          status=$(curl -sS --retry 3 -o response.json -w '%{http_code}' -X POST "$DATABASES_URL" \
-            -H "Authorization: Bearer $TURSO_API_TOKEN" -H "Content-Type: application/json" -d "$body")
-          echo "HTTP $status"
-          [[ $status == 200 || $status == 409 ]] || { cat response.json; exit 1; }
+          psql "${DATABASE_URL/\{environment\}/postgres}" -v ON_ERROR_STOP=1 -v name="$DATABASE" <<'SQL'
+          SELECT format('CREATE DATABASE %I TEMPLATE seed', :'name')
+          WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = :'name') \gexec
+          SQL
         env:
           # Railway names a PR's environment simon.dev-pr-<N>; app/lib/environmentDatabase.ts drops the dot.
           DATABASE: simondev-pr-${{ github.event.number }}
-          GROUP: ${{ vars.TURSO_GROUP }}
-          SOURCE: ${{ vars.TURSO_TESTING_DATABASE }}
-          TURSO_API_TOKEN: ${{ secrets.TURSO_API_TOKEN }}
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
 
   delete:
-    name: Delete the forks of closed PRs
+    name: Drop the databases of closed PRs
     if: github.event.action == 'closed' && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     permissions:
@@ -48,18 +40,17 @@ jobs:
     steps:
       # All closed PRs, since GitHub runs nothing for one closed with a merge conflict.
       - run: |
-          curl -sS --fail --retry 3 -o databases.json "$DATABASES_URL" -H "Authorization: Bearer $TURSO_API_TOKEN"
-          numbers=$(jq -r '.databases[].Name | capture("^simondev-pr-(?<number>[0-9]+)$").number' databases.json)
+          server="${DATABASE_URL/\{environment\}/postgres}"
+          numbers=$(psql "$server" -v ON_ERROR_STOP=1 -At \
+            -c "SELECT substring(datname FROM '^simondev-pr-([0-9]+)\$') FROM pg_database WHERE datname ~ '^simondev-pr-[0-9]+\$'")
           failed=0
           for number in $numbers; do
             state=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$number" --jq .state) || { failed=1; continue; }
             [[ $state == closed ]] || continue
-            status=$(curl -sS --retry 3 -o response.json -w '%{http_code}' -X DELETE \
-              "$DATABASES_URL/simondev-pr-$number" -H "Authorization: Bearer $TURSO_API_TOKEN") || { failed=1; continue; }
-            echo "simondev-pr-$number: HTTP $status"
-            [[ $status == 200 || $status == 404 ]] || { cat response.json; failed=1; }
+            # FORCE, since the preview may still be connected.
+            psql "$server" -c "DROP DATABASE IF EXISTS \"simondev-pr-$number\" WITH (FORCE)" || failed=1
           done
           exit $failed
         env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
           GH_TOKEN: ${{ github.token }}
-          TURSO_API_TOKEN: ${{ secrets.TURSO_API_TOKEN }}

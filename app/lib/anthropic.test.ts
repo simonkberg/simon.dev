@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 
 import { recordPost } from "@/lib/bans";
+import { query } from "@/lib/database";
 import {
   getChannelMessages,
   type Message,
@@ -25,10 +26,9 @@ import { addReaction } from "@/lib/reactions";
 import { type RecentTrack, recentPlays } from "@/lib/scrobbles";
 import type { Username } from "@/lib/session";
 import { sleep } from "@/lib/sleep";
-import { query } from "@/lib/turso";
 import { getStats } from "@/lib/wakaTime";
 import { server } from "@/mocks/node";
-import { sqliteBeforeEach } from "@/mocks/sqlite";
+import { postgresBeforeEach } from "@/mocks/postgres";
 
 import {
   type ChatMessage,
@@ -45,8 +45,8 @@ vi.mock(import("@/lib/discord/api"), () => ({
   getChannelMessages: vi.fn(),
   searchChannelMessages: vi.fn(),
 }));
-vi.mock(import("@/lib/turso"), async () =>
-  (await import("@/mocks/sqlite")).mockTurso(),
+vi.mock(import("@/lib/database"), async () =>
+  (await import("@/mocks/postgres")).mockDatabase(),
 );
 vi.mock(import("@/lib/reactions"), async (importOriginal) => {
   const actual = await importOriginal();
@@ -95,7 +95,7 @@ type RequestBody = {
 let requests: RequestBody[];
 let headers: Headers[];
 
-sqliteBeforeEach(query, MIGRATIONS);
+postgresBeforeEach(query, MIGRATIONS);
 
 beforeEach(() => {
   vi.useFakeTimers({ now: new Date(NOW), toFake: ["Date"] });
