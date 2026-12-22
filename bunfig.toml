@@ -1,3 +1,6 @@
+# Next loads its own .env files; tests must not see them.
+env = false
+
 [install]
 exact = true
 

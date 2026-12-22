@@ -36,8 +36,7 @@ RUN --mount=type=cache,id=s/ef8993ce-cfd2-4811-8cd1-005564b52ee4-${RAILWAY_ENVIR
     cp -r /app/.next/cache /app/.next/build-cache && \
     rm -rf /app/.next/build-cache/turbopack
 
-# Compile the server to machine code. In place, modules keep their paths on disk, so Next still
-# writes its caches under .next: this stage's /app has to match the runner's.
+# Compiled in place so Next can write its caches under .next: /app must match the runner's.
 FROM base AS compiler
 WORKDIR /app
 COPY --from=builder /app/.next/standalone ./
