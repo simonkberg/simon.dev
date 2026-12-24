@@ -30,7 +30,7 @@
         "@edge-runtime/cookies": "6.0.0",
         "@electric-sql/pglite": "0.6.3",
         "@electric-sql/pglite-socket": "0.3.4",
-        "@mswjs/interceptors": "0.45.15",
+        "@mswjs/interceptors": "0.45.16",
         "@opentelemetry/context-async-hooks": "2.12.1",
         "@railway/cli": "5.91.2",
         "@testing-library/dom": "10.4.2",
@@ -97,7 +97,7 @@
 
     "@msw/url": ["@msw/url@0.1.3", "", {}, "sha512-IvN0kCVRFtr12gBS3Nk8PRqjWjE/80ydze2DNQ0Z74ZjnMDWibVoaYFqGv9vR2LoiUfcVgEVaBWLFyp15M5YJg=="],
 
-    "@mswjs/interceptors": ["@mswjs/interceptors@0.45.15", "", { "dependencies": { "@open-draft/until": "3.0.1", "@types/debug": "4.1.13", "debug": "4.4.3", "is-node-process": "1.2.0", "outvariant": "1.4.3", "rettime": "0.11.13" } }, "sha512-/coXOxUYnMMs9qo89dvi7wi+H8KZScaCxM5I7M66Sy6ftIYrHsoO5XbHr3Y598ybwHhKgZhy5NjHg7lPvPRv3A=="],
+    "@mswjs/interceptors": ["@mswjs/interceptors@0.45.16", "", { "dependencies": { "@open-draft/until": "^3.0.1", "@types/debug": "^4.1.13", "debug": "^4.4.3", "is-node-process": "^1.2.0", "outvariant": "^1.4.3", "rettime": "^0.11.12" } }, "sha512-OHIAaRTqvQcYe1NUvVS18qJh77oDeuXxylu+2ND65KinKxn4sPdYkKKjs/6XCj3Y03/mVnCzMJLQ2koQw0M3mQ=="],
 
     "@next/env": ["@next/env@16.5.3", "", {}, "sha512-nbG6LWUHzmaOmclRdHMWDlSUXqnCcYGlnDjSWCWt5YeuKNsRec3GQaBuG6mdK1lDYPnGTm6eurl7qbI4rwadwA=="],
 
