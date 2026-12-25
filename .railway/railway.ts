@@ -49,9 +49,6 @@ export default defineRailway((ctx) => {
       NEXT_SERVER_ACTIONS_ENCRYPTION_KEY: preserve(),
       SESSION_SECRET: preserve(),
       SESSION_SECRET_PREVIOUS: preserve(),
-      // Kept until Turso is no longer the way back.
-      TURSO_AUTH_TOKEN: preserve(),
-      TURSO_DATABASE_URL: preserve(),
     },
   });
 

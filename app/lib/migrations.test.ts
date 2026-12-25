@@ -64,18 +64,17 @@ describe("runMigrations", () => {
   });
 
   it("should apply only the pending migrations", async () => {
-    await runMigrations();
-    await query({ sql: "DROP TABLE commentary" });
-    await query({
-      sql: "DELETE FROM migrations WHERE version > $1",
-      args: [MIGRATIONS.length - 2],
-    });
+    vi.mocked(query).mockImplementation(
+      failQuery(postgres(), String(MIGRATIONS.at(-1))),
+    );
+    await expect(runMigrations()).rejects.toThrow("boom");
+    vi.mocked(query).mockImplementation(postgres());
     vi.mocked(log.info).mockClear();
 
     await runMigrations();
 
     expect(await appliedVersions()).toEqual(MIGRATIONS.map((_, i) => i + 1));
-    expect(log.info).toHaveBeenCalledTimes(2);
+    expect(log.info).toHaveBeenCalledTimes(1);
   });
 
   it("should skip what another replica applied since it read the list", async () => {

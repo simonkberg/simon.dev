@@ -82,6 +82,8 @@ export const MIGRATIONS: readonly string[] = [
     PRIMARY KEY (page, slot)
   )`,
   `CREATE INDEX commentary_version_written_at ON commentary (version, written_at)`,
+  // Typing goes between replicas in notifications.
+  `DROP TABLE typing`,
 ];
 
 // Outside MIGRATIONS: the version list must exist first, and databases already have locks.
