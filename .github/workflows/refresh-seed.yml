@@ -1,0 +1,26 @@
+name: Refresh seed
+
+permissions: {}
+
+on:
+  schedule:
+    - cron: "0 4 * * 1"
+  workflow_dispatch:
+
+jobs:
+  refresh:
+    name: Copy production to the seed database
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # pg_dump can't be older than the server.
+    container: postgres:18@sha256:5bf055c7e002b432aea71501b03b09c53097f68e4456a87529efb48637fae579
+    steps:
+      - shell: bash
+        run: |
+          pg_dump "$PRODUCTION_DATABASE_URL" > seed.sql
+          psql "${DATABASE_URL/\{environment\}/seed}" -v ON_ERROR_STOP=1 -q --single-transaction \
+            -c "DROP SCHEMA public CASCADE" -c "CREATE SCHEMA public" -f seed.sql
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          PGSSLMODE: require
+          PRODUCTION_DATABASE_URL: ${{ secrets.PRODUCTION_DATABASE_URL }}

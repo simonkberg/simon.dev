@@ -19,8 +19,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
-      # A reopened PR's database may have survived. seed takes no connections, since
-      # Postgres won't copy a database that has one.
+      # A reopened PR's database may have survived.
       - run: |
           psql "${DATABASE_URL/\{environment\}/postgres}" -v ON_ERROR_STOP=1 -v name="$DATABASE" <<'SQL'
           SELECT format('CREATE DATABASE %I TEMPLATE seed', :'name')
@@ -30,6 +29,7 @@ jobs:
           # Railway names a PR's environment simon.dev-pr-<N>; app/lib/environmentDatabase.ts drops the dot.
           DATABASE: simondev-pr-${{ github.event.number }}
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          PGSSLMODE: require
 
   delete:
     name: Drop the databases of closed PRs
@@ -53,4 +53,5 @@ jobs:
           exit $failed
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          PGSSLMODE: require
           GH_TOKEN: ${{ github.token }}
