@@ -10,8 +10,7 @@
   ],
   pinDigest: { automerge: true },
   packageRules: [
-    // Next publishes "vercel/next.js" as its repository, which Renovate can't read as a URL.
-    // Remove once Renovate ships https://github.com/renovatebot/renovate/pull/49137.
+    // Renovate can't parse Next's repository URL; remove once renovatebot/renovate#49137 ships.
     {
       matchPackageNames: ["next", "@next/**"],
       sourceUrl: "https://github.com/vercel/next.js",
