@@ -7,14 +7,27 @@
     ":automergeDigest",
     ":automergeLinters",
     ":automergeTesters",
-    "group:nextjsMonorepo",
   ],
   pinDigest: { automerge: true },
   packageRules: [
+    // Renovate can't parse Next's repository URL; remove once renovatebot/renovate#49137 ships.
+    {
+      matchPackageNames: ["next", "@next/**"],
+      sourceUrl: "https://github.com/vercel/next.js",
+    },
     // OpenTelemetry runs months ahead of @vercel/otel's peers, so a closed group PR stays closed
     // (its versionless title makes "auto" recreate it). @vercel/otel's own PR is the signal to
     // reopen it from the Dependency Dashboard.
-    { matchPackageNames: ["@opentelemetry/**"], recreateWhen: "never" },
-    { matchPackageNames: ["bun", "oven/bun", "@types/bun"], groupName: "bun" },
+    {
+      matchSourceUrls: ["https://github.com/open-telemetry/opentelemetry-js"],
+      recreateWhen: "never",
+    },
+    { matchSourceUrls: ["https://github.com/oven-sh/bun"], groupName: "bun" },
+    // Its source is DefinitelyTyped, shared by every @types package.
+    { matchPackageNames: ["@types/bun"], groupName: "bun" },
+    {
+      matchSourceUrls: ["https://github.com/electric-sql/pglite"],
+      groupName: "pglite monorepo",
+    },
   ],
 }
