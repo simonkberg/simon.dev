@@ -14,14 +14,14 @@ import type { Client, Row, Value } from "@/lib/postgres";
 
 export const emptyResult: QueryResult = { rows: [], rowsAffected: 0 };
 
-let postgres: PGlite | undefined;
+// Started on import, since a busy CI runner can take longer than a hook's 5 seconds.
+const postgres = await PGlite.create();
 let stopListening: (() => Promise<void>)[] = [];
 
 /** An empty Postgres running in this process. One serves a whole test file, since each takes a second to start. */
 export async function resetPostgres(
   setup: readonly string[] = [],
 ): Promise<PGlite> {
-  postgres ??= await PGlite.create();
   await Promise.all(stopListening.map((stop) => stop()));
   stopListening = [];
   await postgres.exec(
@@ -118,7 +118,7 @@ export function mockDatabase(): {
     query,
     batch: vi.fn(queryBatch(query)) as typeof batch,
     listen: vi.fn<typeof listen>(async (...args) =>
-      listenOn(postgres!, ...args),
+      listenOn(postgres, ...args),
     ),
   };
 }
