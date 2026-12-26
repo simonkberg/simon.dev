@@ -40,7 +40,7 @@ CI runs `.github/scripts/peers.ts`, as Bun installs a peer that is out of range 
 - **Singletons:** `instrumentation.ts` and each route handler are separate module graphs. Share process-wide state through `getGlobal` (`app/lib/global.ts`), not a module-level `let`.
 - **Replicas:** several run at once. Work that must happen once takes a lock row in `locks`, or claims a unique key in the work's own transaction, as migrations do. Cross-replica state lives in Postgres; tell the others of a change through a `channel` rather than have them poll.
 - **Logging** goes through `log` (`app/lib/log.ts`).
-- **Clock reads:** a client component that reads the clock needs a `<Suspense>` above it for prerendering (see `RelativeTime`).
+- **Clock reads:** a client component that reads the clock needs a `<Suspense>` above it for prerendering (see `RelativeTime`). On a page that regenerates, also chain its data on `io()`, as `/simon-bot` does: the compiled server lacks Next's clock guard (it logs `Failed to install` at startup), so the time freezes into the HTML, with no error in the build or at runtime.
 - **Preferences:** variant and theme are cookies applied by a `<head>` script. Never read them with `cookies()` in the layout: every page would lose its static shell.
 - **simon-bot privacy:** `/simon-bot` and listening commentary may show only the `self`, `style` and `interests` memory notes; `context` and `people/*` stay private.
 - **Listening data** reads the scrobble mirror (`app/lib/scrobbles.ts`), never Last.fm, except for sync and album covers. Stockholm calendar rules live in `app/lib/dates.ts`, and in SQL in `app/lib/listeningQuery.ts`: change both.
