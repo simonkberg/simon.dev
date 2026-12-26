@@ -47,10 +47,9 @@ jobs:
           psql "$server" -v ON_ERROR_STOP=1 \
             -c "DROP DATABASE IF EXISTS seed_next WITH (FORCE)" \
             -c "CREATE DATABASE seed_next TEMPLATE template0 LOCALE 'C.UTF-8'"
-          psql "$next" -v ON_ERROR_STOP=1 -q -o /dev/null -f seed.sql
-          # simon-bot's other notes are private.
-          psql "$next" -v ON_ERROR_STOP=1 \
-            -c "DELETE FROM memories WHERE category NOT IN ('self', 'style', 'interests')"
+          # simon-bot's other notes are private, so they go in the transaction that loads them.
+          psql "$next" -v ON_ERROR_STOP=1 -q -1 -o /dev/null -f seed.sql \
+            -c "DELETE FROM public.memories WHERE category NOT IN ('self', 'style', 'interests')"
 
           # seed takes no connections, since Postgres won't copy a database that has one.
           psql "$server" -v ON_ERROR_STOP=1 <<'SQL'
