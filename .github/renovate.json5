@@ -7,10 +7,14 @@
     ":automergeDigest",
     ":automergeLinters",
     ":automergeTesters",
-    "group:nextjsMonorepo",
   ],
   pinDigest: { automerge: true },
   packageRules: [
+    // Next publishes "vercel/next.js" as its repository, which Renovate can't read as a URL.
+    {
+      matchPackageNames: ["next", "@next/**"],
+      sourceUrl: "https://github.com/vercel/next.js",
+    },
     // OpenTelemetry runs months ahead of @vercel/otel's peers, so a closed group PR stays closed
     // (its versionless title makes "auto" recreate it). @vercel/otel's own PR is the signal to
     // reopen it from the Dependency Dashboard.
