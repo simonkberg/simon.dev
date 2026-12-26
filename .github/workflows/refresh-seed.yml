@@ -38,8 +38,9 @@ jobs:
           # seed takes no connections, since Postgres won't copy a database that has one.
           psql "$server" -v ON_ERROR_STOP=1 \
             -c "ALTER DATABASE seed_next ALLOW_CONNECTIONS false" \
-            -c "DROP DATABASE seed" \
+            -c "DROP DATABASE IF EXISTS seed" \
             -c "ALTER DATABASE seed_next RENAME TO seed"
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          PGSSLMODE: require
           RAILWAY_API_TOKEN: ${{ secrets.RAILWAY_API_TOKEN }}
