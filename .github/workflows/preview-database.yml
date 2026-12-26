@@ -19,8 +19,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
-      # A reopened PR's database may have survived. seed takes no connections, since
-      # Postgres won't copy a database that has one.
+      # A reopened PR's database may have survived.
       - run: |
           psql "${DATABASE_URL/\{environment\}/postgres}" -v ON_ERROR_STOP=1 -v name="$DATABASE" <<'SQL'
           SELECT format('CREATE DATABASE %I TEMPLATE seed', :'name')
