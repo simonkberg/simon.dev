@@ -26,7 +26,7 @@ CI runs `.github/scripts/peers.ts`, as Bun installs a peer that is out of range 
 
 - The Dockerfile compiles the standalone server to machine code (`bun compile`). Anything the server imports by a computed path has to be an entry point there, or it runs from disk under the interpreter.
 - Railway service config is `.railway/railway.ts`, planned on PRs and applied on merge (`.github/workflows/railway-config.yml`). Variables are `managed`: add a new env var there or apply deletes it. Don't set `builder`.
-- `testing` never runs; PR previews copy it, each with its own database (`simondev-pr-<N>`, a copy of `seed`, refreshed weekly from production, on the server in the `previews` environment) and a `bundle-analyzer` service.
+- `testing` never runs; PR previews copy it, each with its own database (`simondev-pr-<N>`, a copy of `seed`, refreshed weekly from production without its private rows, on the server in the `previews` environment) and a `bundle-analyzer` service.
 - Env vars are validated by Zod in `app/lib/env/`, one module per consumer, so a cached function's key holds only the variables its imports read. A new one also needs an `ARG` in the `Dockerfile` and an entry in `ci.yml`'s build `env`, since builds need every variable. `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY` is a pinned Docker build arg.
 - `browserslist` is Baseline widely available; write no fallbacks for older browsers. Next silently falls back to its defaults on a bad query, so check the built CSS after changing it.
 

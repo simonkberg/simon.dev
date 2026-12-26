@@ -30,6 +30,7 @@ jobs:
           # Railway names a PR's environment simon.dev-pr-<N>; app/lib/environmentDatabase.ts drops the dot.
           DATABASE: simondev-pr-${{ github.event.number }}
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          PGSSLMODE: require
 
   delete:
     name: Drop the databases of closed PRs
@@ -53,4 +54,5 @@ jobs:
           exit $failed
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          PGSSLMODE: require
           GH_TOKEN: ${{ github.token }}

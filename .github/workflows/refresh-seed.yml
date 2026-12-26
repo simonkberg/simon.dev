@@ -16,14 +16,30 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      # Built beside seed and swapped in at the end, so a failed run leaves the old one in place.
-      - shell: bash
+      - id: production
         run: |
-          production=$(curl -fsS https://backboard.railway.com/graphql/v2 \
+          url=$(curl -fsS https://backboard.railway.com/graphql/v2 \
             -H "Authorization: Bearer $RAILWAY_API_TOKEN" -H "Content-Type: application/json" \
             -d '{"query":"{ variables(projectId: \"8690fc81-5c07-4648-b2b8-5661eb0ffec1\", environmentId: \"752a2397-65dc-4136-94d4-8db7b6eb0947\", serviceId: \"ef8993ce-cfd2-4811-8cd1-005564b52ee4\") }"}' |
             jq -er .data.variables.DATABASE_PUBLIC_URL)
-          echo "::add-mask::$production"
+          echo "::add-mask::$url"
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+        env:
+          RAILWAY_API_TOKEN: ${{ secrets.RAILWAY_API_TOKEN }}
+
+      # An image, since pg_dump can't be older than the server. Visitors' IP addresses stay in production.
+      - uses: docker://postgres:18@sha256:5bf055c7e002b432aea71501b03b09c53097f68e4456a87529efb48637fae579
+        with:
+          entrypoint: pg_dump
+          args: >-
+            --file=seed.sql
+            --exclude-table-data=chat_posts
+            --exclude-table-data=banned_networks
+            --exclude-table-data=rate_limits
+            ${{ steps.production.outputs.url }}?sslmode=require
+
+      # Built beside seed and swapped in at the end, so a failed run leaves the old one in place.
+      - run: |
           server="${DATABASE_URL/\{environment\}/postgres}"
           next="${DATABASE_URL/\{environment\}/seed_next}"
 
@@ -31,16 +47,22 @@ jobs:
           psql "$server" -v ON_ERROR_STOP=1 \
             -c "DROP DATABASE IF EXISTS seed_next WITH (FORCE)" \
             -c "CREATE DATABASE seed_next TEMPLATE template0 LOCALE 'C.UTF-8'"
-          # In Docker, since pg_dump can't be older than the server.
-          docker run --rm postgres:18 pg_dump "$production?sslmode=require" |
-            psql "$next" -v ON_ERROR_STOP=1 -q -o /dev/null
+          psql "$next" -v ON_ERROR_STOP=1 -q -o /dev/null -f seed.sql
+          # simon-bot's other notes are private.
+          psql "$next" -v ON_ERROR_STOP=1 \
+            -c "DELETE FROM memories WHERE category NOT IN ('self', 'style', 'interests')"
 
           # seed takes no connections, since Postgres won't copy a database that has one.
-          psql "$server" -v ON_ERROR_STOP=1 \
-            -c "ALTER DATABASE seed_next ALLOW_CONNECTIONS false" \
-            -c "DROP DATABASE IF EXISTS seed" \
-            -c "ALTER DATABASE seed_next RENAME TO seed"
+          psql "$server" -v ON_ERROR_STOP=1 <<'SQL'
+          DROP DATABASE IF EXISTS seed_old;
+          BEGIN;
+          ALTER DATABASE seed_next ALLOW_CONNECTIONS false;
+          SELECT 'ALTER DATABASE seed RENAME TO seed_old'
+          WHERE EXISTS (SELECT FROM pg_database WHERE datname = 'seed') \gexec
+          ALTER DATABASE seed_next RENAME TO seed;
+          COMMIT;
+          DROP DATABASE IF EXISTS seed_old;
+          SQL
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
           PGSSLMODE: require
-          RAILWAY_API_TOKEN: ${{ secrets.RAILWAY_API_TOKEN }}
