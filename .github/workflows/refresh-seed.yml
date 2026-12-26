@@ -27,16 +27,11 @@ jobs:
         env:
           RAILWAY_API_TOKEN: ${{ secrets.RAILWAY_API_TOKEN }}
 
-      # An image, since pg_dump can't be older than the server. Visitors' IP addresses stay in production.
+      # An image, since pg_dump can't be older than the server.
       - uses: docker://postgres:18@sha256:5bf055c7e002b432aea71501b03b09c53097f68e4456a87529efb48637fae579
         with:
           entrypoint: pg_dump
-          args: >-
-            --file=seed.sql
-            --exclude-table-data=chat_posts
-            --exclude-table-data=banned_networks
-            --exclude-table-data=rate_limits
-            ${{ steps.production.outputs.url }}?sslmode=require
+          args: --file=seed.sql ${{ steps.production.outputs.url }}?sslmode=require
 
       # Built beside seed and swapped in at the end, so a failed run leaves the old one in place.
       - run: |
@@ -47,9 +42,7 @@ jobs:
           psql "$server" -v ON_ERROR_STOP=1 \
             -c "DROP DATABASE IF EXISTS seed_next WITH (FORCE)" \
             -c "CREATE DATABASE seed_next TEMPLATE template0 LOCALE 'C.UTF-8'"
-          # simon-bot's other notes are private, so they go in the transaction that loads them.
-          psql "$next" -v ON_ERROR_STOP=1 -q -1 -o /dev/null -f seed.sql \
-            -c "DELETE FROM public.memories WHERE category NOT IN ('self', 'style', 'interests')"
+          psql "$next" -v ON_ERROR_STOP=1 -q -o /dev/null -f seed.sql
 
           # seed takes no connections, since Postgres won't copy a database that has one.
           psql "$server" -v ON_ERROR_STOP=1 <<'SQL'
