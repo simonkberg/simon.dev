@@ -19,13 +19,16 @@ export class Player {
   readonly #host: HTMLElement;
   readonly #canvas = document.createElement("canvas");
   readonly #cleanup = new AbortController();
-  readonly #resizes = new ResizeObserver(() => this.#resize());
+  readonly #resizes = new ResizeObserver(() => {
+    this.#resized = true;
+  });
   readonly #scrolls = new IntersectionObserver((entries) => {
     this.#visible = entries.at(-1)?.isIntersecting ?? false;
   });
   readonly #motion = matchMedia("(prefers-reduced-motion: reduce)");
   #chapter: Chapter;
-  #renderer: Renderer | undefined;
+  /** The next frame resizes and draws in one go, as a new size empties the canvas. */
+  #resized = true;
   #visible = false;
   #clock = 0;
   #started = 0;
@@ -52,13 +55,17 @@ export class Player {
     if (signal.aborted) return;
     const renderer = new Renderer(this.#canvas, fontFamily);
     signal.addEventListener("abort", () => renderer.dispose());
-    this.#renderer = renderer;
     this.#lettering = createLettering(fontFamily);
-    this.#resize();
     this.#resizes.observe(this.#host);
     this.#resizes.observe(document.body);
     this.#scrolls.observe(this.#host);
-    window.addEventListener("resize", () => this.#resize(), { signal });
+    window.addEventListener(
+      "resize",
+      () => {
+        this.#resized = true;
+      },
+      { signal },
+    );
     window.addEventListener(
       "pointermove",
       ({ pointerType, clientX, clientY }) => {
@@ -82,7 +89,9 @@ export class Player {
       const seconds = Math.min(LONGEST_FRAME, Math.max(0, now - last) / 1000);
       last = now;
       try {
-        if (this.#visible) this.#draw(seconds);
+        const resized = this.#resized;
+        if (resized) this.#resize();
+        if (this.#visible || resized) this.#draw(renderer, seconds);
         this.#frame = requestAnimationFrame(tick);
       } catch (error) {
         reject(error as Error);
@@ -117,6 +126,7 @@ export class Player {
 
   /** The canvas goes past the host as far as the light does, but never makes the page scroll. */
   #resize() {
+    this.#resized = false;
     const { clientWidth: width, clientHeight: height } = this.#host;
     if (!this.#lettering || width === 0 || height === 0) return;
     const { left, right, bottom } = this.#host.getBoundingClientRect();
@@ -134,8 +144,8 @@ export class Player {
       devicePixelRatio,
       Math.sqrt(MAX_PIXELS / (width * height)),
     );
-    const pixelWidth = Math.round(fullWidth * ratio);
-    const pixelHeight = Math.round(fullHeight * ratio);
+    this.#canvas.width = Math.round(fullWidth * ratio);
+    this.#canvas.height = Math.round(fullHeight * ratio);
     Object.assign(this.#canvas.style, {
       left: `${-before}px`,
       top: `${-reach}px`,
@@ -148,19 +158,12 @@ export class Player {
       reach: reach * ratio,
     };
     this.#grid = new Grid(width / height, this.#lettering);
-    const { width: oldWidth, height: oldHeight } = this.#canvas;
-    if (pixelWidth === oldWidth && pixelHeight === oldHeight) return;
-    this.#canvas.width = pixelWidth;
-    this.#canvas.height = pixelHeight;
-    // A new size empties the canvas, and out of sight no frame would fill it again.
-    if (this.#canvas.parentNode) this.#draw(0);
   }
 
-  #draw(seconds: number) {
-    const renderer = this.#renderer;
+  #draw(renderer: Renderer, seconds: number) {
     const grid = this.#grid;
     const placement = this.#placement;
-    if (!renderer || !grid || !placement) return;
+    if (!grid || !placement) return;
     this.#clock += seconds;
     const clock = this.#clock;
     const time = clock - this.#started;

@@ -30,6 +30,7 @@ const audio = {
   close: vi.fn(),
 };
 
+const players: Player[] = [];
 let frames: FrameRequestCallback[] = [];
 let now = 0;
 let resized = () => {};
@@ -55,10 +56,16 @@ const size = (host: HTMLElement, clientWidth: number, clientHeight: number) =>
     clientHeight: { value: clientHeight, configurable: true },
   });
 
+function create(host: HTMLElement, first: Chapter) {
+  const player = new Player(host, first);
+  players.push(player);
+  return player;
+}
+
 async function start(first = chapter("first")) {
   const host = document.createElement("div");
   size(host, 1000, 600);
-  const player = new Player(host, first);
+  const player = create(host, first);
   const playing = player.play("VT323");
   await Promise.resolve();
   await new Promise((resolve) => setTimeout(resolve));
@@ -113,6 +120,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  for (const player of players.splice(0)) player.dispose();
   Reflect.deleteProperty(document, "fonts");
   Reflect.deleteProperty(document.documentElement, "clientWidth");
   Reflect.deleteProperty(document.documentElement, "clientHeight");
@@ -171,17 +179,21 @@ describe("Player", () => {
     expect(lastTime(first)).toBeCloseTo(0.1);
   });
 
-  test("draws again when a new size empties the canvas, even out of sight", async () => {
-    const { host, first } = await start();
-    nextFrame();
-    scrolled(false);
-    window.dispatchEvent(new Event("resize"));
-    expect(renderer.render).toHaveBeenCalledTimes(1);
-    size(host, 800, 500);
-    window.dispatchEvent(new Event("resize"));
-    expect(renderer.render).toHaveBeenCalledTimes(2);
-    expect(lastTime(first)).toBeCloseTo(0.05);
-  });
+  test.each([
+    ["its place", () => resized()],
+    ["the window", () => window.dispatchEvent(new Event("resize"))],
+  ])(
+    "draws once more when %s changes size, even out of sight",
+    async (_, resize) => {
+      await start();
+      nextFrame();
+      scrolled(false);
+      resize();
+      nextFrame();
+      nextFrame();
+      expect(renderer.render).toHaveBeenCalledTimes(2);
+    },
+  );
 
   test("lights up the page around it, but never makes it scroll", async () => {
     const { host } = await start();
@@ -210,7 +222,7 @@ describe("Player", () => {
   test("waits to draw until it has a size", async () => {
     const host = document.createElement("div");
     size(host, 0, 0);
-    void new Player(host, chapter("first")).play("VT323");
+    void create(host, chapter("first")).play("VT323");
     await new Promise((resolve) => setTimeout(resolve));
     scrolled(true);
     nextFrame();
@@ -271,7 +283,7 @@ describe("Player", () => {
   });
 
   test("doesn't start once disposed", async () => {
-    const player = new Player(document.createElement("div"), chapter("first"));
+    const player = create(document.createElement("div"), chapter("first"));
     const playing = player.play("VT323");
     player.dispose();
     await playing;
