@@ -2,7 +2,7 @@ export const CHARACTERS = [
   ...new Set(
     " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~" +
       "åäöÅÄÖéèúüøæÆØíóáñçêïëôö·«°¿¡’…" +
-      "─│┌┐└┘═║╔╗╚╝░▒▓█▀▄▌▐▖▗▘▝",
+      "─│┌┐└┘═║╔╗╚╝░▒▓█▀▄▌▐",
   ),
 ];
 const indexes = new Map(
