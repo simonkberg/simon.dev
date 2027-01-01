@@ -33,7 +33,7 @@ export const favoritesChapter: Chapter = {
     const titleX = grid.align(titleWidth, { x, width });
     grid.lettering(titleX, y, TITLE, COLOR.orange);
     const top = y + 5;
-    // A line to each month on a vertical page, grouped by quarter, and two on a horizontal one.
+    // One line each would leave a hole below the list on a horizontal page.
     const lineOf = (month: number) =>
       grid.vertical ? month + Math.floor(month / 3) : month * 2;
     const height = lineOf(MONTHS.length - 1) + 3;
