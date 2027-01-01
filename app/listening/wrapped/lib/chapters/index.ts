@@ -4,7 +4,7 @@ import { artistsChapter } from "./artists";
 import { boot } from "./boot";
 import { crash } from "./crash";
 import { decemberChapter } from "./december";
-import { favouritesChapter } from "./favourites";
+import { favoritesChapter } from "./favorites";
 import { genresChapter } from "./genres";
 import { silence } from "./silence";
 import { songsChapter } from "./songs";
@@ -16,7 +16,7 @@ export const chapters: Chapter[] = [
   year,
   silence,
   artistsChapter,
-  favouritesChapter,
+  favoritesChapter,
   songsChapter,
   albumsChapter,
   genresChapter,

@@ -86,7 +86,7 @@ describe("drawAtlas", () => {
         [20, 36, 4, 28],
       ],
     ],
-  ])("joins %s to its neighbours", (character, rects) => {
+  ])("joins %s to its neighbors", (character, rects) => {
     expect(atlasRects(character)).toEqual(rects);
   });
 
@@ -118,6 +118,6 @@ test("an unknown character is a question mark", () => {
   expect(CHARACTERS[glyphIndex("猫")]).toBe("?");
 });
 
-test("a colour has its channels from 0 to 1", () => {
+test("a color has its channels from 0 to 1", () => {
   expect(rgb(COLOR.yellow)).toEqual([1, 228 / 255, 92 / 255]);
 });

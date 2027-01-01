@@ -21,7 +21,7 @@ const FORMATS = {
 } satisfies Record<string, Format>;
 
 /**
- * The character screen. Chapters draw on a page of one of two formats, centred
+ * The character screen. Chapters draw on a page of one of two formats, centered
  * in however many cells it takes to fill the window.
  */
 export class Grid {

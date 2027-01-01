@@ -1,5 +1,5 @@
 // The cat, as a small image, two by four pixels to a character cell, that shaders.ts turns
-// into characters: colour picks the palette entry and alpha, the brightness, picks the glyph.
+// into characters: color picks the palette entry and alpha, the brightness, picks the glyph.
 export const CAT = `
 uniform float time;
 uniform vec2 resolution;

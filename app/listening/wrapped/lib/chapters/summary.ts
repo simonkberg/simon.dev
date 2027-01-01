@@ -62,6 +62,6 @@ export const summary: Chapter = {
         });
       });
     });
-    grid.status("1 January to 31 December 2026");
+    grid.status("January 1 to December 31, 2026");
   },
 };

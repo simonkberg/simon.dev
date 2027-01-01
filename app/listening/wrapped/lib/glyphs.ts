@@ -12,7 +12,7 @@ const MISSING = indexes.get("?") ?? 0;
 export const glyphIndex = (character: string) =>
   indexes.get(character) ?? MISSING;
 
-/** EGA's sixteen colours, nudged towards a warm phosphor. A colour's index is its DOS attribute. */
+/** EGA's sixteen colors, nudged toward a warm phosphor. A color's index is its DOS attribute. */
 const PALETTE = [
   "#05060a",
   "#1b2bd0",
@@ -41,7 +41,7 @@ export const COLOR = {
   purple: 5,
   orange: 6,
   silver: 7,
-  grey: 8,
+  gray: 8,
   lightBlue: 9,
   lime: 10,
   cyan: 11,
@@ -94,7 +94,7 @@ const GAP_X = 3 / 16;
 const GAP_Y = 3 / 32;
 
 function lineRects(sides: string, offset: -1 | 1): Rect[] {
-  // The outer line of a doubled corner runs past the centre, the inner one stops short of it.
+  // The outer line of a doubled corner runs past the center, the inner one stops short of it.
   const x = 0.5 + offset * GAP_X * (sides.includes("r") ? 1 : -1);
   const y = 0.5 + offset * GAP_Y * (sides.includes("d") ? 1 : -1);
   const horizontal = y - THICK_Y / 2;

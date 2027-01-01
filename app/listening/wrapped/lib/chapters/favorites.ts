@@ -1,4 +1,4 @@
-import { favourites, MONTHS } from "../data";
+import { favorites, MONTHS } from "../data";
 import { COLOR } from "../glyphs";
 import type { Chapter } from "../Stage";
 import { truncate } from "../text";
@@ -7,17 +7,17 @@ import { rowStyle } from "./list";
 const REVEAL = 6;
 const NAME_WIDTH = 24;
 
-const names = favourites.map(({ name }) => name);
-const most = Math.max(...favourites.map(({ plays }) => plays));
+const names = favorites.map(({ name }) => name);
+const most = Math.max(...favorites.map(({ plays }) => plays));
 const back = names.find((name, month) => names.indexOf(name) !== month) ?? "";
 
 const TITLE = "MONTHS";
-const OPENING = `The artist you played the most, month by month. You changed your mind a lot: ${new Set(names).size} favourites in twelve months.`;
+const OPENING = `The artist you played the most, month by month. You changed your mind a lot: ${new Set(names).size} favorites in twelve months.`;
 const TWIST = `Only ${back} came back for a second month. That is how you win a year.`;
 
-export const favouritesChapter: Chapter = {
-  id: "favourites",
-  caption: `${OPENING} ${favourites
+export const favoritesChapter: Chapter = {
+  id: "favorites",
+  caption: `${OPENING} ${favorites
     .map(
       ({ name, plays }, month) => `${MONTHS[month]?.name}: ${name}, ${plays}.`,
     )
@@ -34,8 +34,8 @@ export const favouritesChapter: Chapter = {
     grid.lettering(titleX, y, TITLE, COLOR.orange);
     const top = y + 5;
     const height = MONTHS.length + 5;
-    grid.box({ x, y: top, width, height }, { title: "FAVOURITES.DB" });
-    favourites.forEach(({ name, plays }, month) => {
+    grid.box({ x, y: top, width, height }, { title: "FAVORITES.DB" });
+    favorites.forEach(({ name, plays }, month) => {
       const start = 0.3 + month * 0.15;
       const reveal = stage.progress(start, 0.7);
       stage.noteAt(start, plays / most);

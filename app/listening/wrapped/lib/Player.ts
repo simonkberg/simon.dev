@@ -26,6 +26,7 @@ export class Player {
     this.#visible = entries.at(-1)?.isIntersecting ?? false;
   });
   readonly #motion = matchMedia("(prefers-reduced-motion: reduce)");
+  readonly #onAudible: (audible: boolean) => void;
   #chapter: Chapter;
   /** The next frame resizes and draws in one go, as a new size empties the canvas. */
   #resized = true;
@@ -41,8 +42,13 @@ export class Player {
   #audio: AudioContext | undefined;
   #frame = 0;
 
-  constructor(host: HTMLElement, chapter: Chapter) {
+  constructor(
+    host: HTMLElement,
+    chapter: Chapter,
+    onAudible: (audible: boolean) => void,
+  ) {
     this.#host = host;
+    this.#onAudible = onAudible;
     this.#chapter = chapter;
     this.#canvas.ariaHidden = "true";
   }
@@ -55,7 +61,8 @@ export class Player {
       if (this.#audio?.state === "suspended") void this.#audio.resume();
     };
     window.addEventListener("click", unlock, { signal });
-    window.addEventListener("keydown", unlock, { signal });
+    // Not on keydown: a space on the sound button would unlock it, and then switch it off.
+    window.addEventListener("keyup", unlock, { signal });
     // Without the font the show still works, in the browser's own monospace.
     await Promise.allSettled([document.fonts.load(`16px ${fontFamily}`)]);
     if (signal.aborted) return;
@@ -117,8 +124,13 @@ export class Player {
 
   setSound(on: boolean) {
     void this.#audio?.close();
-    this.#audio = on ? new AudioContext() : undefined;
-    if (on) this.#play({ frequency: 880, seconds: 0.06, volume: 0.02 });
+    this.#audio = undefined;
+    if (!on) return;
+    const audio = new AudioContext();
+    audio.onstatechange = () => {
+      if (audio === this.#audio) this.#onAudible(audio.state === "running");
+    };
+    this.#audio = audio;
   }
 
   dispose() {
@@ -126,7 +138,7 @@ export class Player {
     this.#cleanup.abort();
     this.#resizes.disconnect();
     this.#scrolls.disconnect();
-    void this.#audio?.close();
+    this.setSound(false);
     this.#canvas.remove();
   }
 

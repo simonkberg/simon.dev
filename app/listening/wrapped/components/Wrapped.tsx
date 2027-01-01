@@ -17,13 +17,15 @@ import { Player } from "../lib/Player";
 interface State {
   picture: "drawn" | "unavailable";
   chapter: number;
-  sound: boolean;
+  /** Waiting for the browser, which allows sound from the first click or key press. */
+  sound: "off" | "waiting" | "playing";
 }
 
 type Action =
   | { type: "nextPressed" }
   | { type: "backPressed" }
-  | { type: "soundToggled" }
+  | { type: "soundPressed" }
+  | { type: "soundChanged"; audible: boolean }
   | { type: "pictureFailed" };
 
 function reducer(state: State, action: Action): State {
@@ -32,8 +34,11 @@ function reducer(state: State, action: Action): State {
       return { ...state, chapter: (state.chapter + 1) % chapters.length };
     case "backPressed":
       return { ...state, chapter: Math.max(0, state.chapter - 1) };
-    case "soundToggled":
-      return { ...state, sound: !state.sound };
+    case "soundPressed":
+      return { ...state, sound: state.sound === "playing" ? "off" : "waiting" };
+    case "soundChanged":
+      if (state.sound === "off") return state;
+      return { ...state, sound: action.audible ? "playing" : "waiting" };
     case "pictureFailed":
       return { ...state, picture: "unavailable" };
   }
@@ -48,7 +53,7 @@ export const Wrapped = () => {
   const [state, dispatch] = useReducer(reducer, {
     picture: "drawn",
     chapter: 0,
-    sound: true,
+    sound: "waiting",
   });
   const screen = useRef<HTMLDivElement>(null);
   const player = useRef<Player>(null);
@@ -57,7 +62,9 @@ export const Wrapped = () => {
 
   const createPlayer = useEffectEvent((host: HTMLElement) => {
     if (!chapter) return undefined;
-    const created = new Player(host, chapter);
+    const created = new Player(host, chapter, (audible) =>
+      dispatch({ type: "soundChanged", audible }),
+    );
     created.play(vt323.style.fontFamily).catch((error: unknown) => {
       reportError(error);
       dispatch({ type: "pictureFailed" });
@@ -83,9 +90,10 @@ export const Wrapped = () => {
     if (chapter) player.current?.show(chapter);
   }, [chapter]);
 
+  const wantsSound = state.sound !== "off";
   useEffect(() => {
-    player.current?.setSound(state.sound);
-  }, [state.sound]);
+    player.current?.setSound(wantsSound);
+  }, [wantsSound]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -133,9 +141,9 @@ export const Wrapped = () => {
           <button
             type="button"
             className="link"
-            aria-pressed={state.sound}
+            aria-pressed={state.sound === "playing"}
             onKeyDown={ignoreRepeat}
-            onClick={() => dispatch({ type: "soundToggled" })}
+            onClick={() => dispatch({ type: "soundPressed" })}
           >
             Sound
           </button>

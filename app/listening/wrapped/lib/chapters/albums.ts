@@ -8,7 +8,7 @@ const WINNER_AT = 2.4;
 const [winner] = albums;
 const OPENING = `${winner?.title} by ${winner?.artist} is your album of the year.`;
 const RACE =
-  "It was close. Champion Trees led for most of the year, and were only passed on 18 December.";
+  "It was close. Champion Trees led for most of the year, and were only passed on December 18.";
 
 export const albumsChapter: Chapter = {
   id: "albums",

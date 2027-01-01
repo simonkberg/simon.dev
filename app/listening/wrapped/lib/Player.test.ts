@@ -25,6 +25,7 @@ const oscillator = {
 const audio = {
   currentTime: 0,
   state: "running",
+  onstatechange: () => {},
   destination: {},
   createOscillator: () => oscillator,
   createGain: () => ({
@@ -35,6 +36,7 @@ const audio = {
   close: vi.fn(),
 };
 
+const onAudible = vi.fn<(audible: boolean) => void>();
 const players: Player[] = [];
 let frames: FrameRequestCallback[] = [];
 let now = 0;
@@ -62,7 +64,7 @@ const size = (host: HTMLElement, clientWidth: number, clientHeight: number) =>
   });
 
 function create(host: HTMLElement, first: Chapter) {
-  const player = new Player(host, first);
+  const player = new Player(host, first, onAudible);
   players.push(player);
   return player;
 }
@@ -270,7 +272,7 @@ describe("Player", () => {
     player.setSound(true);
     player.show(chapter("second"));
     nextFrame();
-    expect(oscillator.start).toHaveBeenCalledTimes(2);
+    expect(oscillator.start).toHaveBeenCalledTimes(1);
     player.setSound(false);
     expect(audio.close).toHaveBeenCalledTimes(1);
   });
@@ -279,17 +281,29 @@ describe("Player", () => {
     const { player } = await start();
     audio.state = "suspended";
     player.setSound(true);
-    oscillator.start.mockClear();
     nextFrame();
     expect(oscillator.start).not.toHaveBeenCalled();
     window.dispatchEvent(new Event("click"));
     expect(audio.resume).toHaveBeenCalledTimes(1);
     audio.state = "running";
-    window.dispatchEvent(new Event("keydown"));
+    window.dispatchEvent(new Event("keyup"));
     expect(audio.resume).toHaveBeenCalledTimes(1);
     player.show(chapter("second"));
     nextFrame();
     expect(oscillator.start).toHaveBeenCalledTimes(1);
+  });
+
+  test("tells when it can be heard, and nothing once it is off", async () => {
+    const { player } = await start();
+    player.setSound(true);
+    audio.onstatechange();
+    expect(onAudible).toHaveBeenLastCalledWith(true);
+    audio.state = "suspended";
+    audio.onstatechange();
+    expect(onAudible).toHaveBeenLastCalledWith(false);
+    player.setSound(false);
+    audio.onstatechange();
+    expect(onAudible).toHaveBeenCalledTimes(2);
   });
 
   test("stops and cleans up when disposed", async () => {

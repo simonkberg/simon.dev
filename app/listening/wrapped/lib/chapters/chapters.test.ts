@@ -76,8 +76,8 @@ describe.each(formats)("in the %s format", (_name, createGrid) => {
     },
   );
 
-  test("the favourites go month by month", () => {
-    const screen = screenOf("favourites", END, createGrid()).join("\n");
+  test("the favorites go month by month", () => {
+    const screen = screenOf("favorites", END, createGrid()).join("\n");
     expect(screen).toMatch(/Jan Blonde Redhead[^]*Aug Smog[^]*Dec Pinegrove/);
   });
 });

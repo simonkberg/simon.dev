@@ -1,4 +1,4 @@
-// A one-off export of the scrobbles table and Last.fm's artist tags, taken on 1 January 2027.
+// A one-off export of the scrobbles table and Last.fm's artist tags, taken on January 1, 2027.
 import data from "../data.json";
 
 export interface Title {
@@ -30,10 +30,10 @@ export const sum = (values: Iterable<number>) => {
 
 export const dayName = (day: number) => {
   const month = MONTHS.findLast(({ start }) => start <= day) ?? MONTHS[0];
-  return `${day - month.start + 1} ${month.name}`;
+  return `${month.name} ${day - month.start + 1}`;
 };
 
-export const { days, artists, songs, albums, favourites, december, genres } =
+export const { days, artists, songs, albums, favorites, december, genres } =
   data;
 
 export const TOTAL = sum(days);

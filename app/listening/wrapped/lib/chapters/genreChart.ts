@@ -33,7 +33,7 @@ function column(month: number, steps: number, emoOnly: boolean): Color[] {
   for (const { name, months } of stack) {
     plays += months[month] ?? 0;
     const top = Math.round((plays / total) * steps);
-    const color = emoOnly && name !== EMO ? COLOR.grey : genreColor(name);
+    const color = emoOnly && name !== EMO ? COLOR.gray : genreColor(name);
     while (colors.length < top) colors.push(color);
   }
   return colors;
@@ -56,7 +56,7 @@ export function drawGenres(
   MONTHS.forEach(({ name }, month) => {
     const left = chartX + month * columnWidth;
     const read = month < months;
-    const fg = read ? COLOR.white : COLOR.grey;
+    const fg = read ? COLOR.white : COLOR.gray;
     grid.text(left, y + height, name.charAt(0), { fg });
     if (!read) {
       grid.fill({ x: left, y, width, height }, "·", { fg });

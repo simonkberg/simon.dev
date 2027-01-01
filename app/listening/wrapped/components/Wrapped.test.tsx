@@ -29,6 +29,8 @@ beforeEach(() => {
 
 const button = (name: string) => screen.getByRole("button", { name });
 const press = (name: string) => fireEvent.click(button(name));
+const setAudible = (audible: boolean) =>
+  act(() => vi.mocked(Player).mock.lastCall?.[2](audible));
 const caption = (index: number) => chapters[index]?.caption ?? "";
 
 describe("Wrapped", () => {
@@ -89,12 +91,24 @@ describe("Wrapped", () => {
     expect(screen.getByText(caption(0))).toBeInTheDocument();
   });
 
+  test("keeps the sound wanted until the browser allows it", () => {
+    render(<Wrapped />);
+    press("Sound");
+    expect(player.setSound).not.toHaveBeenCalledWith(false);
+    expect(button("Sound")).toHaveAttribute("aria-pressed", "false");
+    setAudible(true);
+    setAudible(false);
+    expect(button("Sound")).toHaveAttribute("aria-pressed", "false");
+  });
+
   test("starts with the sound on, and turns it off and on", () => {
     render(<Wrapped />);
     expect(player.setSound).toHaveBeenLastCalledWith(true);
+    setAudible(true);
     expect(button("Sound")).toHaveAttribute("aria-pressed", "true");
     press("Sound");
     expect(player.setSound).toHaveBeenLastCalledWith(false);
+    setAudible(true);
     expect(button("Sound")).toHaveAttribute("aria-pressed", "false");
     press("Sound");
     expect(player.setSound).toHaveBeenLastCalledWith(true);
@@ -107,6 +121,7 @@ describe("Wrapped", () => {
       </Activity>
     );
     const { rerender } = render(page("visible"));
+    setAudible(true);
     press("Sound");
     rerender(page("hidden"));
     player.setSound.mockClear();
