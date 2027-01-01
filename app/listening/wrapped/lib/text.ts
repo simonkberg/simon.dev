@@ -14,6 +14,5 @@ export function wrap(text: string, width: number): string[] {
 export const truncate = (text: string, width: number) =>
   text.length > width ? `${text.slice(0, width - 1).trimEnd()}…` : text;
 
-/** How far in something starts to stand in the middle of a width. */
 export const centered = (size: number, width: number) =>
   Math.floor((width - size) / 2);
