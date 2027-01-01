@@ -2966,7 +2966,7 @@ section:has(> .wrapped) {
     filter: blur(1.75rem);
   }
 
-  /* Until the first frame is drawn. */
+  /* The font and shaders take a moment, and the page would show through. */
   &:empty::after {
     content: "";
     position: absolute;

@@ -130,7 +130,6 @@ vec2 bulge(vec2 p) {
   return p * (1. + vec2(.030, .040) * (p.yx * p.yx)) * .5 + .5;
 }
 
-/* The distance to a rounded box around the middle, negative inside it. */
 float box(vec2 p, vec2 size, float radius) {
   vec2 edge = abs(p) - size * .5 + radius;
   return length(max(edge, 0.)) + min(max(edge.x, edge.y), 0.) - radius;
@@ -145,7 +144,7 @@ vec3 picture(vec2 glass) {
   vec2 open = max(vec2(smoothstep(0., .35, power), smoothstep(.25, 1., power)), .004);
   vec2 p = (glass - .5) / open;
   float border = box(p, vec2(1.), .012);
-  float inside = smoothstep(fwidth(border), 0., border);
+  float inside = 1. - smoothstep(0., max(fwidth(border), 1e-5), border);
   p += .5;
 
   float band = floor(p.y * 28. + floor(time * 17.) * 3.);
