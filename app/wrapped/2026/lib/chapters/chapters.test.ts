@@ -18,6 +18,7 @@ function screenOf(id: string, time: number, grid: Grid, still = false) {
 }
 
 const END = 60;
+const STEP = 0.5;
 const formats = [
   ["horizontal", horizontalGrid],
   ["vertical", verticalGrid],
@@ -40,11 +41,17 @@ describe("the data", () => {
 });
 
 describe.each(formats)("in the %s format", (_name, createGrid) => {
-  test.each(chapters.map(({ id }) => id))("%s fits on the page", (id) => {
-    const screen = screenOf(id, END, createGrid());
-    expect(screen.join("").trim()).not.toBe("");
-    for (const line of screen.filter((text) => text.includes(" CAT "))) {
-      expect(line).toMatch(/╔═+ CAT ═+╗/);
+  test.each(chapters)("$id plays through with its boxes whole", (chapter) => {
+    const grid = createGrid();
+    for (let time = STEP; time <= END; time += STEP) {
+      grid.clear();
+      const frame = { clock: time, time, previous: time - STEP, still: false };
+      chapter.draw(new Stage(grid, frame));
+      const screen = readScreen(grid);
+      expect(screen.at(-1)).not.toBe("");
+      for (const line of screen.filter((text) => text.includes(" CAT "))) {
+        expect(line).toMatch(/╔═+ CAT ═+╗/);
+      }
     }
   });
 
@@ -75,7 +82,33 @@ test("the credits roll before the cat comes back", () => {
   expect(after).toContain("I left the year running.");
 });
 
+test("reduced motion shows the credits without rolling them", () => {
+  const screen = screenOf("credits", 0.5, horizontalGrid(), true).join("\n");
+  expect(screen).toContain("Starring   Smog");
+  expect(screen).toContain("GREETINGS TO Smog * Yo La Tengo");
+});
+
 test("reduced motion shows the whole night at once", () => {
   const screen = screenOf("night", 1.5, horizontalGrid(), true).join("\n");
   expect(screen).toContain("100 plays of five songs.");
+});
+
+test("the cat crashes on the album without letters", () => {
+  const before = screenOf("crash", 5.9, horizontalGrid()).join("\n");
+  expect(before).toContain("27 June, 08:03");
+  const after = screenOf("crash", 20, horizontalGrid()).join("\n");
+  expect(after).toContain("A fatal exception has occurred in module CAT.");
+});
+
+test("each play in the night sounds its song's note once", () => {
+  const night = chapters.find(({ id }) => id === "night");
+  const grid = horizontalGrid();
+  let notes = 0;
+  for (let time = 0.1; time < 30; time += 0.1) {
+    const frame = { clock: time, time, previous: time - 0.1, still: false };
+    const stage = new Stage(grid, frame);
+    night?.draw(stage);
+    notes += stage.sounds.filter(({ seconds }) => seconds === 0.1).length;
+  }
+  expect(notes).toBe(100);
 });

@@ -1,0 +1,223 @@
+import { afterEach, beforeEach, describe, expect, test, vi } from "bun:test";
+
+import { Player } from "./Player";
+import { Renderer } from "./Renderer";
+import type { Chapter } from "./Stage";
+
+vi.mock(import("./Renderer"), () => ({ Renderer: vi.fn() as never }));
+vi.mock(import("./glyphs"), async (original) => ({
+  ...(await original()),
+  createLettering: () => () => [[true], [true]],
+}));
+
+const renderer = {
+  render: vi.fn<Renderer["render"]>(),
+  dispose: vi.fn<Renderer["dispose"]>(),
+};
+
+const oscillator = {
+  type: "",
+  frequency: { value: 0 },
+  connect: (node: unknown) => node,
+  start: vi.fn(),
+  stop: vi.fn(),
+};
+const audio = {
+  currentTime: 0,
+  destination: {},
+  createOscillator: () => oscillator,
+  createGain: () => ({ gain: { value: 0 }, connect: vi.fn() }),
+  close: vi.fn(),
+};
+
+let frames: FrameRequestCallback[] = [];
+let now = 0;
+let resized = () => {};
+const reducedMotion = { matches: false };
+
+/** Runs the next animation frame, `seconds` after the last. */
+const nextFrame = (seconds = 0.05) => {
+  now += seconds * 1000;
+  for (const frame of frames.splice(0)) frame(now);
+};
+const lastShot = () => renderer.render.mock.lastCall?.[0];
+
+const chapter = (id: string): Chapter => ({
+  id,
+  caption: id,
+  draw: vi.fn<Chapter["draw"]>((stage) => stage.beepAt(0.01, 440)),
+});
+const lastTime = ({ draw }: Chapter) => vi.mocked(draw).mock.lastCall?.[0].time;
+
+const size = (host: HTMLElement, clientWidth: number, clientHeight: number) =>
+  Object.defineProperties(host, {
+    clientWidth: { value: clientWidth, configurable: true },
+    clientHeight: { value: clientHeight, configurable: true },
+  });
+
+async function start(first = chapter("first")) {
+  const host = document.createElement("div");
+  size(host, 1000, 600);
+  const player = new Player(host, first);
+  const playing = player.play("VT323");
+  await Promise.resolve();
+  await new Promise((resolve) => setTimeout(resolve));
+  return { host, player, playing, first };
+}
+
+beforeEach(() => {
+  frames = [];
+  now = 0;
+  reducedMotion.matches = false;
+  vi.mocked(Renderer).mockImplementation(function () {
+    return renderer as never;
+  });
+  vi.spyOn(performance, "now").mockImplementation(() => now);
+  vi.stubGlobal("requestAnimationFrame", (frame: FrameRequestCallback) =>
+    frames.push(frame),
+  );
+  vi.stubGlobal("cancelAnimationFrame", () => {
+    frames = [];
+  });
+  vi.stubGlobal("matchMedia", () => reducedMotion);
+  vi.stubGlobal("AudioContext", function () {
+    return audio;
+  });
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      constructor(callback: () => void) {
+        resized = callback;
+      }
+      observe() {}
+      disconnect() {}
+    },
+  );
+  Object.defineProperty(document, "fonts", {
+    value: { load: () => Promise.reject(new Error("offline")) },
+    configurable: true,
+  });
+});
+
+afterEach(() => {
+  Reflect.deleteProperty(document, "fonts");
+});
+
+describe("Player", () => {
+  test("plays without the font, and never skips ahead after a pause", async () => {
+    const { first } = await start();
+    nextFrame();
+    expect(lastTime(first)).toBeCloseTo(0.05);
+    nextFrame(600);
+    expect(lastTime(first)).toBeCloseTo(0.15);
+  });
+
+  test("starts a new chapter from its beginning, and leaves the same one alone", async () => {
+    const { player, first } = await start();
+    nextFrame();
+    player.show(first);
+    nextFrame();
+    expect(lastTime(first)).toBeCloseTo(0.1);
+    const second = chapter("second");
+    player.show(second);
+    nextFrame();
+    expect(lastTime(second)).toBeCloseTo(0.05);
+  });
+
+  test("turns with the screen", async () => {
+    const { host } = await start();
+    nextFrame();
+    expect(lastShot()?.grid.vertical).toBe(false);
+    size(host, 400, 800);
+    resized();
+    nextFrame();
+    expect(lastShot()?.grid.vertical).toBe(true);
+    size(host, 0, 0);
+    resized();
+    nextFrame();
+    expect(lastShot()?.grid.vertical).toBe(true);
+  });
+
+  test("waits to draw until it has a size", async () => {
+    const host = document.createElement("div");
+    size(host, 0, 0);
+    void new Player(host, chapter("first")).play("VT323");
+    await new Promise((resolve) => setTimeout(resolve));
+    nextFrame();
+    expect(renderer.render).not.toHaveBeenCalled();
+  });
+
+  test("leans after the mouse, but not after a finger", async () => {
+    const { host } = await start();
+    vi.spyOn(host, "getBoundingClientRect").mockReturnValue(
+      new DOMRect(0, 0, 1000, 600),
+    );
+    const move = (pointerType: string) => {
+      host.dispatchEvent(
+        new PointerEvent("pointermove", {
+          pointerType,
+          clientX: 1000,
+          clientY: 0,
+        }),
+      );
+      for (let index = 0; index < 40; index++) nextFrame();
+      return lastShot()?.tilt[0] ?? 0;
+    };
+    expect(Math.abs(move("touch"))).toBeLessThan(0.2);
+    expect(move("mouse")).toBeGreaterThan(0.8);
+  });
+
+  test("holds the picture still for reduced motion", async () => {
+    reducedMotion.matches = true;
+    await start();
+    nextFrame();
+    const motion = lastShot()?.motion;
+    nextFrame();
+    expect(lastShot()).toMatchObject({ motion, tilt: [0, 0], power: 1 });
+  });
+
+  test("beeps only with the sound on", async () => {
+    const { player } = await start();
+    nextFrame();
+    expect(oscillator.start).not.toHaveBeenCalled();
+    player.setSound(true);
+    player.show(chapter("second"));
+    nextFrame();
+    expect(oscillator.start).toHaveBeenCalledTimes(2);
+    player.setSound(false);
+    expect(audio.close).toHaveBeenCalledTimes(1);
+  });
+
+  test("stops and cleans up when disposed", async () => {
+    const { host, player, playing } = await start();
+    player.dispose();
+    await playing;
+    expect(renderer.dispose).toHaveBeenCalled();
+    expect(host.childElementCount).toBe(0);
+    expect(frames).toEqual([]);
+  });
+
+  test("doesn't start once disposed", async () => {
+    const player = new Player(document.createElement("div"), chapter("first"));
+    const playing = player.play("VT323");
+    player.dispose();
+    await playing;
+    expect(Renderer).not.toHaveBeenCalled();
+  });
+
+  test("fails when the WebGL context is lost", async () => {
+    const { host, playing } = await start();
+    host.querySelector("canvas")?.dispatchEvent(new Event("webglcontextlost"));
+    await expect(playing).rejects.toThrow("The WebGL context was lost");
+  });
+
+  test("fails when a frame can't be drawn", async () => {
+    const { playing } = await start();
+    renderer.render.mockImplementation(() => {
+      throw new Error("broken");
+    });
+    nextFrame();
+    await expect(playing).rejects.toThrow("broken");
+    expect(frames).toEqual([]);
+  });
+});

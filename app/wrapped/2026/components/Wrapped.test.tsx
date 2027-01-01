@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, test, vi } from "bun:test";
 
 import { act, fireEvent, render, screen } from "@testing-library/react";
+import { Activity } from "react";
 
 import { chapters, FAKE_ENDING } from "../lib/chapters";
 import { Player } from "../lib/Player";
@@ -51,6 +52,20 @@ describe("Wrapped", () => {
     expect(screen.getByText(caption(1))).toBeInTheDocument();
   });
 
+  test("leaves other keys and the browser's shortcuts alone", () => {
+    render(<Wrapped />);
+    fireEvent.keyDown(window, { key: "a" });
+    fireEvent.keyDown(window, { key: "ArrowRight", altKey: true });
+    expect(screen.getByText(caption(0))).toBeInTheDocument();
+  });
+
+  test("advances on a tap anywhere on the picture", () => {
+    render(<Wrapped />);
+    const [host] = vi.mocked(Player).mock.lastCall ?? [];
+    if (host) fireEvent.click(host);
+    expect(screen.getByText(caption(1))).toBeInTheDocument();
+  });
+
   test("leaves space to the button that has focus", () => {
     render(<Wrapped />);
     fireEvent.keyDown(button("Sound"), { key: " " });
@@ -79,6 +94,20 @@ describe("Wrapped", () => {
     expect(button("Sound")).toHaveAttribute("aria-pressed", "true");
     press("Sound");
     expect(player.setSound).toHaveBeenLastCalledWith(false);
+  });
+
+  test("keeps the sound on when the page is hidden and shown again", () => {
+    const page = (mode: "visible" | "hidden") => (
+      <Activity mode={mode}>
+        <Wrapped />
+      </Activity>
+    );
+    const { rerender } = render(page("visible"));
+    press("Sound");
+    rerender(page("hidden"));
+    player.setSound.mockClear();
+    rerender(page("visible"));
+    expect(player.setSound).toHaveBeenLastCalledWith(true);
   });
 
   test("tells the story in text when it can't be drawn", async () => {
