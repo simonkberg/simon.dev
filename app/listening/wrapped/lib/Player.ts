@@ -91,7 +91,8 @@ export class Player {
       try {
         const resized = this.#resized;
         if (resized) this.#resize();
-        if (this.#visible || resized) this.#draw(renderer, seconds);
+        if (this.#visible) this.#draw(renderer, seconds);
+        else if (resized) this.#draw(renderer, 0);
         this.#frame = requestAnimationFrame(tick);
       } catch (error) {
         reject(error as Error);

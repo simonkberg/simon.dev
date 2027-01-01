@@ -185,13 +185,14 @@ describe("Player", () => {
   ])(
     "draws once more when %s changes size, even out of sight",
     async (_, resize) => {
-      await start();
+      const { first } = await start();
       nextFrame();
       scrolled(false);
       resize();
       nextFrame();
       nextFrame();
       expect(renderer.render).toHaveBeenCalledTimes(2);
+      expect(lastTime(first)).toBeCloseTo(0.05);
     },
   );
 
