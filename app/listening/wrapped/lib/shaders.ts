@@ -111,9 +111,27 @@ void main() {
   color = vec4(sum / weights, 1.);
 }`;
 
+/* The light beside the screen. One small level of the blur would show its squares, so this blends the ones around it. */
+export const GLOW = `
+uniform sampler2D source;
+void main() {
+  vec3 sum = vec3(0.);
+  float weights = 0.;
+  for (int y = -2; y <= 2; y++) {
+    for (int x = -2; x <= 2; x++) {
+      vec2 offset = vec2(x, y);
+      float weight = exp(-dot(offset, offset) / 3.);
+      sum += textureLod(source, uv + offset * vec2(.06, .09), 5.).rgb * weight;
+      weights += weight;
+    }
+  }
+  color = vec4(sum / weights, 1.);
+}`;
+
 export const MONITOR = `
 uniform sampler2D source;
 uniform sampler2D bloom;
+uniform sampler2D glow;
 uniform vec2 center;
 uniform vec2 size;
 uniform vec2 tilt;
@@ -150,7 +168,8 @@ vec3 picture(vec2 glass) {
   if (random(floor(time * 11.)) < glitch * .35) p.y = fract(p.y + .06 * glitch);
 
   vec3 result = fringed(p, .0045 + glitch * .03 * (.3 + tear) + length(tilt) * .002);
-  result += texture(bloom, p).rgb * .62;
+  // Glitches make p jump, and the GPU would answer with one of the small levels there.
+  result += textureLod(bloom, p, 0.).rgb * .62;
   float scanline = .72 + .42 * (.5 + .5 * cos(p.y * lines * 6.2831));
   result *= mix(1., scanline, smoothstep(.9, 1.8, size.y / lines));
   float stripe = mod(gl_FragCoord.x, 3.);
@@ -171,9 +190,12 @@ void main() {
   vec2 glass = bulge(turn((gl_FragCoord.xy - center) / size * 2.));
   float rim = length(max(abs(glass - .5) - .482, 0.)) - .018;
   float pixel = 1. / size.y;
-  // Beside the screen only a little of its light shows, and past that only the page.
-  vec3 caught = texture(bloom, clamp(glass, .02, .98)).rgb * power;
-  vec3 shine = .3 * (1. - smoothstep(0., .03, rim)) * caught;
+  // Beside the screen a little of its light shows, fading to nothing well inside the canvas.
+  float away = length(max(abs(glass - .5) - .5, 0.) * size / min(size.x, size.y));
+  float fade = 1. - smoothstep(0., .2, away);
+  vec3 shine = .3 * fade * fade * power * texture(glow, clamp(glass, .08, .92)).rgb;
+  // The grain hides the steps in so soft a gradient.
+  shine = max(shine + (random(gl_FragCoord.xy) - .5) / 128. * fade, 0.);
   color = vec4(shine, max(shine.r, max(shine.g, shine.b)));
   if (rim > pixel) return;
   vec3 screen = pow(clamp(picture(glass), 0., 1.), vec3(.92));

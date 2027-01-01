@@ -209,9 +209,9 @@ describe("Player", () => {
     nextFrame();
     expect(host.querySelector("canvas")?.style).toMatchObject({
       left: "-100px",
-      top: "-210px",
-      width: "1310px",
-      height: "1010px",
+      top: "-330px",
+      width: "1430px",
+      height: "1130px",
     });
     expect(lastShot()).toMatchObject({ center: [600, 500], size: [1000, 600] });
   });

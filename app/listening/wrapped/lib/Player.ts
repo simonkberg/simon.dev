@@ -6,8 +6,8 @@ import { type Chapter, type Sound, Stage } from "./Stage";
 const MAX_PIXEL_RATIO = 2;
 /** For the screen alone: past this the picture gains nothing, and a 5K screen would stutter. */
 const MAX_PIXELS = 5_000_000;
-/** Room around the screen for its near side as it tilts, as a share of its shorter side. */
-const REACH = 0.35;
+/** Room around the screen for its tilt and its light, as a share of its shorter side. */
+const REACH = 0.55;
 const POWER_ON_SECONDS = 0.9;
 /** A tab that was away picks up where it left off, not where it would have been. */
 const LONGEST_FRAME = 0.1;
