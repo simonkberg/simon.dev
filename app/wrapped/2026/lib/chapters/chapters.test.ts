@@ -6,7 +6,7 @@ import { chapters } from ".";
 import data from "../../data.json";
 import { days, TOTAL } from "../data";
 import { CHARACTERS } from "../glyphs";
-import type { Grid } from "../Grid";
+import { Grid } from "../Grid";
 import { Stage } from "../Stage";
 
 function screenOf(id: string, time: number, grid: Grid, still = false) {
@@ -80,6 +80,14 @@ describe.each(formats)("in the %s format", (_name, createGrid) => {
     const screen = screenOf("favourites", END, createGrid()).join("\n");
     expect(screen).toMatch(/Jan Blonde Redhead[^]*Aug Smog[^]*Dec Pinegrove/);
   });
+});
+
+test("the months' totals stay apart in every shape of window", () => {
+  for (const aspect of [1.55, 1.6, 1.65, 1.7, 1.78, 2]) {
+    const screen = screenOf("year", END, new Grid(aspect, () => []));
+    const totals = screen.flatMap((line) => line.match(/\d\.\dk(?!\d)/g) ?? []);
+    expect(totals).toHaveLength(12);
+  }
 });
 
 test("reduced motion shows the cat's lines whole", () => {

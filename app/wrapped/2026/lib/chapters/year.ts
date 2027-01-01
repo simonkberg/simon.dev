@@ -63,7 +63,7 @@ export const year: Chapter = {
       grid.text(left, bottom + 1, label, { fg: COLOR.silver });
       if (grown < 1 || (grid.vertical && !loudest)) return;
       const style = { fg: loudest ? COLOR.yellow : COLOR.white };
-      const value = formatNumber(plays);
+      const value = `${formatNumber(plays / 1000, 1)}k`;
       const from = Math.min(left, x + width - value.length);
       grid.text(from, bottom - tall - 1, value, style);
     });
