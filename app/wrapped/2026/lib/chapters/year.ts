@@ -1,108 +1,72 @@
-import { formatNumber, formatPlays } from "@/lib/formatNumber";
+import { formatNumber } from "@/lib/formatNumber";
 
-import {
-  dayName,
-  DAYS,
-  days,
-  monthOf,
-  MONTHS,
-  NOVEMBER_DAYS,
-  NOVEMBER_TOTAL,
-  playsThrough,
-} from "../data";
+import { monthPlays, MONTHS, SOUND_DAYS, TOTAL } from "../data";
 import { COLOR } from "../glyphs";
-import type { Chapter, Stage } from "../Stage";
-import { wrap } from "../text";
+import type { Grid } from "../Grid";
+import type { Chapter } from "../Stage";
 
-const DAYS_PER_SECOND = 10;
-const TAKEOFF = 1.5;
+const most = Math.max(...monthPlays);
+const fewest = Math.min(...monthPlays);
+const nameOf = (plays: number) => MONTHS[monthPlays.indexOf(plays)]?.name ?? "";
 
-const INTRO =
-  "Your year as a landscape. Each ridge is a day, midnight on the left and 11 at night on the right. The peaks are the hours you played the most.";
+const OPENING = `You played ${formatNumber(TOTAL)} songs in 2026. That is about ${SOUND_DAYS} days of sound.`;
+const DETAIL = `${nameOf(most)} was the loudest month, with ${formatNumber(most)}. ${nameOf(fewest)} was the quietest, with ${formatNumber(fewest)}.`;
 
-const NOTES = [
-  { from: 0, to: 25, text: INTRO },
-  {
-    from: 34,
-    to: 56,
-    text: "February. Small hills. You were pacing yourself.",
-  },
-  {
-    from: 92,
-    to: 114,
-    text: "April. The ground gets loud, and it stays loud.",
-  },
-  {
-    from: 120,
-    to: 142,
-    text: "See the ridge across the night of 6 May? Eight songs, fourteen times each. You were asleep.",
-  },
-  {
-    from: 146,
-    to: 168,
-    text: "And 1 June, the same again. We are coming back to that one.",
-  },
-  {
-    from: 255,
-    to: 283,
-    text: "28 September: 279 plays, and only one song came on twice.",
-  },
-  {
-    from: 318,
-    to: DAYS,
-    text: "30 November, where a wrapped is supposed to end.",
-  },
-];
-
-/** The camera's day. Without motion it cuts from month to month. */
-function dayAt({ time, still }: Stage) {
-  const day = Math.min(
-    NOVEMBER_DAYS - 1,
-    Math.max(0, time - TAKEOFF) * DAYS_PER_SECOND,
-  );
-  return still && day < NOVEMBER_DAYS - 1 ? monthOf(day).start : day;
+interface Tower {
+  x: number;
+  bottom: number;
+  width: number;
+  height: number;
+  loudest: boolean;
 }
 
-export const LAND_TEXT_ROWS = 10;
-
-export function drawLand(stage: Stage, day: number, title?: string) {
-  const { grid } = stage;
-  const today = Math.floor(day);
-  const month = monthOf(today);
-  stage.scene = {
-    name: "terrain",
-    uniforms: { day, rise: stage.progress(0, 2) },
-  };
-  const plays = playsThrough(month.end) - playsThrough(month.start);
-  const y = grid.height - LAND_TEXT_ROWS;
-  const name = month.name.toUpperCase();
-  const fits = grid.letteringWidth(name) < grid.width - 2;
-  const label = title ?? (fits ? name : name.slice(0, 3));
-  grid.lettering(2, y, label, title ? COLOR.yellow : COLOR.white);
-  const date = `${dayName(today)}: ${formatPlays(days[today] ?? 0)}`;
-  grid.text(2, y + 6, date, { fg: COLOR.yellow });
-  const total = `${formatNumber(plays)} in all of ${month.name}`;
-  grid.text(2, y + 7, total, { fg: COLOR.cyan });
+function drawTower(grid: Grid, { x, bottom, width, height, loudest }: Tower) {
+  const front = loudest ? COLOR.yellow : COLOR.cyan;
+  const side = loudest ? COLOR.orange : COLOR.lightBlue;
+  const top = bottom - height;
+  grid.fill({ x, y: top + 1, width, height }, "█", { fg: front });
+  grid.fill({ x: x + width, y: top, width: 1, height }, "█", { fg: side });
+  grid.fill({ x: x + 1, y: top, width, height: 1 }, "▄", { fg: COLOR.white });
 }
 
 export const year: Chapter = {
   id: "year",
-  caption: `${INTRO} From 1 January to 30 November there are ${formatNumber(NOVEMBER_TOTAL)} plays. The quietest month is January and the loudest is October.`,
+  caption: `${OPENING} ${DETAIL} ${MONTHS.map(({ name }, month) => `${name}: ${formatNumber(monthPlays[month] ?? 0)}.`).join(" ")}`,
   draw(stage) {
     const { grid } = stage;
-    const day = dayAt(stage);
-    drawLand(stage, day);
-    const note = NOTES.find(({ from, to }) => day >= from && day < to);
-    if (note) {
-      const width = Math.min(60, grid.width - 4);
-      wrap(note.text, width).forEach((line, index) => {
-        grid.center(1 + index, line, { fg: COLOR.white, bg: COLOR.black });
-      });
+    const { x, y, width, height } = stage.present(
+      [
+        { text: OPENING, start: 1.2 },
+        { text: DETAIL, start: 4 },
+      ],
+      { contentWidth: 66 },
+    );
+    const count = formatNumber(TOTAL);
+    grid.lettering(x, y, count, COLOR.yellow, stage.progress(0.2, 0.8));
+    if (!grid.vertical) {
+      const right = x + grid.letteringWidth(count) + 2;
+      grid.text(right, y + 4, "songs", { fg: COLOR.white });
     }
-    const today = Math.floor(day);
-    if (MONTHS.some(({ start }) => start === today)) {
-      stage.beepAt(TAKEOFF + today / DAYS_PER_SECOND, 110, 0.06);
-    }
-    grid.status("C:\\WRAPPED> YEAR.EXE");
+
+    const step = Math.floor(width / MONTHS.length);
+    const bottom = y + height - 2;
+    const room = height - 9;
+    MONTHS.forEach(({ name }, month) => {
+      const plays = monthPlays[month] ?? 0;
+      const left = x + month * step;
+      const grown = stage.progress(0.4 + month * 0.1, 0.8);
+      const tall = Math.max(1, Math.round((plays / most) * room * grown));
+      const loudest = plays === most;
+      const tower = { x: left, bottom, width: step - 2, height: tall, loudest };
+      drawTower(grid, tower);
+      const label = name.slice(0, grid.vertical ? 1 : 3);
+      grid.text(left, bottom + 1, label, { fg: COLOR.silver });
+      if (grown < 1 || (grid.vertical && !loudest)) return;
+      const style = { fg: loudest ? COLOR.yellow : COLOR.white };
+      const value = formatNumber(plays);
+      const from = Math.min(left, x + width - value.length);
+      grid.text(from, bottom - tall - 1, value, style);
+    });
+    grid.status("C:\\WRAPPED> CHART YEAR.WKS");
   },
 };

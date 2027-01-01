@@ -1,25 +1,16 @@
-import { formatNumber } from "@/lib/formatNumber";
-
-import {
-  dayName,
-  days,
-  MONTHS,
-  NOVEMBER_DAYS,
-  NOVEMBER_TOTAL,
-  playsThrough,
-} from "../data";
+import { dayName, days, MONTHS } from "../data";
 import { COLOR } from "../glyphs";
 import type { Chapter } from "../Stage";
 
-const silent = days
-  .slice(0, NOVEMBER_DAYS)
-  .flatMap((plays, day) => (plays === 0 ? [day] : []));
+const silent = days.flatMap((plays, day) => (plays === 0 ? [day] : []));
 const LAST_SILENT = silent.at(-1) ?? 0;
 
-const SPEECH = `${silent.length} days without a single song. I call those bad sectors. The last one is ${dayName(LAST_SILENT)}, and I have not slept since. December? It says unread. Do not worry about it.`;
+const OPENING =
+  "Every block is a day. The brighter it is, the more you played.";
+const SPEECH = `The ${silent.length} red ones had no music at all. The last was ${dayName(LAST_SILENT)}. I have not slept since.`;
 
 const START = 0.6;
-const DAYS_PER_SECOND = 75;
+const DAYS_PER_SECOND = 120;
 
 function sector(plays: number) {
   if (plays === 0) return { character: "x", fg: COLOR.white, bg: COLOR.red };
@@ -32,19 +23,23 @@ function sector(plays: number) {
 
 export const silence: Chapter = {
   id: "silence",
-  caption: `A disk map with a block for every day, ${formatNumber(NOVEMBER_TOTAL)} plays in all. ${SPEECH}`,
+  caption: `${OPENING} ${SPEECH}`,
   draw(stage) {
     const { grid } = stage;
-    const done = stage.after(START, NOVEMBER_DAYS / DAYS_PER_SECOND);
-    const content = stage.present([{ text: SPEECH, start: done + 0.4 }], {
-      contentWidth: 70,
-    });
+    const done = stage.after(START, days.length / DAYS_PER_SECOND);
+    const content = stage.present(
+      [
+        { text: OPENING, start: 0.8 },
+        { text: SPEECH, start: done + 0.4 },
+      ],
+      { contentWidth: 70 },
+    );
     const scale = grid.vertical ? 1 : 2;
     const { x, y, width } = content;
     const height = MONTHS.length * scale + 2;
     grid.box({ x, y, width, height }, { title: "DEFRAG 2026:" });
 
-    const head = Math.floor(stage.count(START, DAYS_PER_SECOND, NOVEMBER_DAYS));
+    const head = Math.floor(stage.count(START, DAYS_PER_SECOND, days.length));
     const blank = { fg: COLOR.grey, bg: COLOR.blue };
     MONTHS.forEach(({ name, start, end }, month) => {
       const row = y + 1 + month * scale;
@@ -59,12 +54,12 @@ export const silence: Chapter = {
       }
     });
 
-    if (grid.vertical) {
-      const plays = formatNumber(playsThrough(head));
-      grid.lettering(x, y + height + 1, plays, COLOR.yellow);
-      const found = silent.filter((day) => day < head).length;
-      const text = `songs, and ${found} days of silence`;
-      grid.text(x, y + height + 7, text, { fg: COLOR.white });
+    if (grid.vertical && stage.time >= done) {
+      const count = String(silent.length);
+      grid.lettering(x, y + height + 2, count, COLOR.red);
+      const right = x + grid.letteringWidth(count) + 2;
+      const style = { fg: COLOR.white };
+      grid.text(right, y + height + 4, "days without music", style);
     }
     if (stage.time > START && stage.time < done && head % 4 === 0) {
       stage.beep(1100 + ((head * 131) % 600), 0.008, 0.008);

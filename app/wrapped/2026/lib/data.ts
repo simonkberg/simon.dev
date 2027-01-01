@@ -7,11 +7,6 @@ export interface Title {
   plays: number;
 }
 
-export const DAYS = 365;
-/** The days up to 30 November, where the show first pretends to end. */
-export const NOVEMBER_DAYS = 334;
-export const HOURS = 24;
-
 export const MONTHS = [
   { name: "January", start: 0, end: 31 },
   { name: "February", start: 31, end: 59 },
@@ -41,30 +36,18 @@ export const dayName = (day: number) => {
   return `${day - month.start + 1} ${month.name}`;
 };
 
-/** Plays per Stockholm hour, a row of 24 per day. Each character is a count from "0". */
-export const hours = Uint8Array.from(
-  data.hours.join(""),
-  (character) => character.charCodeAt(0) - 48,
+export const { days, artists, songs, albums, favourites, december, genres } =
+  data;
+
+export const TOTAL = sum(days);
+
+export const monthPlays = MONTHS.map(({ start, end }) =>
+  sum(days.slice(start, end)),
 );
-
-export const days = Array.from({ length: DAYS }, (_, day) =>
-  sum(hours.subarray(day * HOURS, (day + 1) * HOURS)),
-);
-
-export const playsThrough = (day: number) => sum(days.slice(0, day));
-
-export const TOTAL = playsThrough(DAYS);
-export const NOVEMBER_TOTAL = playsThrough(NOVEMBER_DAYS);
-
-export const november = data.november;
-export const december = data.december;
-export const night = data.night;
-export const greetings = data.greetings;
-export const genres = data.genres;
 
 export const EMO = "emo & folk punk";
 
-export const genreShare = (name: string, from: number, to: number) => {
+export const genreShare = (name: string, from = 0, to?: number) => {
   const plays = (months: number[]) => sum(months.slice(from, to));
   const total = sum(genres.map(({ months }) => plays(months)));
   const genre = genres.find((candidate) => candidate.name === name);
@@ -72,4 +55,4 @@ export const genreShare = (name: string, from: number, to: number) => {
 };
 
 /** Roughly how many days the music would take end to end, going by the gaps between plays. */
-export const SOUND_DAYS = { november: 99, december: 110 };
+export const SOUND_DAYS = 110;

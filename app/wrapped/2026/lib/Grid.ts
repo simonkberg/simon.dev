@@ -73,10 +73,6 @@ export class Grid {
     }
   }
 
-  center(y: number, text: string, style?: Style) {
-    this.text(Math.floor((this.width - text.length) / 2), y, text, style);
-  }
-
   fill({ x, y, width, height }: Box, character: string, style?: Style) {
     for (let row = 0; row < height; row++) {
       for (let column = 0; column < width; column++) {
@@ -123,23 +119,16 @@ export class Grid {
     this.text(x, box.y, label, { fg: bg, bg: fg });
   }
 
-  lettering(
-    x: number | "center",
-    y: number,
-    text: string,
-    fg: Color,
-    reveal = 1,
-  ) {
+  lettering(x: number, y: number, text: string, fg: Color, reveal = 1) {
     const bitmap = this.#lettering(text);
     const width = bitmap[0]?.length ?? 0;
-    const left = x === "center" ? Math.floor((this.width - width) / 2) : x;
     for (let row = 0; row < bitmap.length; row += 2) {
       for (let column = 0; column < width * reveal; column++) {
         const upper = bitmap[row]?.[column];
         const lower = bitmap[row + 1]?.[column];
         if (!upper && !lower) continue;
         const character = upper && lower ? "█" : upper ? "▀" : "▄";
-        this.put(left + column, y + row / 2, character, { fg });
+        this.put(x + column, y + row / 2, character, { fg });
       }
     }
   }

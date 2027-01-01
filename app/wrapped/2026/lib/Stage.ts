@@ -1,6 +1,7 @@
+import { sum } from "./data";
 import { COLOR } from "./glyphs";
-import { type Box, Grid } from "./Grid";
-import type { Scene } from "./Renderer";
+import type { Box, Grid } from "./Grid";
+import type { CatUniforms } from "./Renderer";
 import { wrap } from "./text";
 
 const CHARACTERS_PER_SECOND = 42;
@@ -10,6 +11,8 @@ const FROZEN_AT = 10;
 
 /** The share of the picture's height the cat's head fills at a zoom of 1. */
 const CAT_HEIGHT = 0.8;
+/** What a vertical screen has for the content, above the cat. */
+const CONTENT_ROWS = 24;
 
 export interface Sound {
   frequency: number;
@@ -19,17 +22,14 @@ export interface Sound {
 
 export type Mood = "calm" | "hearts" | "dizzy";
 
-interface Speech {
+export interface Line {
   text: string;
   start: number;
 }
 
-interface CatOptions {
-  x: number;
-  y: number;
-  rows: number;
-  talking?: boolean;
+interface PresentOptions {
   mood?: Mood;
+  contentWidth?: number;
 }
 
 export interface Chapter {
@@ -55,8 +55,8 @@ export class Stage {
   readonly time: number;
   readonly still: boolean;
   readonly sounds: Sound[] = [];
-  scene: Scene | undefined;
-  sceneBrightness = 1;
+  cat: CatUniforms | undefined;
+  catBrightness = 1;
   glitch = 0;
   readonly #previous: number;
 
@@ -104,87 +104,87 @@ export class Stage {
     if (this.reached(when)) this.beep(frequency, seconds, volume);
   }
 
-  cat({ x, y, rows, talking = false, mood = "calm" }: CatOptions) {
-    const { grid, motion } = this;
-    const place = grid.locate(x, y);
-    const aspect = grid.columns / (grid.rows * 2);
-    const mouth = Math.abs(Math.sin(motion * 13) * Math.sin(motion * 7.3));
-    this.scene = {
-      name: "cat",
-      uniforms: {
-        center: [(place.x * 2 - 1) * aspect, 1 - place.y * 2],
-        zoom: (CAT_HEIGHT * grid.rows) / rows,
-        talking: talking && !this.still ? 0.35 + 0.65 * mouth : 0,
-        blink: (motion * 0.19) % 1 < 0.025 ? 1 : 0,
-        hearts: mood === "hearts" ? 1 : 0,
-        dizzy: mood === "dizzy" ? 1 : 0,
-      },
-    };
-  }
-
-  /** A box the cat's words are typed into, growing up from `bottom`. Nothing shows before they start. */
-  speech(
-    { x, bottom, width }: { x: number; bottom: number; width: number },
-    { text, start }: Speech,
-  ) {
-    if (this.time < start) return { talking: false };
-    const lines = wrap(text, width - 4);
-    const spoken = (time: number) =>
-      this.still
-        ? text.length
-        : Math.floor((time - start) * CHARACTERS_PER_SECOND);
-    const shown = spoken(this.time);
-    const box = {
-      x,
-      y: bottom - lines.length - 2,
-      width,
-      height: lines.length + 2,
-    };
-    this.grid.box(box, { title: "CAT", fg: COLOR.orange, bg: COLOR.black });
-    let left = shown;
-    lines.forEach((line, index) => {
-      const typed = line.slice(0, Math.max(0, left));
-      const style = { fg: COLOR.white, bg: COLOR.black };
-      this.grid.text(x + 2, box.y + 1 + index, typed, style);
-      left -= line.length + 1;
-    });
-    const talking = shown < text.length;
-    if (talking && shown % 2 === 0 && shown !== spoken(this.#previous)) {
-      this.beep(300 + ((shown * 97) % 260), 0.025, 0.012);
-    }
-    return { talking };
-  }
-
-  aside(speech: Speech, bottom = this.grid.height - 2) {
-    const width = Math.min(46, this.grid.width - 2);
-    this.speech({ x: this.grid.width - width - 1, bottom, width }, speech);
-  }
-
   /**
    * The usual layout: content on the left and the cat on the right, or on a
-   * vertical screen the content above and the cat below. Draws the cat, saying
-   * the latest of the lines that has started, and returns the content's box.
+   * vertical screen the content above and the cat below. The cat's lines are
+   * typed one under the other and stay, in a box that has room for them all from
+   * the start. Returns the content's box.
    */
   present(
-    speeches: Speech[],
-    { mood, contentWidth = 60 }: { mood?: Mood; contentWidth?: number } = {},
+    lines: Line[],
+    { mood = "calm", contentWidth = 60 }: PresentOptions = {},
   ): Box {
     const { grid } = this;
-    const line =
-      speeches.findLast(({ start }) => start <= this.time) ?? speeches[0];
-    if (!line) throw new Error("The cat has nothing to say");
     const bottom = grid.height - 2;
-    if (grid.vertical) {
-      const width = grid.width - 2;
-      const { talking } = this.speech({ x: 1, bottom, width }, line);
-      this.cat({ x: grid.width / 2, y: bottom - 12, rows: 11, talking, mood });
-      return { x: 1, y: 1, width, height: grid.height - 20 };
+    const content = grid.vertical
+      ? { x: 1, y: 1, width: grid.width - 2, height: CONTENT_ROWS }
+      : { x: 2, y: 1, width: contentWidth, height: grid.height - 3 };
+    const x = grid.vertical ? 1 : contentWidth + 3;
+    const width = grid.width - x - (grid.vertical ? 1 : 2);
+    const { top, talking } = this.#speech({ x, bottom, width }, lines);
+    const ceiling = grid.vertical ? content.y + content.height : 1;
+    const room = top - ceiling;
+    const rows = Math.min(15, room, Math.floor(width * 0.4));
+    const center = grid.locate(x + width / 2, ceiling + room / 2);
+    this.cat = this.#pose(center, { rows, talking, mood });
+    return content;
+  }
+
+  #speech(
+    { x, bottom, width }: { x: number; bottom: number; width: number },
+    lines: Line[],
+  ) {
+    const paragraphs = lines.map(({ text, start }) => ({
+      start,
+      length: text.length,
+      rows: wrap(text, width - 4),
+    }));
+    const height =
+      sum(paragraphs.map(({ rows }) => rows.length)) + lines.length + 1;
+    const top = bottom - height;
+    let talking = false;
+    if (this.time < (lines[0]?.start ?? 0)) return { top, talking };
+    const box = { x, y: top, width, height };
+    this.grid.box(box, { title: "CAT", fg: COLOR.orange, bg: COLOR.black });
+    let y = top + 1;
+    for (const { start, length, rows } of paragraphs) {
+      const spoken = (time: number) =>
+        this.still && time >= start
+          ? length
+          : Math.max(0, Math.floor((time - start) * CHARACTERS_PER_SECOND));
+      const shown = spoken(this.time);
+      let left = shown;
+      for (const row of rows) {
+        const typed = row.slice(0, Math.max(0, left));
+        const style = { fg: COLOR.white, bg: COLOR.black };
+        this.grid.text(x + 2, y, typed, style);
+        left -= row.length + 1;
+        y += 1;
+      }
+      y += 1;
+      if (shown === 0 || shown >= length) continue;
+      talking = true;
+      if (shown % 2 === 0 && shown !== spoken(this.#previous)) {
+        this.beep(300 + ((shown * 97) % 260), 0.025, 0.012);
+      }
     }
-    const x = contentWidth + 3;
-    const width = grid.width - x - 2;
-    const rows = Math.min(15, Math.floor(width * 0.4));
-    const { talking } = this.speech({ x, bottom, width }, line);
-    this.cat({ x: x + width / 2, y: 10, rows, talking, mood });
-    return { x: 2, y: 1, width: contentWidth, height: grid.height - 3 };
+    return { top, talking };
+  }
+
+  #pose(
+    center: { x: number; y: number },
+    { rows, talking, mood }: { rows: number; talking: boolean; mood: Mood },
+  ): CatUniforms {
+    const { grid, motion } = this;
+    const aspect = grid.columns / (grid.rows * 2);
+    const mouth = Math.abs(Math.sin(motion * 13) * Math.sin(motion * 7.3));
+    return {
+      center: [(center.x * 2 - 1) * aspect, 1 - center.y * 2],
+      zoom: (CAT_HEIGHT * grid.rows) / rows,
+      talking: talking && !this.still ? 0.35 + 0.65 * mouth : 0,
+      blink: (motion * 0.19) % 1 < 0.025 ? 1 : 0,
+      hearts: mood === "hearts" ? 1 : 0,
+      dizzy: mood === "dizzy" ? 1 : 0,
+    };
   }
 }

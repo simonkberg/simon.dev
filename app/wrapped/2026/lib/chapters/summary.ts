@@ -1,14 +1,13 @@
 import { formatNumber } from "@/lib/formatNumber";
 
-import { december, SOUND_DAYS, TOTAL } from "../data";
+import { albums, artists, songs, SOUND_DAYS, TOTAL } from "../data";
 import { COLOR, type Color } from "../glyphs";
 import type { Chapter } from "../Stage";
 import { truncate } from "../text";
 
 const SPEECH =
-  "That was all of it, all twelve months. Same again next year? I will keep the headphones warm.";
+  "That was your year. Same again in 2027? I will keep the headphones warm.";
 
-const { artists, songs, albums } = december;
 const LISTS: { title: string; color: Color; entries: string[] }[] = [
   {
     title: "ARTISTS",
@@ -27,7 +26,7 @@ const LISTS: { title: string; color: Color; entries: string[] }[] = [
   },
 ];
 const count = formatNumber(TOTAL);
-const length = `songs, about ${SOUND_DAYS.december} days of sound`;
+const length = `songs, about ${SOUND_DAYS} days of sound`;
 
 export const summary: Chapter = {
   id: "summary",
@@ -43,9 +42,7 @@ export const summary: Chapter = {
     if (grid.vertical) {
       grid.text(right, top + 1, `${count} songs`, { fg: COLOR.yellow });
       grid.text(right, top + 2, "about", { fg: COLOR.white });
-      grid.text(right, top + 3, `${SOUND_DAYS.december} days`, {
-        fg: COLOR.white,
-      });
+      grid.text(right, top + 3, `${SOUND_DAYS} days`, { fg: COLOR.white });
     } else {
       grid.text(right, top + 1, count, { fg: COLOR.yellow });
       grid.text(right, top + 3, length.slice(0, width), { fg: COLOR.white });

@@ -1,6 +1,6 @@
+import { CAT } from "./cat";
 import { COLOR, drawAtlas, RAMP, rgb } from "./glyphs";
 import type { Grid } from "./Grid";
-import { scenes } from "./scenes";
 import { BLUR, MONITOR, PERSIST, PRELUDE, TEXT, VERTEX } from "./shaders";
 
 const CELL = { width: 16, height: 32 };
@@ -32,31 +32,19 @@ interface Targets {
   bloom: [Target, Target];
 }
 
-export interface DataTexture {
-  width: number;
-  height: number;
-  values: ArrayLike<number>;
-}
-
-export type Scene =
-  | {
-      name: "cat";
-      uniforms: {
-        center: Pair;
-        zoom: number;
-        talking: number;
-        blink: number;
-        hearts: number;
-        dizzy: number;
-      };
-    }
-  | { name: "terrain"; uniforms: { day: number; rise: number } }
-  | { name: "tunnel"; uniforms: { position: number } };
+export type CatUniforms = {
+  center: Pair;
+  zoom: number;
+  talking: number;
+  blink: number;
+  hearts: number;
+  dizzy: number;
+};
 
 export interface Shot {
   grid: Grid;
-  scene: Scene | undefined;
-  sceneBrightness: number;
+  cat: CatUniforms | undefined;
+  catBrightness: number;
   clock: number;
   /** The clock that things move by, which stands still for reduced motion. */
   motion: number;
@@ -68,8 +56,7 @@ export interface Shot {
 export class Renderer {
   readonly #gl: WebGL2RenderingContext;
   readonly #atlas: WebGLTexture;
-  readonly #data: Record<string, WebGLTexture> = {};
-  readonly #scenes: Record<keyof typeof scenes, Program>;
+  readonly #cat: Program;
   readonly #text: Program;
   readonly #persist: Program;
   readonly #blur: Program;
@@ -79,11 +66,7 @@ export class Renderer {
   #targets: Targets | undefined;
   #lastClock = 0;
 
-  constructor(
-    canvas: HTMLCanvasElement,
-    fontFamily: string,
-    data: Record<string, DataTexture>,
-  ) {
+  constructor(canvas: HTMLCanvasElement, fontFamily: string) {
     const gl = canvas.getContext("webgl2", {
       alpha: false,
       antialias: false,
@@ -100,35 +83,21 @@ export class Renderer {
 
     // All of them start before any is waited for, so the driver can compile them side by side.
     const linking = {
-      cat: this.#link(scenes.cat),
-      terrain: this.#link(scenes.terrain),
-      tunnel: this.#link(scenes.tunnel),
+      cat: this.#link(CAT),
       text: this.#link(TEXT),
       persist: this.#link(PERSIST),
       blur: this.#link(BLUR),
       monitor: this.#link(MONITOR),
     };
-    this.#scenes = {
-      cat: this.#inspect(linking.cat),
-      terrain: this.#inspect(linking.terrain),
-      tunnel: this.#inspect(linking.tunnel),
-    };
+    this.#cat = this.#inspect(linking.cat);
     this.#text = this.#inspect(linking.text);
     this.#persist = this.#inspect(linking.persist);
     this.#blur = this.#inspect(linking.blur);
     this.#monitor = this.#inspect(linking.monitor);
 
     const atlas = drawAtlas(fontFamily);
-    this.#atlas = this.#texture(atlas.width, atlas.height, null, gl.LINEAR);
+    this.#atlas = this.#texture(atlas.width, atlas.height, gl.LINEAR);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, atlas);
-
-    for (const [name, { width, height, values }] of Object.entries(data)) {
-      const bytes = new Uint8Array(width * height * 4);
-      for (let index = 0; index < values.length; index++) {
-        bytes[index * 4] = values[index] ?? 0;
-      }
-      this.#data[name] = this.#texture(width, height, bytes, gl.LINEAR);
-    }
 
     gl.useProgram(this.#text.program);
     const palette = Object.values(COLOR).flatMap(rgb);
@@ -146,7 +115,7 @@ export class Renderer {
     this.#columns = grid.columns;
     this.#rows = grid.rows;
     this.#targets = {
-      cells: this.#texture(grid.columns, grid.rows, null, gl.NEAREST),
+      cells: this.#texture(grid.columns, grid.rows, gl.NEAREST),
       scene: this.#target(grid.columns * 2, grid.rows * 4, gl.NEAREST),
       text: this.#target(width, height),
       light: [this.#target(width, height), this.#target(width, height)],
@@ -159,7 +128,7 @@ export class Renderer {
 
   render(shot: Shot) {
     const { grid, clock, motion, tilt } = shot;
-    const scene = shot.sceneBrightness > 0 ? shot.scene : undefined;
+    const cat = shot.catBrightness > 0 ? shot.cat : undefined;
     if (grid.columns !== this.#columns || grid.rows !== this.#rows) {
       this.#resize(grid);
     }
@@ -181,20 +150,19 @@ export class Renderer {
       grid.cells,
     );
 
-    if (scene) {
-      this.#draw(this.#scenes[scene.name], targets.scene, {
+    if (cat) {
+      this.#draw(this.#cat, targets.scene, {
         time: motion,
         look: tilt,
         resolution: [targets.scene.width, targets.scene.height],
-        ...this.#data,
-        ...scene.uniforms,
+        ...cat,
       });
     }
     this.#draw(this.#text, targets.text, {
       cells: targets.cells,
       atlas: this.#atlas,
       scene: targets.scene.texture,
-      sceneBrightness: scene ? shot.sceneBrightness : 0,
+      sceneBrightness: cat ? shot.catBrightness : 0,
       grid: [grid.columns, grid.rows],
       parallax: [tilt[0] * 0.0035, tilt[1] * 0.0035],
     });
@@ -276,12 +244,7 @@ export class Renderer {
     return locations.get(name) ?? null;
   }
 
-  #texture(
-    width: number,
-    height: number,
-    bytes: Uint8Array<ArrayBuffer> | null,
-    filter: number,
-  ): WebGLTexture {
+  #texture(width: number, height: number, filter: number): WebGLTexture {
     const gl = this.#gl;
     const texture = gl.createTexture();
     gl.activeTexture(gl.TEXTURE0);
@@ -295,7 +258,7 @@ export class Renderer {
       0,
       gl.RGBA,
       gl.UNSIGNED_BYTE,
-      bytes,
+      null,
     );
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
@@ -306,7 +269,7 @@ export class Renderer {
 
   #target(width: number, height: number, filter?: number): Target {
     const gl = this.#gl;
-    const texture = this.#texture(width, height, null, filter ?? gl.LINEAR);
+    const texture = this.#texture(width, height, filter ?? gl.LINEAR);
     const framebuffer = gl.createFramebuffer();
     gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
     gl.framebufferTexture2D(

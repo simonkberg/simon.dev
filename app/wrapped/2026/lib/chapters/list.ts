@@ -6,9 +6,7 @@ import type { Box } from "../Grid";
 import type { Stage } from "../Stage";
 import { truncate } from "../text";
 
-export interface Row {
-  /** Where it stands, 0 for the top. Fractions are on the way between places. */
-  position: number;
+interface Row {
   title: string;
   detail: string;
   plays: number;
@@ -26,7 +24,7 @@ interface List {
 
 const LINES_PER_ROW = 2;
 const DETAIL_WIDTH = 24;
-export const ROWS = 10;
+const ROWS = 10;
 
 export function drawList(
   { grid }: Stage,
@@ -41,30 +39,30 @@ export function drawList(
   const { x, width } = content;
   const height = ROWS * LINES_PER_ROW + 2;
   grid.box({ x, y: top, width, height }, { title: file });
-  for (const row of rows) {
-    const { position, plays, highlight, reveal } = row;
-    if (position > ROWS - 1 || reveal === 0) continue;
-    const y = top + 1 + Math.round(position * LINES_PER_ROW);
+  rows.forEach((row, index) => {
+    const { plays, highlight, reveal } = row;
+    if (reveal === 0) return;
+    const y = top + 1 + index * LINES_PER_ROW;
     const bg = highlight ? COLOR.darkRed : COLOR.blue;
     const line = { x: x + 1, y, width: width - 2, height: LINES_PER_ROW };
     grid.fill(line, " ", { bg });
     const fg = highlight ? COLOR.yellow : COLOR.white;
-    const rank = String(Math.round(position) + 1).padStart(2);
-    const count = formatNumber(Math.round(plays)).padStart(5);
+    const rank = String(index + 1).padStart(2);
+    const count = formatNumber(plays).padStart(5);
     grid.text(x + 2, y, rank, { fg: COLOR.cyan, bg });
     grid.text(x + 5, y, truncate(row.title, width - 13), { fg, bg });
     grid.text(x + width - 7, y, count, { fg, bg });
     const detail = truncate(row.detail, DETAIL_WIDTH);
     const room = width - 9 - DETAIL_WIDTH;
-    const bar = Math.round((plays / most) * room * reveal);
-    grid.text(x + 5, y + 1, "▀".repeat(bar), { fg: color, bg });
+    const bar = Math.round((plays / most) * room);
+    grid.text(x + 5, y + 1, "▀".repeat(bar * reveal), { fg: color, bg });
     grid.text(x + 6 + bar, y + 1, detail, { fg: COLOR.silver, bg });
-  }
+  });
 }
 
 /** Rows arrive from the bottom up, the winner last. */
-export const arrival = (stage: Stage, index: number, start: number) =>
-  stage.progress(start + (ROWS - 1 - index) * 0.18, 0.7);
+export const arrival = (stage: Stage, index: number) =>
+  stage.progress(0.3 + (ROWS - 1 - index) * 0.18, 0.7);
 
 export const describe = (titles: Title[]) =>
   titles

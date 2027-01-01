@@ -1,7 +1,6 @@
-import { DAYS, HOURS, hours, night } from "./data";
-import { createLettering, SONG_COLORS } from "./glyphs";
+import { createLettering } from "./glyphs";
 import { Grid } from "./Grid";
-import { type DataTexture, Renderer } from "./Renderer";
+import { Renderer } from "./Renderer";
 import { type Chapter, type Sound, Stage } from "./Stage";
 
 const MAX_PIXEL_RATIO = 2;
@@ -10,19 +9,6 @@ const MAX_PIXELS = 5_000_000;
 const POWER_ON_SECONDS = 0.9;
 /** A tab that was away picks up where it left off, not where it would have been. */
 const LONGEST_FRAME = 0.1;
-
-const data: Record<string, DataTexture> = {
-  year: {
-    width: HOURS,
-    height: DAYS,
-    values: hours.map((plays) => Math.min(255, plays * 11)),
-  },
-  rings: {
-    width: night.order.length,
-    height: 1,
-    values: night.order.map((song) => (song < 0 ? SONG_COLORS.length : song)),
-  },
-};
 
 export class Player {
   readonly #host: HTMLElement;
@@ -54,7 +40,7 @@ export class Player {
     // Without the font the show still works, in the browser's own monospace.
     await Promise.allSettled([document.fonts.load(`16px ${fontFamily}`)]);
     if (signal.aborted) return;
-    const renderer = new Renderer(this.#canvas, fontFamily, data);
+    const renderer = new Renderer(this.#canvas, fontFamily);
     signal.addEventListener("abort", () => renderer.dispose());
     this.#lettering = createLettering(fontFamily);
     this.#resize();
@@ -151,8 +137,8 @@ export class Player {
     this.#tilt.y += (this.#pointer.y + drift.y * 0.15 - this.#tilt.y) * follow;
     renderer.render({
       grid,
-      scene: stage.scene,
-      sceneBrightness: stage.sceneBrightness,
+      cat: stage.cat,
+      catBrightness: stage.catBrightness,
       clock,
       motion: stage.motion,
       tilt: still ? [0, 0] : [this.#tilt.x, this.#tilt.y],

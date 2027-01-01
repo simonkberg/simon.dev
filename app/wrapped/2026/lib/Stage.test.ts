@@ -13,8 +13,10 @@ const stageAt = (time: number, frame: Partial<Frame> = {}) =>
     ...frame,
   });
 
-const SPEECH = { text: "I am a cat and I can talk", start: 1 };
-const PLACE = { x: 0, bottom: 10, width: 20 };
+const LINES = [
+  { text: "I am a cat and I can talk, all night if you let me", start: 1 },
+  { text: "And then some more", start: 5 },
+];
 
 describe("Stage", () => {
   test("eases progress between its start and end", () => {
@@ -43,38 +45,32 @@ describe("Stage", () => {
     expect(stage.sounds.map(({ frequency }) => frequency)).toEqual([440]);
   });
 
-  test("types a speech out, wrapped in its box", () => {
+  test("types the cat's lines one under the other, and keeps them", () => {
     const early = stageAt(1.25);
-    expect(early.speech(PLACE, SPEECH).talking).toBe(true);
-    expect(readScreen(early.grid).join("\n")).toContain("I am a cat");
-    expect(readScreen(early.grid).join("\n")).not.toContain("can talk");
+    early.present(LINES);
+    expect(early.cat?.talking).toBeGreaterThan(0);
+    const typing = readScreen(early.grid);
+    expect(typing.join("\n")).toContain("I am a cat");
+    expect(typing.join("\n")).not.toContain("can talk");
 
-    const late = stageAt(4);
-    expect(late.speech(PLACE, SPEECH).talking).toBe(false);
-    expect(readScreen(late.grid).slice(6, 10)).toEqual([
-      "╔══════ CAT ═══════╗",
-      "║ I am a cat and I ║",
-      "║ can talk         ║",
-      "╚══════════════════╝",
+    const late = stageAt(9);
+    late.present(LINES);
+    expect(late.cat?.talking).toBe(0);
+    const typed = readScreen(late.grid);
+    const top = typed.findIndex((line) => line.includes(" CAT "));
+    expect(typed.slice(top + 1, top + 5).map((line) => line.trim())).toEqual([
+      "║ I am a cat and I can talk, all night if    ║",
+      "║ you let me                                 ║",
+      "║                                            ║",
+      "║ And then some more                         ║",
     ]);
+    expect(typing.findIndex((line) => line.includes(" CAT "))).toBe(top);
   });
 
-  test("shows no box before the speech starts", () => {
+  test("shows no box before the cat speaks", () => {
     const stage = stageAt(0.5);
-    stage.speech(PLACE, SPEECH);
+    stage.present(LINES);
     expect(readScreen(stage.grid).join("")).toBe("");
-  });
-
-  test("says the latest line that has started", () => {
-    const stage = stageAt(9);
-    stage.present([
-      { text: "First", start: 1 },
-      { text: "Second", start: 5 },
-      { text: "Third", start: 20 },
-    ]);
-    const screen = readScreen(stage.grid).join("\n");
-    expect(screen).toContain("Second");
-    expect(screen).not.toContain("First");
-    expect(stage.scene?.name).toBe("cat");
+    expect(stage.cat).toBeDefined();
   });
 });

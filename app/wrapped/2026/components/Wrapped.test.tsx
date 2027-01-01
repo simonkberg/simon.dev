@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, test, vi } from "bun:test";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { Activity } from "react";
 
-import { chapters, FAKE_ENDING } from "../lib/chapters";
+import { chapters } from "../lib/chapters";
 import { Player } from "../lib/Player";
 import { Wrapped } from "./Wrapped";
 
@@ -81,12 +81,10 @@ describe("Wrapped", () => {
     expect(fireEvent.keyDown(button("Next"), held)).toBe(false);
   });
 
-  test("doesn't count December until the fake ending has passed", () => {
+  test("counts the chapters", () => {
     render(<Wrapped />);
-    for (let index = 0; index < FAKE_ENDING; index++) press("Next");
-    expect(screen.getByText("9/9")).toBeInTheDocument();
     press("Next");
-    expect(screen.getByText("10/13")).toBeInTheDocument();
+    expect(screen.getByText(`2/${chapters.length}`)).toBeInTheDocument();
   });
 
   test("starts over after the last chapter", () => {

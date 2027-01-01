@@ -1,11 +1,12 @@
 import { formatNumber } from "@/lib/formatNumber";
 
-import { NOVEMBER_TOTAL, SOUND_DAYS } from "../data";
+import { TOTAL } from "../data";
 import { COLOR } from "../glyphs";
 import type { Chapter } from "../Stage";
 
-const found = formatNumber(NOVEMBER_TOTAL);
-const HELLO = `Oh. You are early. I am CAT. I was in the headphones all year, and I kept everything: ${found} songs, about ${SOUND_DAYS.november} days of sound. Press Next and I will show you.`;
+const found = formatNumber(TOTAL);
+const HELLO =
+  "Oh, hello. I am CAT. I was in the headphones all of 2026, and I kept everything. Press Next and I will show you.";
 
 const LINES = [
   { at: 0.9, text: "MEOW-DOS 9.0  (C) 2026 CATNIP SYSTEMS" },
@@ -16,7 +17,7 @@ const LINES = [
   { at: 2.7, text: "" },
   { at: 2.8, text: "Mounting drive 2026:" },
   { at: 3.2, text: `  ${found} songs found` },
-  { at: 3.6, text: "  Sector DEC ........ not read" },
+  { at: 3.6, text: "  12 of 12 months OK" },
   { at: 4.1, text: "" },
   { at: 4.2, text: "C:\\> WRAPPED.EXE /USER:SIMON" },
 ];
@@ -28,7 +29,7 @@ export const boot: Chapter = {
   draw(stage) {
     const { grid } = stage;
     const content = stage.present([{ text: HELLO, start: CAT_AT + 0.4 }]);
-    stage.sceneBrightness = stage.progress(CAT_AT, 0.4);
+    stage.catBrightness = stage.progress(CAT_AT, 0.4);
     stage.glitchAt(CAT_AT, 1);
     stage.beepAt(0.9, 880, 0.12, 0.03);
     stage.beepAt(CAT_AT, 90, 0.2, 0.05);

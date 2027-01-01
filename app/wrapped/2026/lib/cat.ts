@@ -1,22 +1,13 @@
-// Fragment shaders for the pictures behind the text. Each draws a small image, two by four
-// pixels to a character cell, that shaders.ts turns into characters: colour picks the
-// palette entry and alpha, the brightness, picks the glyph.
-
-import { rgb, SONG_COLORS } from "./glyphs";
-
-const UNIFORMS = `
+// The cat, as a small image, two by four pixels to a character cell, that shaders.ts turns
+// into characters: colour picks the palette entry and alpha, the brightness, picks the glyph.
+export const CAT = `
 uniform float time;
 uniform vec2 resolution;
 uniform vec2 look;
-`;
-
-const ROTATE = `
 mat2 rotate(float angle) {
   float c = cos(angle), s = sin(angle);
   return mat2(c, -s, s, c);
-}`;
-
-const cat = `${UNIFORMS}${ROTATE}
+}
 uniform vec2 center;
 uniform float zoom;
 uniform float talking;
@@ -154,100 +145,3 @@ void main() {
   }
   color = vec4(tint, clamp(glow, 0., 1.));
 }`;
-
-/** The year as a landscape: days run away from the viewer, each day's hours run across. */
-const terrain = `${UNIFORMS}${ROTATE}
-uniform sampler2D year;
-uniform float day;
-uniform float rise;
-
-const float WIDTH = 14.;
-const vec3 LOW = vec3(.1, .17, .82);
-
-float height(vec2 p) {
-  vec2 u = vec2(p.x / WIDTH + .5, p.y / 365.);
-  if (u != clamp(u, 0., 1.)) return 0.;
-  float plays = texture(year, u).r * .5
-    + texture(year, u - vec2(0., 1. / 365.)).r * .25
-    + texture(year, u + vec2(0., 1. / 365.)).r * .25;
-  return pow(plays, .8) * 1.55 * rise;
-}
-
-float gridLine(float value) { return smoothstep(.9, 1., abs(fract(value) * 2. - 1.)); }
-
-vec4 ground(vec3 p, float depth) {
-  float h = height(p.xz);
-  float slope = height(p.xz + vec2(.3, 0.)) - height(p.xz - vec2(.3, 0.));
-  float line = max(gridLine(p.z), gridLine((p.x / WIDTH + .5) * 24.) * .5);
-  if (abs(p.x) > WIDTH / 2.) return vec4(LOW, .10 * line * exp(-depth * .06));
-  vec3 tint = h < .2 ? LOW : h < .48 ? vec3(.7, .17, .75) : h < .82 ? vec3(1., .42, .94) : vec3(1., .9, .36);
-  return vec4(tint, clamp((.16 + .55 * h + .35 * line - slope * .5) * exp(-depth * .045), 0., 1.));
-}
-
-vec4 sky(vec2 screen) {
-  vec2 p = screen - vec2(look.x * -.15, .47);
-  vec2 q = vec2(abs(p.x), p.y);
-  float ears = max(max(dot(q - vec2(.33, .20), vec2(.97, .10)), dot(q - vec2(.12, .33), vec2(-.72, .69))), .15 - q.y);
-  float edge = min(length(p) - .35, ears);
-  if (edge < 0.) {
-    bool gap = fract((p.y - time * .03) * 9.) < clamp(.15 - p.y * 1.4, 0., .85);
-    bool eyes = length(vec2(q.x - .15, (q.y - .06) * .8)) < .065;
-    bool nose = length(p + vec2(0., .06)) < .035;
-    if (gap || eyes || nose) return vec4(0.);
-    return vec4(p.y > .1 ? vec3(1., .9, .36) : vec3(1., .54, .17), .95);
-  }
-  float halo = exp(-edge * 7.) * .16;
-  if (random(floor(gl_FragCoord.xy / vec2(2., 4.))) > .988) return vec4(1., 1., 1., .25 + .3 * sin(time * 3. + gl_FragCoord.x));
-  return vec4(1., .54, .17, halo);
-}
-
-void main() {
-  vec2 screen = (gl_FragCoord.xy * 2. - resolution) / min(resolution.x, resolution.y);
-  vec3 origin = vec3(look.x * 1.1, 3.3 + look.y * .4, day - 6.);
-  vec3 ray = normalize(vec3(screen.x, screen.y - .42, 1.3));
-  ray.xy *= rotate(-look.x * .12);
-  float depth = .4;
-  for (int i = 0; i < 110 && depth < 46.; i++) {
-    vec3 p = origin + ray * depth;
-    if (p.y > 3.8) break;
-    float above = p.y - height(p.xz);
-    if (above < .01) { color = ground(p, depth); return; }
-    depth += max(.03, above * .38);
-  }
-  color = sky(screen);
-}`;
-
-/** One ring per play of the looping night, coloured by song. */
-const tunnel = `${UNIFORMS}
-uniform sampler2D rings;
-uniform float position;
-
-vec3 songColor(int song) {
-  ${SONG_COLORS.map((color, song) => `if (song == ${song}) return vec3(${rgb(color).join()});`).join("\n  ")}
-  return vec3(.3, .32, .38);
-}
-
-void main() {
-  vec2 p = (gl_FragCoord.xy * 2. - resolution) / min(resolution.x, resolution.y);
-  p -= vec2(sin(time * .5) * .18, cos(time * .37) * .12) + look * .25;
-  float radius = max(length(p), .001);
-  float angle = atan(p.y, p.x) + .35 * sin(time * .2) + .18 / radius;
-  float square = max(abs(cos(angle)), abs(sin(angle)));
-  float wall = max(mix(radius, radius * square * 1.15, .55), .001);
-  if (wall < .16) {
-    bool eyes = length(vec2(abs(p.x) - .055, (p.y - .01) * 1.3)) < .034;
-    color = eyes && fract(time * .21) > .03 ? vec4(.3, 1., .56, 1.) : vec4(0.);
-    return;
-  }
-  float depth = 1.15 / wall;
-  float along = position + depth * .9;
-  float ring = floor(along);
-  float panel = angle / 6.2831 * 8. + .5 * mod(ring, 2.);
-  int song = int(texelFetch(rings, ivec2(int(mod(ring, float(textureSize(rings, 0).x))), 0), 0).r * 255. + .5);
-  float glow = step(.06, fract(panel)) * step(.10, fract(along))
-    * (.25 + .75 * pow(1. - fract(along), 1.5)) * exp(-depth * .13) * smoothstep(.10, .3, wall);
-  if (random(vec2(ring, floor(panel))) > .7) glow *= .45;
-  color = vec4(songColor(song), clamp(glow, 0., 1.));
-}`;
-
-export const scenes = { cat, terrain, tunnel };

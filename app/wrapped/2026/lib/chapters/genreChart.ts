@@ -39,16 +39,11 @@ function column(month: number, steps: number, emoOnly: boolean): Color[] {
   return colors;
 }
 
-interface Chart {
-  months: number;
-  emoOnly?: boolean;
-}
-
 /** The genres month by month in a window. Returns where the text beside it goes. */
 export function drawGenres(
   grid: Grid,
   content: Box,
-  { months, emoOnly = false }: Chart,
+  { months, emoOnly = false }: { months: number; emoOnly?: boolean },
 ) {
   grid.box(content, { title: "GENRES.SYS", bg: COLOR.black });
   const columnWidth = grid.vertical ? 3 : 2;
@@ -60,7 +55,7 @@ export function drawGenres(
     const left = x + month * columnWidth;
     const read = month < months;
     const fg = read ? COLOR.white : COLOR.grey;
-    grid.text(left, y + height, name.slice(0, width), { fg });
+    grid.text(left, y + height, name.charAt(0), { fg });
     if (!read) {
       grid.fill({ x: left, y, width, height }, "·", { fg });
       return;

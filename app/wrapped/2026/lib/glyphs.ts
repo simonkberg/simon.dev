@@ -57,14 +57,6 @@ export type Color = (typeof COLOR)[keyof typeof COLOR];
 export const rgb = (color: Color) =>
   [1, 3, 5].map((at) => parseInt(PALETTE[color].slice(at, at + 2), 16) / 255);
 
-export const SONG_COLORS = [
-  COLOR.red,
-  COLOR.yellow,
-  COLOR.lime,
-  COLOR.cyan,
-  COLOR.pink,
-];
-
 export const RAMP = Int32Array.from(" .·:-=+*oxO#%▒▓█", glyphIndex);
 
 const ATLAS_SIZE = 16;

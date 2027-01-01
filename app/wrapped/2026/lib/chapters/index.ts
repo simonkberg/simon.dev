@@ -3,11 +3,10 @@ import { albumsChapter } from "./albums";
 import { artistsChapter } from "./artists";
 import { boot } from "./boot";
 import { crash } from "./crash";
-import { credits } from "./credits";
 import { decemberChapter } from "./december";
-import { emo } from "./emo";
+import { favouritesChapter } from "./favourites";
 import { genresChapter } from "./genres";
-import { nightChapter } from "./night";
+import { noise } from "./noise";
 import { silence } from "./silence";
 import { songsChapter } from "./songs";
 import { summary } from "./summary";
@@ -18,15 +17,12 @@ export const chapters: Chapter[] = [
   year,
   silence,
   artistsChapter,
+  favouritesChapter,
   songsChapter,
-  nightChapter,
-  genresChapter,
-  crash,
-  credits,
-  decemberChapter,
   albumsChapter,
-  emo,
+  genresChapter,
+  decemberChapter,
+  noise,
+  crash,
   summary,
 ];
-
-export const FAKE_ENDING = chapters.indexOf(credits);

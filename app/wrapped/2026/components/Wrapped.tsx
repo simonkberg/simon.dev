@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useEffectEvent, useReducer, useRef } from "react";
 
 import { vt323 } from "../assets/font";
-import { chapters, FAKE_ENDING } from "../lib/chapters";
+import { chapters } from "../lib/chapters";
 import { Player } from "../lib/Player";
 
 import styles from "./Wrapped.module.css";
@@ -114,9 +114,6 @@ export const Wrapped = () => {
     dispatch({ type: "soundToggled" });
   };
 
-  // December stays out of the count until the show gets there.
-  const length =
-    state.chapter <= FAKE_ENDING ? FAKE_ENDING + 1 : chapters.length;
   const isLast = state.chapter === chapters.length - 1;
 
   return (
@@ -144,7 +141,7 @@ export const Wrapped = () => {
           </button>
         )}
         <span className={styles["progress"]}>
-          {state.chapter + 1}/{length}
+          {state.chapter + 1}/{chapters.length}
         </span>
         <button
           type="button"
