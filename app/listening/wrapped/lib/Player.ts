@@ -58,11 +58,19 @@ export class Player {
     const { signal } = this.#cleanup;
     // Until the first click or key press on the page, browsers keep it silent.
     const unlock = () => {
-      if (this.#audio?.state === "suspended") void this.#audio.resume();
+      if (this.#audio?.state === "running") return;
+      // An interrupted one can refuse, and then the next click tries again.
+      this.#audio?.resume().catch(() => {});
     };
     window.addEventListener("click", unlock, { signal });
-    // Not on keydown: a space on the sound button would unlock it, and then switch it off.
-    window.addEventListener("keyup", unlock, { signal });
+    window.addEventListener(
+      "keydown",
+      ({ key }) => {
+        // On the sound button its click follows later, and would switch off what this unlocked.
+        if (key !== " ") unlock();
+      },
+      { signal },
+    );
     // Without the font the show still works, in the browser's own monospace.
     await Promise.allSettled([document.fonts.load(`16px ${fontFamily}`)]);
     if (signal.aborted) return;
@@ -127,10 +135,12 @@ export class Player {
     this.#audio = undefined;
     if (!on) return;
     const audio = new AudioContext();
-    audio.onstatechange = () => {
+    const report = () => {
       if (audio === this.#audio) this.#onAudible(audio.state === "running");
     };
+    audio.onstatechange = report;
     this.#audio = audio;
+    report();
   }
 
   dispose() {

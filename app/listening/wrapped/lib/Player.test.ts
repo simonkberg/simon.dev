@@ -32,7 +32,7 @@ const audio = {
     gain: { setValueAtTime: vi.fn(), linearRampToValueAtTime: vi.fn() },
     connect: vi.fn(),
   }),
-  resume: vi.fn(),
+  resume: vi.fn<() => Promise<void>>(),
   close: vi.fn(),
 };
 
@@ -85,6 +85,7 @@ beforeEach(() => {
   now = 0;
   reducedMotion.matches = false;
   audio.state = "running";
+  audio.resume.mockRejectedValue(new Error("interrupted"));
   vi.mocked(Renderer).mockImplementation(function () {
     return renderer as never;
   });
@@ -283,11 +284,16 @@ describe("Player", () => {
     player.setSound(true);
     nextFrame();
     expect(oscillator.start).not.toHaveBeenCalled();
+    const press = (key: string) =>
+      window.dispatchEvent(new KeyboardEvent("keydown", { key }));
+    press(" ");
+    expect(audio.resume).not.toHaveBeenCalled();
+    press("ArrowRight");
     window.dispatchEvent(new Event("click"));
-    expect(audio.resume).toHaveBeenCalledTimes(1);
+    expect(audio.resume).toHaveBeenCalledTimes(2);
     audio.state = "running";
-    window.dispatchEvent(new Event("keyup"));
-    expect(audio.resume).toHaveBeenCalledTimes(1);
+    window.dispatchEvent(new Event("click"));
+    expect(audio.resume).toHaveBeenCalledTimes(2);
     player.show(chapter("second"));
     nextFrame();
     expect(oscillator.start).toHaveBeenCalledTimes(1);
@@ -296,7 +302,6 @@ describe("Player", () => {
   test("tells when it can be heard, and nothing once it is off", async () => {
     const { player } = await start();
     player.setSound(true);
-    audio.onstatechange();
     expect(onAudible).toHaveBeenLastCalledWith(true);
     audio.state = "suspended";
     audio.onstatechange();
