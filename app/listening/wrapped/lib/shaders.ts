@@ -170,9 +170,12 @@ vec3 picture(vec2 glass) {
 void main() {
   vec2 glass = bulge(turn((gl_FragCoord.xy - center) / size * 2.));
   float rim = length(max(abs(glass - .5) - .482, 0.)) - .018;
+  float pixel = 1. / size.y;
   // Beside the screen only a little of its light shows, and past that only the page.
-  vec3 shine = .3 * (1. - smoothstep(0., .03, rim)) * texture(bloom, clamp(glass, .02, .98)).rgb;
+  vec3 caught = texture(bloom, clamp(glass, .02, .98)).rgb * power;
+  vec3 shine = .3 * (1. - smoothstep(0., .03, rim)) * caught;
+  color = vec4(shine, max(shine.r, max(shine.g, shine.b)));
+  if (rim > pixel) return;
   vec3 screen = pow(clamp(picture(glass), 0., 1.), vec3(.92));
-  float solid = 1. - smoothstep(-.002, .002, rim);
-  color = mix(vec4(shine, max(shine.r, max(shine.g, shine.b))), vec4(screen, 1.), solid);
+  color = mix(color, vec4(screen, 1.), 1. - smoothstep(-pixel, pixel, rim));
 }`;
