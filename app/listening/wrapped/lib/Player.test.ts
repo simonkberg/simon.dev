@@ -284,11 +284,12 @@ describe("Player", () => {
     player.setSound(true);
     nextFrame();
     expect(oscillator.start).not.toHaveBeenCalled();
-    const press = (key: string) =>
-      window.dispatchEvent(new KeyboardEvent("keydown", { key }));
-    press(" ");
+    const button = document.createElement("button");
+    document.body.append(button);
+    const space = { key: " ", bubbles: true };
+    button.dispatchEvent(new KeyboardEvent("keydown", space));
     expect(audio.resume).not.toHaveBeenCalled();
-    press("ArrowRight");
+    document.body.dispatchEvent(new KeyboardEvent("keydown", space));
     window.dispatchEvent(new Event("click"));
     expect(audio.resume).toHaveBeenCalledTimes(2);
     audio.state = "running";

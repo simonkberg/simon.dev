@@ -33,14 +33,17 @@ export const favoritesChapter: Chapter = {
     const titleX = grid.align(titleWidth, { x, width });
     grid.lettering(titleX, y, TITLE, COLOR.orange);
     const top = y + 5;
-    const height = MONTHS.length + 5;
+    // A line to each month on a vertical page, grouped by quarter, and two on a horizontal one.
+    const lineOf = (month: number) =>
+      grid.vertical ? month + Math.floor(month / 3) : month * 2;
+    const height = lineOf(MONTHS.length - 1) + 3;
     grid.box({ x, y: top, width, height }, { title: "FAVORITES.DB" });
     favorites.forEach(({ name, plays }, month) => {
       const start = 0.3 + month * 0.15;
       const reveal = stage.progress(start, 0.7);
       stage.noteAt(start, plays / most);
       if (reveal === 0) return;
-      const row = top + 1 + month + Math.floor(month / 3);
+      const row = top + 1 + lineOf(month);
       const highlight = name === back && stage.time >= REVEAL;
       const { fg, bg } = rowStyle(highlight);
       grid.fill({ x: x + 1, y: row, width: width - 2, height: 1 }, " ", { bg });

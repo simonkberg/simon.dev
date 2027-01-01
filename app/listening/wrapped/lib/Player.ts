@@ -65,9 +65,10 @@ export class Player {
     window.addEventListener("click", unlock, { signal });
     window.addEventListener(
       "keydown",
-      ({ key }) => {
-        // On the sound button its click follows later, and would switch off what this unlocked.
-        if (key !== " ") unlock();
+      ({ key, target }) => {
+        // A button's click follows later, and the sound button's would switch off what this unlocked.
+        if (key === " " && target instanceof HTMLButtonElement) return;
+        unlock();
       },
       { signal },
     );
