@@ -72,7 +72,8 @@
 
   --label: 0;
   --gutter: 0;
-  --indent: 0;
+  /* With its unit, since calc() subtracts it from a length. */
+  --indent: 0px;
   --measure: none;
   --section-display: block;
   --section-columns: none;
@@ -268,6 +269,8 @@
   --row-hover: var(--wash);
 
   --skeleton-animation: pulse 1.6s ease-in-out infinite;
+
+  --wrapped-width: 100%;
 }
 
 :root[data-theme="light"] {
@@ -728,6 +731,9 @@
   --skeleton-animation: type 2.55s linear infinite;
   --spoiler-bg: var(--ink);
   --spoiler-hover-bg: var(--muted);
+
+  /* The text column is too narrow for its small letters. */
+  --wrapped-width: min(100vw - 2rem, 60rem);
 }
 
 @media (width < 46rem) {
@@ -2921,6 +2927,73 @@ tbody tr:hover {
       grid-column: span 3;
       grid-row: span 3;
     }
+  }
+}
+
+/* The picture takes the page's whole width, with the heading above it in every look. */
+section:has(> .wrapped) {
+  --section-columns: minmax(0, 1fr);
+  --section-body-column: 1;
+  --heading-row: auto;
+  row-gap: 0.75rem;
+}
+
+.wrapped {
+  /* Never so tall that the controls leave the screen, unless it would get too small to read. */
+  --width: min(var(--wrapped-width), max(40rem, (100svh - 6.5rem) * 1.6));
+  container-type: inline-size;
+  width: var(--width);
+  max-width: none;
+  margin-inline-start: calc((100% - var(--indent) - var(--width)) / 2);
+}
+
+.wrapped-screen {
+  position: relative;
+  aspect-ratio: 1.6;
+  background: #05060a;
+  cursor: pointer;
+  touch-action: manipulation;
+
+  /* Narrower, the show switches to its vertical format. */
+  @container (width < 40rem) {
+    width: min(100%, 26rem, max(18rem, (100svh - 6.5rem) * 6 / 11));
+    margin-inline: auto;
+    aspect-ratio: 6 / 11;
+  }
+
+  > canvas {
+    position: absolute;
+    width: 100%;
+    height: 100%;
+  }
+}
+
+.wrapped-controls {
+  display: flex;
+  justify-content: center;
+  gap: 2ch;
+  margin-block-start: 0.5lh;
+  font-variant-numeric: tabular-nums;
+
+  > button {
+    padding-block: 0.25lh;
+
+    &:disabled {
+      color: var(--muted);
+      text-decoration-line: none;
+      background: none;
+      cursor: default;
+    }
+
+    &[aria-pressed="true"] {
+      color: var(--on-accent);
+      background: var(--accent);
+    }
+  }
+
+  > span {
+    padding-block: 0.25lh;
+    color: var(--muted);
   }
 }
 

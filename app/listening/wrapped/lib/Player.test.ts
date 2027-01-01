@@ -33,6 +33,7 @@ const audio = {
 let frames: FrameRequestCallback[] = [];
 let now = 0;
 let resized = () => {};
+let scrolled = (_isIntersecting: boolean) => {};
 const reducedMotion = { matches: false };
 
 const nextFrame = (seconds = 0.05) => {
@@ -61,6 +62,7 @@ async function start(first = chapter("first")) {
   const playing = player.play("VT323");
   await Promise.resolve();
   await new Promise((resolve) => setTimeout(resolve));
+  scrolled(true);
   return { host, player, playing, first };
 }
 
@@ -87,6 +89,18 @@ beforeEach(() => {
     class {
       constructor(callback: () => void) {
         resized = callback;
+      }
+      observe() {}
+      disconnect() {}
+    },
+  );
+  vi.stubGlobal(
+    "IntersectionObserver",
+    class {
+      constructor(
+        callback: (entries: Partial<IntersectionObserverEntry>[]) => void,
+      ) {
+        scrolled = (isIntersecting) => callback([{ isIntersecting }]);
       }
       observe() {}
       disconnect() {}
@@ -137,11 +151,23 @@ describe("Player", () => {
     expect(lastShot()?.grid.vertical).toBe(true);
   });
 
+  test("pauses while it is scrolled out of sight", async () => {
+    const { first } = await start();
+    nextFrame();
+    scrolled(false);
+    nextFrame();
+    expect(renderer.render).toHaveBeenCalledTimes(1);
+    scrolled(true);
+    nextFrame();
+    expect(lastTime(first)).toBeCloseTo(0.1);
+  });
+
   test("waits to draw until it has a size", async () => {
     const host = document.createElement("div");
     size(host, 0, 0);
     void new Player(host, chapter("first")).play("VT323");
     await new Promise((resolve) => setTimeout(resolve));
+    scrolled(true);
     nextFrame();
     expect(renderer.render).not.toHaveBeenCalled();
   });

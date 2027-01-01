@@ -4,7 +4,7 @@ import { wrap } from "../text";
 
 const ERROR = [
   "A fatal exception has occurred in module CAT.",
-  "Cause: too many feelings. December had more emo and folk punk than the other eleven months put together.",
+  "Cause: too many feelings.",
   "* Press Next to hug the cat",
   "* Press it twice to pretend you are fine",
 ];

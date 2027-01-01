@@ -15,8 +15,12 @@ export class Player {
   readonly #canvas = document.createElement("canvas");
   readonly #cleanup = new AbortController();
   readonly #resizes = new ResizeObserver(() => this.#resize());
+  readonly #scrolls = new IntersectionObserver((entries) => {
+    this.#visible = entries.at(-1)?.isIntersecting ?? false;
+  });
   readonly #motion = matchMedia("(prefers-reduced-motion: reduce)");
   #chapter: Chapter;
+  #visible = false;
   #clock = 0;
   #started = 0;
   #previous = -1;
@@ -45,6 +49,7 @@ export class Player {
     this.#lettering = createLettering(fontFamily);
     this.#resize();
     this.#resizes.observe(this.#host);
+    this.#scrolls.observe(this.#host);
     this.#host.addEventListener(
       "pointermove",
       ({ pointerType, clientX, clientY }) => {
@@ -68,7 +73,7 @@ export class Player {
       const seconds = Math.min(LONGEST_FRAME, Math.max(0, now - last) / 1000);
       last = now;
       try {
-        this.#draw(renderer, seconds);
+        if (this.#visible) this.#draw(renderer, seconds);
         this.#frame = requestAnimationFrame(tick);
       } catch (error) {
         reject(error as Error);
@@ -96,6 +101,7 @@ export class Player {
     cancelAnimationFrame(this.#frame);
     this.#cleanup.abort();
     this.#resizes.disconnect();
+    this.#scrolls.disconnect();
     void this.#audio?.close();
     this.#canvas.remove();
   }

@@ -44,7 +44,7 @@ describe("Wrapped", () => {
 
   test("goes through them with the keys, ignoring one held down", () => {
     render(<Wrapped />);
-    fireEvent.keyDown(window, { key: " " });
+    fireEvent.keyDown(window, { key: "ArrowRight" });
     fireEvent.keyDown(window, { key: "ArrowRight" });
     fireEvent.keyDown(window, { key: "ArrowRight", repeat: true });
     expect(screen.getByText(caption(2))).toBeInTheDocument();
@@ -52,11 +52,10 @@ describe("Wrapped", () => {
     expect(screen.getByText(caption(1))).toBeInTheDocument();
   });
 
-  test("leaves other keys and the browser's shortcuts alone", () => {
+  test("leaves keys that scroll and the browser's shortcuts alone", () => {
     render(<Wrapped />);
-    fireEvent.keyDown(window, { key: "a" });
+    fireEvent.keyDown(window, { key: " " });
     fireEvent.keyDown(window, { key: "ArrowRight", altKey: true });
-    fireEvent.keyDown(window, { key: " ", shiftKey: true });
     expect(screen.getByText(caption(0))).toBeInTheDocument();
   });
 
@@ -65,20 +64,6 @@ describe("Wrapped", () => {
     const [host] = vi.mocked(Player).mock.lastCall ?? [];
     if (host) fireEvent.click(host);
     expect(screen.getByText(caption(1))).toBeInTheDocument();
-  });
-
-  test("leaves space to the button that has focus", () => {
-    render(<Wrapped />);
-    fireEvent.keyDown(button("Sound"), { key: " " });
-    expect(screen.getByText(caption(0))).toBeInTheDocument();
-  });
-
-  test("stops Enter from clicking a button over and over", () => {
-    render(<Wrapped />);
-    const enter = { key: "Enter" };
-    expect(fireEvent.keyDown(button("Next"), enter)).toBe(true);
-    const held = { ...enter, shiftKey: true, repeat: true };
-    expect(fireEvent.keyDown(button("Next"), held)).toBe(false);
   });
 
   test("counts the chapters", () => {
@@ -123,17 +108,8 @@ describe("Wrapped", () => {
     await act(async () => render(<Wrapped />));
     expect(player.dispose).toHaveBeenCalled();
     expect(screen.queryByRole("button", { name: "Sound" })).toBeNull();
-    const text = screen.getByText(caption(0));
-    Object.defineProperty(text, "clientHeight", { value: 100 });
-    const scrollBy = vi.spyOn(text, "scrollBy").mockReturnValue();
-    fireEvent.keyDown(window, { key: " " });
-    fireEvent.keyDown(window, { key: "PageUp" });
-    expect(scrollBy).toHaveBeenCalledWith({ top: 90 });
-    expect(scrollBy).toHaveBeenLastCalledWith({ top: -90 });
-    text.scrollTop = 50;
     press("Next");
     expect(screen.getByText(caption(1))).toBeVisible();
-    expect(text.scrollTop).toBe(0);
   });
 
   test("stops the player when it leaves the page", () => {

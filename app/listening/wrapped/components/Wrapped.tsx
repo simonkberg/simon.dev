@@ -1,13 +1,12 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useEffectEvent, useReducer, useRef } from "react";
+
+import { hasModifier } from "@/components/chat/arrowFocus";
 
 import { vt323 } from "../assets/font";
 import { chapters } from "../lib/chapters";
 import { Player } from "../lib/Player";
-
-import styles from "./Wrapped.module.css";
 
 interface State {
   picture: "drawn" | "unavailable";
@@ -34,14 +33,6 @@ function reducer(state: State, action: Action): State {
   }
 }
 
-const NEXT_KEYS = [" ", "Enter", "ArrowRight", "PageDown"];
-const BACK_KEYS = ["ArrowLeft", "PageUp"];
-const PRESS_KEYS = [" ", "Enter"];
-const SCROLL_KEYS = [" ", "PageDown", "PageUp"];
-
-const isControl = (target: EventTarget | null) =>
-  target instanceof Element && target.closest("a, button") !== null;
-
 export const Wrapped = () => {
   const [state, dispatch] = useReducer(reducer, {
     picture: "drawn",
@@ -49,7 +40,6 @@ export const Wrapped = () => {
     sound: false,
   });
   const screen = useRef<HTMLDivElement>(null);
-  const caption = useRef<HTMLParagraphElement>(null);
   const player = useRef<Player>(null);
   const chapter = chapters[state.chapter];
   const unavailable = state.picture === "unavailable";
@@ -81,33 +71,17 @@ export const Wrapped = () => {
 
   useEffect(() => {
     if (chapter) player.current?.show(chapter);
-    caption.current?.scrollTo(0, 0);
   }, [chapter]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      const { key, target, repeat, ctrlKey, metaKey, altKey, shiftKey } = event;
-      const isNext = NEXT_KEYS.includes(key);
-      if (!isNext && !BACK_KEYS.includes(key)) return;
-      if (PRESS_KEYS.includes(key) && isControl(target)) {
-        // A button held down with Enter would click over and over.
-        if (repeat) event.preventDefault();
-        return;
-      }
-      if (ctrlKey || metaKey || altKey || shiftKey) return;
-      event.preventDefault();
-      if (unavailable && SCROLL_KEYS.includes(key)) {
-        // The browser would only scroll the text if it had focus.
-        const page = (caption.current?.clientHeight ?? 0) * 0.9;
-        caption.current?.scrollBy({ top: isNext ? page : -page });
-        return;
-      }
-      if (repeat) return;
-      dispatch({ type: isNext ? "nextPressed" : "backPressed" });
+      if (event.repeat || hasModifier(event)) return;
+      if (event.key === "ArrowRight") dispatch({ type: "nextPressed" });
+      if (event.key === "ArrowLeft") dispatch({ type: "backPressed" });
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [unavailable]);
+  }, []);
 
   const toggleSound = () => {
     player.current?.setSound(!state.sound);
@@ -117,42 +91,43 @@ export const Wrapped = () => {
   const isLast = state.chapter === chapters.length - 1;
 
   return (
-    <div className={`${styles["wrapped"]} ${vt323.className}`}>
-      <h1 className="visually-hidden">Simon&apos;s 2026 in music</h1>
-      <div className={styles["screen"]}>
-        {!unavailable && <div ref={screen} className={styles["canvas"]} />}
-        <p
-          ref={caption}
-          className={unavailable ? styles["caption"] : "visually-hidden"}
-          aria-live="polite"
+    <div className="wrapped">
+      {!unavailable && <div ref={screen} className="wrapped-screen" />}
+      <p
+        className={unavailable ? undefined : "visually-hidden"}
+        aria-live="polite"
+      >
+        {chapter?.caption}
+      </p>
+      <div className="wrapped-controls">
+        <button
+          type="button"
+          className="link"
+          disabled={state.chapter === 0}
+          onClick={() => dispatch({ type: "backPressed" })}
         >
-          {chapter?.caption}
-        </p>
-      </div>
-      <div className={styles["controls"]}>
-        <Link href="/">Exit</Link>
+          Back
+        </button>
+        <span>
+          {state.chapter + 1}/{chapters.length}
+        </span>
+        <button
+          type="button"
+          className="link"
+          onClick={() => dispatch({ type: "nextPressed" })}
+        >
+          {isLast ? "Again" : "Next"}
+        </button>
         {!unavailable && (
           <button
             type="button"
+            className="link"
             aria-pressed={state.sound}
             onClick={toggleSound}
           >
             Sound
           </button>
         )}
-        <span className={styles["progress"]}>
-          {state.chapter + 1}/{chapters.length}
-        </span>
-        <button
-          type="button"
-          disabled={state.chapter === 0}
-          onClick={() => dispatch({ type: "backPressed" })}
-        >
-          Back
-        </button>
-        <button type="button" onClick={() => dispatch({ type: "nextPressed" })}>
-          {isLast ? "Again" : "Next"}
-        </button>
       </div>
     </div>
   );
