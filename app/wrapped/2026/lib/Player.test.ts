@@ -35,7 +35,6 @@ let now = 0;
 let resized = () => {};
 const reducedMotion = { matches: false };
 
-/** Runs the next animation frame, `seconds` after the last. */
 const nextFrame = (seconds = 0.05) => {
   now += seconds * 1000;
   for (const frame of frames.splice(0)) frame(now);

@@ -3,10 +3,10 @@ import { formatNumber } from "@/lib/formatNumber";
 import { greetings, november, NOVEMBER_TOTAL } from "../data";
 import { COLOR } from "../glyphs";
 import type { Chapter, Stage } from "../Stage";
+import { wrap } from "../text";
 
 const ROWS_PER_SECOND = 3;
-const GLITCH_AT = 11;
-const SECONDS_PER_PAGE = 4;
+const SCROLLER_SPEED = 24;
 
 const TWIST =
   "Is the other wrapped gone? It always stops here, at 30 November. I did not stop. I left the year running.";
@@ -21,21 +21,27 @@ const CREDITS = [
   { role: "Stunts", name: "the keyboard" },
 ];
 
-const GREETINGS = `GREETINGS TO ${greetings.join(" * ")} ... AND TO EVERYONE WHO STAYED UP WITH US ...   `;
+const GREETINGS = `GREETINGS TO ${greetings.join(" * ")} ... AND TO EVERYONE WHO STAYED UP WITH US`;
+// Late enough for the last greeting to cross most of the screen.
+const GLITCH_AT = Math.ceil(GREETINGS.length / SCROLLER_SPEED) + 2;
 const RAINBOW = [COLOR.cyan, COLOR.lime, COLOR.yellow, COLOR.red, COLOR.pink];
 
-function drawScroller({ grid, time, motion, still }: Stage, y: number) {
-  // Without motion the names change a page at a time.
-  const offset = still
-    ? Math.floor(time / SECONDS_PER_PAGE) * grid.width
-    : Math.floor(time * 12);
-  for (let x = 0; x < grid.width; x++) {
-    const index = offset + x - (still ? 0 : grid.width);
-    if (index < 0) continue;
-    const character = GREETINGS[index % GREETINGS.length] ?? " ";
-    const wave = still ? 0 : Math.sin(x * 0.13 + time * 2.2) * 1.5;
+function drawScroller(stage: Stage, bottom: number) {
+  const { grid, time, motion, still } = stage;
+  if (still) {
+    const lines = wrap(GREETINGS, grid.width - 4);
+    lines.forEach((line, row) => {
+      const fg = RAINBOW[row % RAINBOW.length];
+      grid.center(bottom - lines.length + row, line, { fg });
+    });
+    return;
+  }
+  const offset = Math.floor(time * SCROLLER_SPEED) - grid.width;
+  for (let x = Math.max(0, -offset); x < grid.width; x++) {
+    const wave = Math.sin(x * 0.13 + time * 2.2) * 1.5;
+    const character = GREETINGS.charAt(offset + x);
     const fg = RAINBOW[Math.floor(x / 7 + motion * 2) % RAINBOW.length];
-    grid.put(x, y + wave, character, { fg });
+    if (character) grid.put(x, bottom - 3 + wave, character, { fg });
   }
 }
 
@@ -69,7 +75,7 @@ export const credits: Chapter = {
         grid.text(middle - role.length - 2, y, role, { fg: COLOR.silver });
         grid.text(middle + 1, y, name, { fg: COLOR.cyan });
       });
-      drawScroller(stage, grid.height - 5);
+      drawScroller(stage, grid.height - 2);
       grid.status("Thank you for listening");
       return;
     }

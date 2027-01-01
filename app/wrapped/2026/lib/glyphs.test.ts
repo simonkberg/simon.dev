@@ -12,7 +12,6 @@ import {
 const INKED_ROWS = [3, 4, 5];
 const WIDTH = 9;
 
-/** The parts of a 2D canvas that glyphs use. Its text is a bar, three pixels tall. */
 const context = {
   fillText: vi.fn(),
   fillRect: vi.fn(),

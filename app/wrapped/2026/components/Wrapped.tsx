@@ -49,6 +49,7 @@ export const Wrapped = () => {
     sound: false,
   });
   const screen = useRef<HTMLDivElement>(null);
+  const caption = useRef<HTMLParagraphElement>(null);
   const player = useRef<Player>(null);
   const chapter = chapters[state.chapter];
   const unavailable = state.picture === "unavailable";
@@ -87,14 +88,19 @@ export const Wrapped = () => {
       const { key, target, repeat, ctrlKey, metaKey, altKey, shiftKey } = event;
       const isNext = NEXT_KEYS.includes(key);
       if (!isNext && !BACK_KEYS.includes(key)) return;
-      if (ctrlKey || metaKey || altKey || shiftKey) return;
       if (PRESS_KEYS.includes(key) && isControl(target)) {
         // A button held down with Enter would click over and over.
         if (repeat) event.preventDefault();
         return;
       }
-      if (unavailable && SCROLL_KEYS.includes(key)) return;
+      if (ctrlKey || metaKey || altKey || shiftKey) return;
       event.preventDefault();
+      if (unavailable && SCROLL_KEYS.includes(key)) {
+        // The browser would only scroll the text if it had focus.
+        const page = (caption.current?.clientHeight ?? 0) * 0.9;
+        caption.current?.scrollBy({ top: isNext ? page : -page });
+        return;
+      }
       if (repeat) return;
       dispatch({ type: isNext ? "nextPressed" : "backPressed" });
     };
@@ -118,6 +124,7 @@ export const Wrapped = () => {
       <div className={styles["screen"]}>
         {!unavailable && <div ref={screen} className={styles["canvas"]} />}
         <p
+          ref={caption}
           className={unavailable ? styles["caption"] : "visually-hidden"}
           aria-live="polite"
         >

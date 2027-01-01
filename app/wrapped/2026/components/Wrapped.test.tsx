@@ -77,7 +77,7 @@ describe("Wrapped", () => {
     render(<Wrapped />);
     const enter = { key: "Enter" };
     expect(fireEvent.keyDown(button("Next"), enter)).toBe(true);
-    const held = { ...enter, repeat: true };
+    const held = { ...enter, shiftKey: true, repeat: true };
     expect(fireEvent.keyDown(button("Next"), held)).toBe(false);
   });
 
@@ -125,7 +125,13 @@ describe("Wrapped", () => {
     await act(async () => render(<Wrapped />));
     expect(player.dispose).toHaveBeenCalled();
     expect(screen.queryByRole("button", { name: "Sound" })).toBeNull();
-    expect(fireEvent.keyDown(window, { key: "PageDown" })).toBe(true);
+    const text = screen.getByText(caption(0));
+    Object.defineProperty(text, "clientHeight", { value: 100 });
+    const scrollBy = vi.spyOn(text, "scrollBy").mockReturnValue();
+    fireEvent.keyDown(window, { key: " " });
+    fireEvent.keyDown(window, { key: "PageUp" });
+    expect(scrollBy).toHaveBeenCalledWith({ top: 90 });
+    expect(scrollBy).toHaveBeenLastCalledWith({ top: -90 });
     press("Next");
     expect(screen.getByText(caption(1))).toBeVisible();
   });

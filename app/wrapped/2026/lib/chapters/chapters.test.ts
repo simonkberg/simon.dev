@@ -86,7 +86,9 @@ test.each(formats)("every credit fits in the %s format", (_name, create) => {
 test("the credits roll before the cat comes back", () => {
   const rolling = screenOf("credits", 8, horizontalGrid()).join("\n");
   expect(rolling).toContain("Music supervision   Simon");
-  const after = screenOf("credits", 20, horizontalGrid()).join("\n");
+  const greeted = screenOf("credits", 15, horizontalGrid()).join("\n");
+  expect(greeted).toContain("YONE WHO STAYED UP");
+  const after = screenOf("credits", 30, horizontalGrid()).join("\n");
   expect(after).toContain("I left the year running.");
 });
 
@@ -94,8 +96,7 @@ test("reduced motion shows the credits without rolling them", () => {
   const screen = screenOf("credits", 0.5, horizontalGrid(), true).join("\n");
   expect(screen).toContain("Starring   Smog");
   expect(screen).toContain("GREETINGS TO Smog * Yo La Tengo");
-  const later = screenOf("credits", 5, horizontalGrid(), true).join("\n");
-  expect(later).not.toContain("GREETINGS TO Smog");
+  expect(screen).toContain("WHO STAYED UP WITH US");
 });
 
 test("reduced motion shows the whole night at once", () => {
