@@ -1,16 +1,19 @@
 import { createLettering } from "./glyphs";
 import { Grid } from "./Grid";
-import { Renderer } from "./Renderer";
+import { Renderer, type Shot } from "./Renderer";
 import { type Chapter, type Sound, Stage } from "./Stage";
 
 const MAX_PIXEL_RATIO = 2;
 /** Past this the picture gains nothing, and a 5K screen would stutter. */
 const MAX_PIXELS = 5_000_000;
+/** How far the light goes past the screen, as a share of its shorter side. */
+const REACH = 0.5;
 const POWER_ON_SECONDS = 0.9;
 /** A tab that was away picks up where it left off, not where it would have been. */
 const LONGEST_FRAME = 0.1;
 
-const clamp = (value: number) => Math.min(1, Math.max(-1, value));
+const clamp = (value: number, least: number, most: number) =>
+  Math.min(most, Math.max(least, value));
 
 export class Player {
   readonly #host: HTMLElement;
@@ -29,6 +32,7 @@ export class Player {
   #pointer = { x: 0, y: 0 };
   #tilt = { x: 0, y: 0 };
   #grid: Grid | undefined;
+  #placement: Pick<Shot, "center" | "size" | "reach"> | undefined;
   #lettering: ReturnType<typeof createLettering> | undefined;
   #audio: AudioContext | undefined;
   #frame = 0;
@@ -50,6 +54,7 @@ export class Player {
     this.#lettering = createLettering(fontFamily);
     this.#resize();
     this.#resizes.observe(this.#host);
+    this.#resizes.observe(document.body);
     this.#scrolls.observe(this.#host);
     window.addEventListener(
       "pointermove",
@@ -57,8 +62,8 @@ export class Player {
         if (pointerType === "touch") return;
         const { left, top, width, height } = this.#host.getBoundingClientRect();
         this.#pointer = {
-          x: clamp(((clientX - left) / width) * 2 - 1),
-          y: clamp(1 - ((clientY - top) / height) * 2),
+          x: clamp(((clientX - left) / width) * 2 - 1, -1, 1),
+          y: clamp(1 - ((clientY - top) / height) * 2, -1, 1),
         };
       },
       { signal },
@@ -107,22 +112,45 @@ export class Player {
     this.#canvas.remove();
   }
 
+  /** The canvas goes past the host as far as the light does, but never makes the page scroll. */
   #resize() {
-    const { clientWidth, clientHeight } = this.#host;
-    if (!this.#lettering || clientWidth === 0 || clientHeight === 0) return;
+    const { clientWidth: width, clientHeight: height } = this.#host;
+    if (!this.#lettering || width === 0 || height === 0) return;
+    const { left, right, bottom } = this.#host.getBoundingClientRect();
+    const view = document.documentElement;
+    const body = document.body.getBoundingClientRect();
+    const pageBottom = Math.max(body.bottom, view.clientHeight - scrollY);
+    const reach = Math.min(width, height) * REACH;
+    const before = clamp(left, 0, reach);
+    const after = clamp(view.clientWidth - right, 0, reach);
+    const below = clamp(pageBottom - bottom, 0, reach);
+    const fullWidth = before + width + after;
+    const fullHeight = reach + height + below;
     const ratio = Math.min(
       MAX_PIXEL_RATIO,
       devicePixelRatio,
-      Math.sqrt(MAX_PIXELS / (clientWidth * clientHeight)),
+      Math.sqrt(MAX_PIXELS / (fullWidth * fullHeight)),
     );
-    this.#canvas.width = Math.round(clientWidth * ratio);
-    this.#canvas.height = Math.round(clientHeight * ratio);
-    this.#grid = new Grid(clientWidth / clientHeight, this.#lettering);
+    this.#canvas.width = Math.round(fullWidth * ratio);
+    this.#canvas.height = Math.round(fullHeight * ratio);
+    Object.assign(this.#canvas.style, {
+      left: `${-before}px`,
+      top: `${-reach}px`,
+      width: `${fullWidth}px`,
+      height: `${fullHeight}px`,
+    });
+    this.#placement = {
+      center: [(before + width / 2) * ratio, (below + height / 2) * ratio],
+      size: [width * ratio, height * ratio],
+      reach: reach * ratio,
+    };
+    this.#grid = new Grid(width / height, this.#lettering);
   }
 
   #draw(renderer: Renderer, seconds: number) {
     const grid = this.#grid;
-    if (!grid) return;
+    const placement = this.#placement;
+    if (!grid || !placement) return;
     this.#clock += seconds;
     const clock = this.#clock;
     const time = clock - this.#started;
@@ -143,6 +171,7 @@ export class Player {
     this.#tilt.x += (this.#pointer.x + drift.x * 0.15 - this.#tilt.x) * follow;
     this.#tilt.y += (this.#pointer.y + drift.y * 0.15 - this.#tilt.y) * follow;
     renderer.render({
+      ...placement,
       grid,
       cat: stage.cat,
       catBrightness: stage.catBrightness,

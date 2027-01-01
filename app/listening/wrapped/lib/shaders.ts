@@ -114,16 +114,18 @@ void main() {
 export const MONITOR = `
 uniform sampler2D source;
 uniform sampler2D bloom;
-uniform vec2 resolution;
+uniform vec2 center;
+uniform vec2 size;
+uniform float reach;
 uniform vec2 tilt;
 uniform float lines;
 uniform float time;
 uniform float glitch;
 uniform float power;
 
-/* Turned after the pointer. It backs off as it turns, so the near corner stays in the canvas. */
+/* Turned after the pointer, the near side past the place the page keeps for it. */
 vec2 turn(vec2 p) {
-  return p * (1. + .04 * (abs(tilt.x) + abs(tilt.y))) / (1. + .04 * dot(p, tilt));
+  return p / (1. + .10 * dot(p, tilt)) + tilt * .012;
 }
 
 vec2 bulge(vec2 p) {
@@ -144,7 +146,7 @@ vec3 picture(vec2 glass) {
   vec2 open = max(vec2(smoothstep(0., .35, power), smoothstep(.25, 1., power)), .004);
   vec2 p = (glass - .5) / open;
   float border = box(p, vec2(1.), .012);
-  float inside = 1. - smoothstep(0., max(fwidth(border), 1e-5), border);
+  float inside = 1. - smoothstep(0., 2. / size.y, border);
   p += .5;
 
   float band = floor(p.y * 28. + floor(time * 17.) * 3.);
@@ -156,7 +158,7 @@ vec3 picture(vec2 glass) {
   vec3 result = fringed(p, .0045 + glitch * .03 * (.3 + tear) + length(tilt) * .002);
   result += texture(bloom, p).rgb * .62;
   float scanline = .72 + .42 * (.5 + .5 * cos(p.y * lines * 6.2831));
-  result *= mix(1., scanline, smoothstep(.9, 1.8, resolution.y / lines));
+  result *= mix(1., scanline, smoothstep(.9, 1.8, size.y / lines));
   float stripe = mod(gl_FragCoord.x, 3.);
   result *= mix(vec3(1.), vec3(
     stripe < 1. ? 1.12 : .92,
@@ -171,18 +173,49 @@ vec3 picture(vec2 glass) {
   return result * inside + glare + .012;
 }
 
+/* One small level of the blur would show its squares, so this blends the ones around it. */
+vec3 light(vec2 glass) {
+  vec2 nearest = clamp(glass, .08, .92);
+  vec3 sum = vec3(0.);
+  float weights = 0.;
+  for (int y = -2; y <= 2; y++) {
+    for (int x = -2; x <= 2; x++) {
+      vec2 offset = vec2(x, y);
+      float weight = exp(-dot(offset, offset) / 3.);
+      sum += textureLod(bloom, nearest + offset * vec2(.06, .09), 5.).rgb * weight;
+      weights += weight;
+    }
+  }
+  return sum / weights;
+}
+
 void main() {
-  vec2 glass = bulge(turn(uv * 2. - 1.) * 1.01);
-  vec2 size = resolution / min(resolution.x, resolution.y);
-  float pixel = 1. / min(resolution.x, resolution.y);
-  float edge = box((glass - .5) * size, size, .045);
+  float unit = min(size.x, size.y), pixel = 1. / unit;
+  vec2 shape = size / unit;
+  vec2 place = (gl_FragCoord.xy - center) / size * 2.;
+  vec2 glass = bulge(turn(place) * 1.04);
+  float edge = box((glass - .5) * shape, shape, .045);
+  float away = max(edge, 0.);
+
+  // Around the glass: its shadow, and the light that the picture throws on the page.
+  float fade = 1. - smoothstep(reach * .3, reach, away * unit);
+  vec2 lower = bulge(turn(place + vec2(0., .07)) * 1.04);
+  float shadow = .45 * (1. - smoothstep(-.1, .12, box((lower - .5) * shape, shape, .045)));
+  vec3 glow = light(glass) * power * (exp(-away * 5.) + .4 * exp(-away * 30.));
+  float brightest = max(glow.r, max(glow.g, glow.b));
+  float lit = clamp(brightest * 1.3, 0., .9);
+  // The grain hides the steps in so soft a gradient.
+  float grain = (random(gl_FragCoord.xy) - .5) / 128.;
+  float cover = clamp((lit + shadow * (1. - lit) + grain) * fade, 0., 1.);
+  color = vec4(min(glow / max(brightest, .001) * lit * fade, cover), cover);
+  if (edge > pixel) return;
 
   // The picture stops short of the glass, or the round corners would cut letters off.
   vec3 result = picture((glass - .5) * 1.025 + .5);
   // The glass is thick: its edge is dark, and catches some of the picture and of the light above.
   float rim = smoothstep(-.014, 0., edge);
-  vec3 glow = texture(bloom, clamp(glass, .02, .98)).rgb * power;
-  result = mix(result, vec3(.022, .024, .032) + glow * .3 + .1 * smoothstep(.6, 1., glass.y), rim);
+  vec3 caught = texture(bloom, clamp(glass, .02, .98)).rgb * power;
+  result = mix(result, vec3(.022, .024, .032) + caught * .3 + .1 * smoothstep(.6, 1., glass.y), rim);
   float solid = 1. - smoothstep(-pixel, pixel, edge);
-  color = vec4(pow(clamp(result, 0., 1.), vec3(.92)) * solid, solid);
+  color = mix(color, vec4(pow(clamp(result, 0., 1.), vec3(.92)), 1.), solid);
 }`;

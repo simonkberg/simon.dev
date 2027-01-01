@@ -51,6 +51,11 @@ export interface Shot {
   tilt: readonly [number, number];
   glitch: number;
   power: number;
+  /** Where the screen stands on the canvas, in pixels from the bottom left. */
+  center: Pair;
+  size: Pair;
+  /** How far past the screen its light goes, in pixels. */
+  reach: number;
 }
 
 export class Renderer {
@@ -120,7 +125,7 @@ export class Renderer {
       light: [this.#target(width, height), this.#target(width, height)],
       bloom: [
         this.#target(bloomWidth, bloomHeight),
-        this.#target(bloomWidth, bloomHeight),
+        this.#target(bloomWidth, bloomHeight, gl.LINEAR_MIPMAP_LINEAR),
       ],
     };
   }
@@ -185,10 +190,16 @@ export class Renderer {
       source: across.texture,
       direction: [0, 1 / down.height],
     });
+    // The light around the screen is read from the small, blurry levels.
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, down.texture);
+    gl.generateMipmap(gl.TEXTURE_2D);
     this.#draw(this.#monitor, undefined, {
       source: next.texture,
       bloom: down.texture,
-      resolution: [gl.canvas.width, gl.canvas.height],
+      center: shot.center,
+      size: shot.size,
+      reach: shot.reach,
       tilt,
       lines: grid.rows * (CELL.height / 2),
       time: motion,
@@ -260,7 +271,8 @@ export class Renderer {
       null,
     );
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
+    const enlarged = filter === gl.NEAREST ? gl.NEAREST : gl.LINEAR;
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, enlarged);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     return texture;

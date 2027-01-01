@@ -169,6 +169,32 @@ describe("Player", () => {
     expect(lastTime(first)).toBeCloseTo(0.1);
   });
 
+  test("lights up the page around it, but never makes it scroll", async () => {
+    const { host } = await start();
+    vi.spyOn(host, "getBoundingClientRect").mockReturnValue(
+      new DOMRect(100, 400, 1000, 600),
+    );
+    vi.spyOn(document.body, "getBoundingClientRect").mockReturnValue(
+      new DOMRect(0, 0, 1600, 1200),
+    );
+    size(document.documentElement, 1600, 900);
+    resized();
+    nextFrame();
+    Reflect.deleteProperty(document.documentElement, "clientWidth");
+    Reflect.deleteProperty(document.documentElement, "clientHeight");
+    expect(host.querySelector("canvas")?.style).toMatchObject({
+      left: "-100px",
+      top: "-300px",
+      width: "1400px",
+      height: "1100px",
+    });
+    expect(lastShot()).toMatchObject({
+      center: [600, 500],
+      size: [1000, 600],
+      reach: 300,
+    });
+  });
+
   test("waits to draw until it has a size", async () => {
     const host = document.createElement("div");
     size(host, 0, 0);
