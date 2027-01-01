@@ -81,6 +81,7 @@ export const Wrapped = () => {
 
   useEffect(() => {
     if (chapter) player.current?.show(chapter);
+    caption.current?.scrollTo(0, 0);
   }, [chapter]);
 
   useEffect(() => {

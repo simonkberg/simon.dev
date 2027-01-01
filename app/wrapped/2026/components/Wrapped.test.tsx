@@ -132,8 +132,10 @@ describe("Wrapped", () => {
     fireEvent.keyDown(window, { key: "PageUp" });
     expect(scrollBy).toHaveBeenCalledWith({ top: 90 });
     expect(scrollBy).toHaveBeenLastCalledWith({ top: -90 });
+    text.scrollTop = 50;
     press("Next");
     expect(screen.getByText(caption(1))).toBeVisible();
+    expect(text.scrollTop).toBe(0);
   });
 
   test("stops the player when it leaves the page", () => {
