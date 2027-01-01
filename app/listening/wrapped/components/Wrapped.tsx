@@ -1,6 +1,12 @@
 "use client";
 
-import { useEffect, useEffectEvent, useReducer, useRef } from "react";
+import {
+  type KeyboardEvent as ReactKeyboardEvent,
+  useEffect,
+  useEffectEvent,
+  useReducer,
+  useRef,
+} from "react";
 
 import { hasModifier } from "@/components/chat/arrowFocus";
 
@@ -32,6 +38,11 @@ function reducer(state: State, action: Action): State {
       return { ...state, picture: "unavailable", sound: false };
   }
 }
+
+// A button held down with Enter would click over and over.
+const ignoreRepeat = (event: ReactKeyboardEvent) => {
+  if (event.repeat) event.preventDefault();
+};
 
 export const Wrapped = () => {
   const [state, dispatch] = useReducer(reducer, {
@@ -104,6 +115,7 @@ export const Wrapped = () => {
           type="button"
           className="link"
           disabled={state.chapter === 0}
+          onKeyDown={ignoreRepeat}
           onClick={() => dispatch({ type: "backPressed" })}
         >
           Back
@@ -114,6 +126,7 @@ export const Wrapped = () => {
         <button
           type="button"
           className="link"
+          onKeyDown={ignoreRepeat}
           onClick={() => dispatch({ type: "nextPressed" })}
         >
           {isLast ? "Again" : "Next"}

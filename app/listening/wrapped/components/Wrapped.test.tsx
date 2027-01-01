@@ -66,6 +66,14 @@ describe("Wrapped", () => {
     expect(screen.getByText(caption(1))).toBeInTheDocument();
   });
 
+  test("stops Enter from clicking a button over and over", () => {
+    render(<Wrapped />);
+    const enter = { key: "Enter" };
+    expect(fireEvent.keyDown(button("Next"), enter)).toBe(true);
+    const held = { ...enter, repeat: true };
+    expect(fireEvent.keyDown(button("Next"), held)).toBe(false);
+  });
+
   test("counts the chapters", () => {
     render(<Wrapped />);
     press("Next");
