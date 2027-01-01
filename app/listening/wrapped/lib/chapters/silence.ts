@@ -1,6 +1,7 @@
 import { dayName, days, MONTHS } from "../data";
 import { COLOR } from "../glyphs";
 import type { Chapter } from "../Stage";
+import { centered } from "../text";
 
 const silent = days.flatMap((plays, day) => (plays === 0 ? [day] : []));
 const LAST_SILENT = silent.at(-1) ?? 0;
@@ -9,6 +10,8 @@ const OPENING =
   "Every block is a day. The brighter it is, the more you played.";
 const SPEECH = `The ${silent.length} red ones had no music at all. The last was ${dayName(LAST_SILENT)}. I have not slept since.`;
 
+const LABEL = "days without music";
+const LONGEST_MONTH = 31;
 const START = 0.6;
 const DAYS_PER_SECOND = 120;
 
@@ -40,15 +43,17 @@ export const silence: Chapter = {
     grid.box({ x, y, width, height }, { title: "DEFRAG 2026:" });
 
     const head = Math.floor(stage.count(START, DAYS_PER_SECOND, days.length));
+    const rowWidth = 4 + LONGEST_MONTH * scale;
+    const inset = grid.vertical ? centered(rowWidth, width) : 2;
     const blank = { fg: COLOR.grey, bg: COLOR.blue };
     MONTHS.forEach(({ name, start, end }, month) => {
       const row = y + 1 + month * scale;
       const label = { fg: COLOR.cyan, bg: COLOR.blue };
-      grid.text(x + 2, row, name.slice(0, 3), label);
+      grid.text(x + inset, row, name.slice(0, 3), label);
       for (let day = start; day < end; day++) {
         const { character, ...style } =
           day < head ? sector(days[day] ?? 0) : { character: "·", ...blank };
-        const left = x + 6 + (day - start) * scale;
+        const left = x + inset + 4 + (day - start) * scale;
         const block = { x: left, y: row, width: scale, height: scale };
         grid.fill(block, character, style);
       }
@@ -56,10 +61,11 @@ export const silence: Chapter = {
 
     if (grid.vertical && stage.time >= done) {
       const count = String(silent.length);
-      grid.lettering(x, y + height + 2, count, COLOR.red);
-      const right = x + grid.letteringWidth(count) + 2;
+      const countWidth = grid.letteringWidth(count) + 2;
+      const left = x + centered(countWidth + LABEL.length, width);
+      grid.lettering(left, y + height + 2, count, COLOR.red);
       const style = { fg: COLOR.white };
-      grid.text(right, y + height + 4, "days without music", style);
+      grid.text(left + countWidth, y + height + 4, LABEL, style);
     }
     if (stage.time > START && stage.time < done && head % 4 === 0) {
       stage.beep(1100 + ((head * 131) % 600), 0.008, 0.008);

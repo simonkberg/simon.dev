@@ -4,6 +4,7 @@ import { monthPlays, MONTHS, SOUND_DAYS, TOTAL } from "../data";
 import { COLOR } from "../glyphs";
 import type { Grid } from "../Grid";
 import type { Chapter } from "../Stage";
+import { centered } from "../text";
 
 const most = Math.max(...monthPlays);
 const fewest = Math.min(...monthPlays);
@@ -42,22 +43,31 @@ export const year: Chapter = {
       { contentWidth: 66 },
     );
     const count = formatNumber(TOTAL);
-    grid.lettering(x, y, count, COLOR.yellow, stage.progress(0.2, 0.8));
+    const countWidth = grid.letteringWidth(count);
+    const countX = grid.vertical ? x + centered(countWidth, width) : x;
+    grid.lettering(countX, y, count, COLOR.yellow, stage.progress(0.2, 0.8));
     if (!grid.vertical) {
-      const right = x + grid.letteringWidth(count) + 2;
+      const right = x + countWidth + 2;
       grid.text(right, y + 4, "songs", { fg: COLOR.white });
     }
 
-    const step = Math.floor(width / MONTHS.length);
-    const bottom = y + height - 2;
-    const room = height - 9;
+    const gap = grid.vertical ? 2 : 1;
+    const step = Math.floor((width + gap) / MONTHS.length);
+    const bottom = y + height - (grid.vertical ? 3 : 2);
+    const room = bottom - y - 7;
     MONTHS.forEach(({ name }, month) => {
       const plays = monthPlays[month] ?? 0;
       const left = x + month * step;
       const grown = stage.progress(0.4 + month * 0.1, 0.8);
       const tall = Math.max(1, Math.round((plays / most) * room * grown));
       const loudest = plays === most;
-      const tower = { x: left, bottom, width: step - 2, height: tall, loudest };
+      const tower = {
+        x: left,
+        bottom,
+        width: step - gap - 1,
+        height: tall,
+        loudest,
+      };
       drawTower(grid, tower);
       const label = name.slice(0, grid.vertical ? 1 : 3);
       grid.text(left, bottom + 1, label, { fg: COLOR.silver });
