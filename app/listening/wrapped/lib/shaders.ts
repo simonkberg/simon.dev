@@ -163,11 +163,11 @@ vec3 picture(vec2 glass) {
     stripe >= 1. && stripe < 2. ? 1.12 : .92,
     stripe >= 2. ? 1.12 : .92), .7);
   result += (random(gl_FragCoord.xy + fract(time) * 91.) - .5) * .035 * (1. + glitch * 3.);
-  result += .02 * smoothstep(.12, 0., abs(fract(p.y + time * .11) - .5)) * vec3(.6, .8, 1.);
+  result += .02 * (1. - smoothstep(0., .12, abs(fract(p.y + time * .11) - .5))) * vec3(.6, .8, 1.);
   vec2 corner = (p - .5) * 2.;
   result *= 1. - .21 * dot(corner * corner, corner * corner);
   result += (1. - power) * vec3(1.1, 1.2, 1.2) * step(.01, power);
-  float glare = smoothstep(.6, 0., length((glass - vec2(.22, .93) - tilt * .1) * vec2(1., 2.6))) * .05;
+  float glare = (1. - smoothstep(0., .6, length((glass - vec2(.22, .93) - tilt * .1) * vec2(1., 2.6)))) * .05;
   return result * inside + glare + .012;
 }
 
@@ -183,6 +183,6 @@ void main() {
   float rim = smoothstep(-.014, 0., edge);
   vec3 glow = texture(bloom, clamp(glass, .02, .98)).rgb * power;
   result = mix(result, vec3(.022, .024, .032) + glow * .3 + .1 * smoothstep(.6, 1., glass.y), rim);
-  float solid = smoothstep(pixel, -pixel, edge);
+  float solid = 1. - smoothstep(-pixel, pixel, edge);
   color = vec4(pow(clamp(result, 0., 1.), vec3(.92)) * solid, solid);
 }`;
