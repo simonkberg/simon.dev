@@ -4,7 +4,7 @@ import { Renderer, type Shot } from "./Renderer";
 import { type Chapter, type Sound, Stage } from "./Stage";
 
 const MAX_PIXEL_RATIO = 2;
-/** Past this the picture gains nothing, and a 5K screen would stutter. */
+/** For the screen alone: past this the picture gains nothing, and a 5K screen would stutter. */
 const MAX_PIXELS = 5_000_000;
 /** How far the light goes past the screen, as a share of its shorter side. */
 const REACH = 0.5;
@@ -25,6 +25,7 @@ export class Player {
   });
   readonly #motion = matchMedia("(prefers-reduced-motion: reduce)");
   #chapter: Chapter;
+  #renderer: Renderer | undefined;
   #visible = false;
   #clock = 0;
   #started = 0;
@@ -51,11 +52,13 @@ export class Player {
     if (signal.aborted) return;
     const renderer = new Renderer(this.#canvas, fontFamily);
     signal.addEventListener("abort", () => renderer.dispose());
+    this.#renderer = renderer;
     this.#lettering = createLettering(fontFamily);
     this.#resize();
     this.#resizes.observe(this.#host);
     this.#resizes.observe(document.body);
     this.#scrolls.observe(this.#host);
+    window.addEventListener("resize", () => this.#resize(), { signal });
     window.addEventListener(
       "pointermove",
       ({ pointerType, clientX, clientY }) => {
@@ -79,7 +82,7 @@ export class Player {
       const seconds = Math.min(LONGEST_FRAME, Math.max(0, now - last) / 1000);
       last = now;
       try {
-        if (this.#visible) this.#draw(renderer, seconds);
+        if (this.#visible) this.#draw(seconds);
         this.#frame = requestAnimationFrame(tick);
       } catch (error) {
         reject(error as Error);
@@ -129,10 +132,10 @@ export class Player {
     const ratio = Math.min(
       MAX_PIXEL_RATIO,
       devicePixelRatio,
-      Math.sqrt(MAX_PIXELS / (fullWidth * fullHeight)),
+      Math.sqrt(MAX_PIXELS / (width * height)),
     );
-    this.#canvas.width = Math.round(fullWidth * ratio);
-    this.#canvas.height = Math.round(fullHeight * ratio);
+    const pixelWidth = Math.round(fullWidth * ratio);
+    const pixelHeight = Math.round(fullHeight * ratio);
     Object.assign(this.#canvas.style, {
       left: `${-before}px`,
       top: `${-reach}px`,
@@ -145,12 +148,19 @@ export class Player {
       reach: reach * ratio,
     };
     this.#grid = new Grid(width / height, this.#lettering);
+    const { width: oldWidth, height: oldHeight } = this.#canvas;
+    if (pixelWidth === oldWidth && pixelHeight === oldHeight) return;
+    this.#canvas.width = pixelWidth;
+    this.#canvas.height = pixelHeight;
+    // A new size empties the canvas, and out of sight no frame would fill it again.
+    if (this.#canvas.parentNode) this.#draw(0);
   }
 
-  #draw(renderer: Renderer, seconds: number) {
+  #draw(seconds: number) {
+    const renderer = this.#renderer;
     const grid = this.#grid;
     const placement = this.#placement;
-    if (!grid || !placement) return;
+    if (!renderer || !grid || !placement) return;
     this.#clock += seconds;
     const clock = this.#clock;
     const time = clock - this.#started;

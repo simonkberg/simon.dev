@@ -174,7 +174,8 @@ vec3 picture(vec2 glass) {
   if (random(floor(time * 11.)) < glitch * .35) p.y = fract(p.y + .06 * glitch);
 
   vec3 result = fringed(p, .0045 + glitch * .03 * (.3 + tear) + length(tilt) * .002);
-  result += texture(bloom, p).rgb * .62;
+  // Glitches make p jump, and the GPU would answer with one of the small levels there.
+  result += textureLod(bloom, p, 0.).rgb * .62;
   float scanline = .72 + .42 * (.5 + .5 * cos(p.y * lines * 6.2831));
   result *= mix(1., scanline, smoothstep(.9, 1.8, size.y / lines));
   float stripe = mod(gl_FragCoord.x, 3.);
@@ -216,7 +217,7 @@ void main() {
   vec3 result = picture((glass - .5) * 1.025 + .5);
   // The glass is thick: its edge is dark, and catches some of the picture and of the light above.
   float rim = smoothstep(-.014, 0., edge);
-  vec3 caught = texture(bloom, clamp(glass, .02, .98)).rgb * power;
+  vec3 caught = textureLod(bloom, clamp(glass, .02, .98), 0.).rgb * power;
   result = mix(result, vec3(.022, .024, .032) + caught * .3 + .1 * smoothstep(.6, 1., glass.y), rim);
   float solid = 1. - smoothstep(-pixel, pixel, edge);
   color = mix(color, vec4(pow(clamp(result, 0., 1.), vec3(.92)), 1.), solid);

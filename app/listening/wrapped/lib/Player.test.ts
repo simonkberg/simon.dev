@@ -114,6 +114,8 @@ beforeEach(() => {
 
 afterEach(() => {
   Reflect.deleteProperty(document, "fonts");
+  Reflect.deleteProperty(document.documentElement, "clientWidth");
+  Reflect.deleteProperty(document.documentElement, "clientHeight");
 });
 
 describe("Player", () => {
@@ -169,6 +171,18 @@ describe("Player", () => {
     expect(lastTime(first)).toBeCloseTo(0.1);
   });
 
+  test("draws again when a new size empties the canvas, even out of sight", async () => {
+    const { host, first } = await start();
+    nextFrame();
+    scrolled(false);
+    window.dispatchEvent(new Event("resize"));
+    expect(renderer.render).toHaveBeenCalledTimes(1);
+    size(host, 800, 500);
+    window.dispatchEvent(new Event("resize"));
+    expect(renderer.render).toHaveBeenCalledTimes(2);
+    expect(lastTime(first)).toBeCloseTo(0.05);
+  });
+
   test("lights up the page around it, but never makes it scroll", async () => {
     const { host } = await start();
     vi.spyOn(host, "getBoundingClientRect").mockReturnValue(
@@ -180,8 +194,6 @@ describe("Player", () => {
     size(document.documentElement, 1600, 900);
     resized();
     nextFrame();
-    Reflect.deleteProperty(document.documentElement, "clientWidth");
-    Reflect.deleteProperty(document.documentElement, "clientHeight");
     expect(host.querySelector("canvas")?.style).toMatchObject({
       left: "-100px",
       top: "-300px",
