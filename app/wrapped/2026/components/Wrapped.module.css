@@ -1,0 +1,91 @@
+.wrapped {
+  /* From the palette in glyphs.ts. */
+  --black: #05060a;
+  --white: #fdfdf5;
+  --grey: #4d5262;
+  --silver: #b9bcc4;
+  --yellow: #ffe45c;
+
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  background: var(--black);
+  color: var(--white);
+  color-scheme: dark;
+  font-size: 1.375rem;
+  line-height: 1;
+}
+
+.screen {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+
+.canvas {
+  position: absolute;
+  inset: 0;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.canvas canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.caption {
+  height: 100%;
+  max-width: 64ch;
+  margin: 0 auto;
+  padding: 2rem 1rem;
+  overflow-y: auto;
+  line-height: 1.3;
+}
+
+.controls {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  padding: 0.5rem max(0.75rem, env(safe-area-inset-right))
+    max(0.5rem, env(safe-area-inset-bottom))
+    max(0.75rem, env(safe-area-inset-left));
+}
+
+.controls a,
+.controls button {
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--grey);
+  border-radius: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.controls a:hover,
+.controls button:hover:enabled,
+.controls button[aria-pressed="true"] {
+  background: var(--silver);
+  color: var(--black);
+}
+
+.controls a:focus-visible,
+.controls button:focus-visible {
+  outline: 2px solid var(--yellow);
+  outline-offset: 2px;
+}
+
+.controls button:disabled {
+  color: var(--grey);
+  cursor: default;
+}
+
+.progress {
+  margin-inline: auto;
+  color: var(--silver);
+}
