@@ -72,7 +72,8 @@
 
   --label: 0;
   --gutter: 0;
-  --indent: 0;
+  /* With its unit, since calc() subtracts it from a length. */
+  --indent: 0px;
   --measure: none;
   --section-display: block;
   --section-columns: none;
@@ -268,6 +269,8 @@
   --row-hover: var(--wash);
 
   --skeleton-animation: pulse 1.6s ease-in-out infinite;
+
+  --wrapped-width: 100%;
 }
 
 :root[data-theme="light"] {
@@ -728,6 +731,9 @@
   --skeleton-animation: type 2.55s linear infinite;
   --spoiler-bg: var(--ink);
   --spoiler-hover-bg: var(--muted);
+
+  /* The text column is too narrow for its small letters. */
+  --wrapped-width: min(100vw - 2rem, 60rem);
 }
 
 @media (width < 46rem) {
@@ -2921,6 +2927,82 @@ tbody tr:hover {
       grid-column: span 3;
       grid-row: span 3;
     }
+  }
+}
+
+/* The screen takes the page's whole width in every look. */
+section:has(> .wrapped) {
+  --section-columns: minmax(0, 1fr);
+  --section-body-column: 1;
+}
+
+.wrapped {
+  /* Never so tall that the controls leave the screen, unless it would get too small to read. */
+  --width: min(var(--wrapped-width), max(40rem, (100svh - 11rem) * 1.6));
+  width: var(--width);
+  max-width: none;
+  margin-inline-start: calc((100% - var(--indent) - var(--width)) / 2);
+}
+
+.wrapped-screen {
+  position: relative;
+  aspect-ratio: 1.6;
+  /* Room for the corners that come forward as it tilts. */
+  margin-block: 3rem 2.5rem;
+  cursor: pointer;
+  touch-action: manipulation;
+
+  /* The show switches to its vertical format. */
+  @media (width < 44rem) {
+    width: min(100%, 26rem, max(18rem, (100svh - 8rem) * 6 / 11));
+    margin: 1rem auto 1.5rem;
+    aspect-ratio: 6 / 11;
+  }
+
+  /* The font and shaders take a moment, and the page would show through. */
+  &:empty::after {
+    content: "";
+    position: absolute;
+    inset: 1%;
+    border-radius: 1.8%;
+    background: #000;
+  }
+
+  /* Behind the page, so the screen's near side can go under the text around it. */
+  > canvas {
+    position: absolute;
+    z-index: -1;
+    max-width: none;
+    pointer-events: none;
+  }
+}
+
+.wrapped-controls {
+  display: flex;
+  justify-content: center;
+  gap: 2ch;
+  margin-block-start: 0.5lh;
+  font-variant-numeric: tabular-nums;
+
+  > button {
+    padding-block: 0.25lh;
+
+    &:disabled {
+      color: var(--muted);
+      text-decoration-line: none;
+      background: none;
+      cursor: default;
+    }
+
+    &[aria-pressed="true"] {
+      color: var(--on-accent);
+      background: var(--accent);
+    }
+  }
+
+  > span {
+    padding-block: 0.25lh;
+    color: var(--muted);
   }
 }
 

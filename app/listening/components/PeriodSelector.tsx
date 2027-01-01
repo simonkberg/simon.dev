@@ -3,12 +3,13 @@ import { objectEntries } from "ts-extras";
 
 import { type Period, periodLabels } from "@/lib/periods";
 
-type Tab = Period | "on-this-day" | "on";
+type Tab = Period | "on-this-day" | "on" | "wrapped";
 
 const tabs: readonly (readonly [Tab, string])[] = [
   ...objectEntries(periodLabels),
   ["on-this-day", "on this day"],
   ["on", "time travel"],
+  ["wrapped", "wrapped"],
 ];
 
 export interface PeriodSelectorProps {

@@ -14,6 +14,7 @@ describe("PeriodSelector", () => {
       ...Object.values(periodLabels),
       "on this day",
       "time travel",
+      "wrapped",
     ]) {
       expect(screen.getByText(label)).toBeInTheDocument();
     }
