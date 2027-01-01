@@ -21,12 +21,10 @@ export type Mood = "calm" | "hearts" | "dizzy";
 
 interface Speech {
   text: string;
-  /** When the cat starts talking, in seconds into the chapter. */
   start: number;
 }
 
 interface CatOptions {
-  /** The middle of its head, and how many rows it is tall. */
   x: number;
   y: number;
   rows: number;
@@ -43,21 +41,16 @@ export interface Chapter {
 }
 
 export interface Frame {
-  /** Seconds since the monitor was switched on. */
   clock: number;
-  /** Seconds into the chapter. */
   time: number;
-  /** The chapter's time a frame ago. */
   previous: number;
   /** The viewer prefers reduced motion: changes are cuts, and nothing glitches. */
   still: boolean;
 }
 
-/** What a chapter draws a frame with. */
 export class Stage {
   readonly grid: Grid;
   readonly clock: number;
-  /** The clock for decoration, which stands still for reduced motion. */
   readonly motion: number;
   readonly time: number;
   readonly still: boolean;
@@ -76,7 +69,6 @@ export class Stage {
     this.#previous = previous;
   }
 
-  /** 0 to 1 from `start` and over `seconds`, slowing down towards the end. */
   progress(start: number, seconds: number) {
     const linear = (this.time - start) / seconds;
     if (linear <= 0) return 0;
@@ -84,18 +76,15 @@ export class Stage {
     return 1 - (1 - linear) ** 3;
   }
 
-  /** Counts from `start` at a steady rate until `total`. */
   count(start: number, perSecond: number, total: number) {
     if (this.still) return total;
     return Math.min(total, Math.max(0, this.time - start) * perSecond);
   }
 
-  /** When something that takes `seconds` from `start` has finished. */
   after(start: number, seconds: number) {
     return this.still ? start : start + seconds;
   }
 
-  /** True in the one frame that reaches this time. */
   reached(when: number) {
     return this.#previous < when && this.time >= when;
   }
@@ -166,7 +155,6 @@ export class Stage {
     return { talking };
   }
 
-  /** A speech with no cat in view, in the corner. */
   aside(speech: Speech, bottom = this.grid.height - 2) {
     const width = Math.min(46, this.grid.width - 2);
     this.speech({ x: this.grid.width - width - 1, bottom, width }, speech);

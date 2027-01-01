@@ -16,7 +16,6 @@ mat2 rotate(float angle) {
   return mat2(c, -s, s, c);
 }`;
 
-/** The presenter: a raymarched cat in headphones. */
 const cat = `${UNIFORMS}${ROTATE}
 uniform vec2 center;
 uniform float zoom;
@@ -42,7 +41,6 @@ float cone(vec3 p, vec3 a, vec3 b, float from, float to) {
 }
 vec2 nearest(vec2 a, vec2 b) { return a.x < b.x ? a : b; }
 
-// Distance and material.
 vec2 map(vec3 p) {
   vec3 q = vec3(abs(p.x), p.yz);
   float twitch = step(.97, fract(time * .13 + .2)) * sin(time * 40.) * .06;
@@ -186,7 +184,6 @@ vec4 ground(vec3 p, float depth) {
   return vec4(tint, clamp((.16 + .55 * h + .35 * line - slope * .5) * exp(-depth * .045), 0., 1.));
 }
 
-// A setting sun with ears.
 vec4 sky(vec2 screen) {
   vec2 p = screen - vec2(look.x * -.15, .47);
   vec2 q = vec2(abs(p.x), p.y);

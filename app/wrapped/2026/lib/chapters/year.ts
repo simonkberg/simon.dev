@@ -63,10 +63,8 @@ function dayAt({ time, still }: Stage) {
   return still && day < NOVEMBER_DAYS - 1 ? monthOf(day).start : day;
 }
 
-/** How much of the screen's foot the month and its counts take. */
 export const LAND_TEXT_ROWS = 10;
 
-/** The land, and where in it we are, under the month or a title of its own. */
 export function drawLand(stage: Stage, day: number, title?: string) {
   const { grid } = stage;
   const today = Math.floor(day);

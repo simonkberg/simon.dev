@@ -64,7 +64,6 @@ export const genres = data.genres;
 
 export const EMO = "emo & folk punk";
 
-/** A genre's share of the months from `from` up to `to`, 0 to 1. */
 export const genreShare = (name: string, from: number, to: number) => {
   const plays = (months: number[]) => sum(months.slice(from, to));
   const total = sum(genres.map(({ months }) => plays(months)));

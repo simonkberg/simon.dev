@@ -5,7 +5,6 @@ import { BLUR, MONITOR, PERSIST, PRELUDE, TEXT, VERTEX } from "./shaders";
 
 const CELL = { width: 16, height: 32 };
 const BLOOM_SCALE = 4;
-/** How much light is left after a sixtieth of a second. */
 const PERSISTENCE = 0.72;
 const LONGEST_FADE = 3;
 
@@ -33,7 +32,6 @@ interface Targets {
   bloom: [Target, Target];
 }
 
-/** One number per pixel, 0 to 255, for the scenes to read by name. */
 export interface DataTexture {
   width: number;
   height: number;
@@ -59,18 +57,14 @@ export interface Shot {
   grid: Grid;
   scene: Scene | undefined;
   sceneBrightness: number;
-  /** Seconds since the monitor was switched on. */
   clock: number;
   /** The clock that things move by, which stands still for reduced motion. */
   motion: number;
-  /** -1 to 1 each way, as the pointer moves. */
   tilt: readonly [number, number];
   glitch: number;
-  /** 0 is switched off, 1 is fully on. */
   power: number;
 }
 
-/** Draws a character grid and the scene behind it, as if on an old monitor. */
 export class Renderer {
   readonly #gl: WebGL2RenderingContext;
   readonly #atlas: WebGLTexture;
@@ -99,7 +93,6 @@ export class Renderer {
     if (!gl) throw new Error("WebGL 2 is not available");
     this.#gl = gl;
     gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
-    // One triangle that covers the screen.
     const corners = new Float32Array([-1, -1, 3, -1, -1, 3]);
     gl.bufferData(gl.ARRAY_BUFFER, corners, gl.STATIC_DRAW);
     gl.enableVertexAttribArray(0);

@@ -56,6 +56,7 @@ describe("Wrapped", () => {
     render(<Wrapped />);
     fireEvent.keyDown(window, { key: "a" });
     fireEvent.keyDown(window, { key: "ArrowRight", altKey: true });
+    fireEvent.keyDown(window, { key: " ", shiftKey: true });
     expect(screen.getByText(caption(0))).toBeInTheDocument();
   });
 
@@ -70,6 +71,14 @@ describe("Wrapped", () => {
     render(<Wrapped />);
     fireEvent.keyDown(button("Sound"), { key: " " });
     expect(screen.getByText(caption(0))).toBeInTheDocument();
+  });
+
+  test("stops Enter from clicking a button over and over", () => {
+    render(<Wrapped />);
+    const enter = { key: "Enter" };
+    expect(fireEvent.keyDown(button("Next"), enter)).toBe(true);
+    const held = { ...enter, repeat: true };
+    expect(fireEvent.keyDown(button("Next"), held)).toBe(false);
   });
 
   test("doesn't count December until the fake ending has passed", () => {
@@ -116,6 +125,7 @@ describe("Wrapped", () => {
     await act(async () => render(<Wrapped />));
     expect(player.dispose).toHaveBeenCalled();
     expect(screen.queryByRole("button", { name: "Sound" })).toBeNull();
+    expect(fireEvent.keyDown(window, { key: "PageDown" })).toBe(true);
     press("Next");
     expect(screen.getByText(caption(1))).toBeVisible();
   });

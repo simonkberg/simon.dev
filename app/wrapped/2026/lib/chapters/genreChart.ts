@@ -26,7 +26,6 @@ const stack = [
   ...genres.filter(({ name }) => name === EMO),
 ];
 
-/** A month's colours from the bottom up, in as many steps as asked for. */
 function column(month: number, steps: number, emoOnly: boolean): Color[] {
   const total = sum(stack.map(({ months }) => months[month] ?? 0));
   const colors: Color[] = [];
@@ -41,9 +40,7 @@ function column(month: number, steps: number, emoOnly: boolean): Color[] {
 }
 
 interface Chart {
-  /** How many months have been read. */
   months: number;
-  /** Greys out every other genre. */
   emoOnly?: boolean;
 }
 

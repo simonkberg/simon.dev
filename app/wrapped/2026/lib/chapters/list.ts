@@ -13,7 +13,6 @@ export interface Row {
   detail: string;
   plays: number;
   highlight: boolean;
-  /** 0 to 1, how much of the bar has grown in. */
   reveal: number;
 }
 
@@ -21,7 +20,6 @@ interface List {
   title: string;
   file: string;
   color: Color;
-  /** The plays that fill a whole bar. */
   most: number;
   rows: Row[];
 }
@@ -30,7 +28,6 @@ const LINES_PER_ROW = 2;
 const DETAIL_WIDTH = 24;
 export const ROWS = 10;
 
-/** A top ten in a window, with the title in large letters where there is room. */
 export function drawList(
   { grid }: Stage,
   content: Box,
@@ -69,7 +66,6 @@ export function drawList(
 export const arrival = (stage: Stage, index: number, start: number) =>
   stage.progress(start + (ROWS - 1 - index) * 0.18, 0.7);
 
-/** A top list in words. */
 export const describe = (titles: Title[]) =>
   titles
     .map(

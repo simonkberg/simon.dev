@@ -6,7 +6,7 @@ import { chapters } from ".";
 import data from "../../data.json";
 import { days, NOVEMBER_TOTAL, TOTAL } from "../data";
 import { CHARACTERS } from "../glyphs";
-import type { Grid } from "../Grid";
+import { Grid } from "../Grid";
 import { Stage } from "../Stage";
 
 function screenOf(id: string, time: number, grid: Grid, still = false) {
@@ -75,6 +75,14 @@ describe.each(formats)("in the %s format", (_name, createGrid) => {
   });
 });
 
+test.each(formats)("every credit fits in the %s format", (_name, create) => {
+  const shortest = create === horizontalGrid ? 2 : 0.53;
+  const grid = new Grid(shortest, () => []);
+  const screen = screenOf("credits", 10, grid).join("\n");
+  expect(screen).toContain("Starring");
+  expect(screen).toContain("Stunts   the keyboard");
+});
+
 test("the credits roll before the cat comes back", () => {
   const rolling = screenOf("credits", 8, horizontalGrid()).join("\n");
   expect(rolling).toContain("Music supervision   Simon");
@@ -86,6 +94,8 @@ test("reduced motion shows the credits without rolling them", () => {
   const screen = screenOf("credits", 0.5, horizontalGrid(), true).join("\n");
   expect(screen).toContain("Starring   Smog");
   expect(screen).toContain("GREETINGS TO Smog * Yo La Tengo");
+  const later = screenOf("credits", 5, horizontalGrid(), true).join("\n");
+  expect(later).not.toContain("GREETINGS TO Smog");
 });
 
 test("reduced motion shows the whole night at once", () => {
@@ -100,15 +110,20 @@ test("the cat crashes on the album without letters", () => {
   expect(after).toContain("A fatal exception has occurred in module CAT.");
 });
 
-test("each play in the night sounds its song's note once", () => {
-  const night = chapters.find(({ id }) => id === "night");
+test.each([
+  ["night", 100],
+  ["crash", 20],
+])("%s beeps for every song", (id, songs) => {
+  const chapter = chapters.find((candidate) => candidate.id === id);
   const grid = horizontalGrid();
-  let notes = 0;
+  let beeps = 0;
   for (let time = 0.1; time < 30; time += 0.1) {
     const frame = { clock: time, time, previous: time - 0.1, still: false };
     const stage = new Stage(grid, frame);
-    night?.draw(stage);
-    notes += stage.sounds.filter(({ seconds }) => seconds === 0.1).length;
+    chapter?.draw(stage);
+    // The cat's voice and the crash itself last shorter and longer.
+    const length = id === "night" ? 0.1 : 0.03;
+    beeps += stage.sounds.filter(({ seconds }) => seconds === length).length;
   }
-  expect(notes).toBe(100);
+  expect(beeps).toBe(songs);
 });

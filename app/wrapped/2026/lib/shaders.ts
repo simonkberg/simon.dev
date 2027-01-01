@@ -6,7 +6,6 @@ void main() {
   gl_Position = vec4(position, 0., 1.);
 }`;
 
-/** Every fragment shader starts with this. */
 export const PRELUDE = `#version 300 es
 precision highp float;
 precision highp int;
@@ -16,7 +15,6 @@ float random(float n) { return fract(sin(n) * 43758.5453); }
 float random(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 `;
 
-/** Turns the character grid, and the scene behind it, into pixels. */
 export const TEXT = `
 uniform sampler2D cells;
 uniform sampler2D atlas;
@@ -91,7 +89,6 @@ void main() {
   color = vec4(result, 1.);
 }`;
 
-/** Phosphor: what was lit fades out instead of vanishing. */
 export const PERSIST = `
 uniform sampler2D current;
 uniform sampler2D previous;
@@ -114,7 +111,6 @@ void main() {
   color = vec4(sum / weights, 1.);
 }`;
 
-/** The monitor: curved glass, colour fringes, scanlines, glow, and tearing when it glitches. */
 export const MONITOR = `
 uniform sampler2D source;
 uniform sampler2D bloom;
@@ -140,7 +136,6 @@ vec3 fringed(vec2 p, float spread) {
 
 void main() {
   vec2 glass = bend(uv);
-  // Switching on: a line that widens, then opens.
   vec2 open = max(vec2(smoothstep(0., .35, power), smoothstep(.25, 1., power)), .004);
   vec2 p = (glass - .5) / open;
   float inside = step(max(abs(p.x), abs(p.y)), .5);

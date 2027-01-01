@@ -6,7 +6,6 @@ import { truncate } from "../text";
 const START = 1;
 const PLAYS_PER_SECOND = 4;
 
-/** The note each song plays as its rings pass. */
 const NOTES = [262, 330, 392, 440, 523];
 
 const loops = night.order.filter((song) => song >= 0).length;

@@ -29,5 +29,4 @@ export const chapters: Chapter[] = [
   summary,
 ];
 
-/** Where the show pretends to end. */
 export const FAKE_ENDING = chapters.indexOf(credits);

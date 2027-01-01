@@ -5,7 +5,6 @@ import { COLOR } from "../glyphs";
 import type { Chapter } from "../Stage";
 import { arrival, drawList } from "./list";
 
-/** Fewer plays than this before 2026 makes an artist a stranger. */
 const STRANGER = 60;
 const REVEAL = 6;
 

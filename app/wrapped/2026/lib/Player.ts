@@ -24,7 +24,6 @@ const data: Record<string, DataTexture> = {
   },
 };
 
-/** Plays chapters on a canvas of its own inside `host`. */
 export class Player {
   readonly #host: HTMLElement;
   readonly #canvas = document.createElement("canvas");

@@ -6,6 +6,7 @@ import type { Chapter, Stage } from "../Stage";
 
 const ROWS_PER_SECOND = 3;
 const GLITCH_AT = 11;
+const SECONDS_PER_PAGE = 4;
 
 const TWIST =
   "Is the other wrapped gone? It always stops here, at 30 November. I did not stop. I left the year running.";
@@ -23,9 +24,11 @@ const CREDITS = [
 const GREETINGS = `GREETINGS TO ${greetings.join(" * ")} ... AND TO EVERYONE WHO STAYED UP WITH US ...   `;
 const RAINBOW = [COLOR.cyan, COLOR.lime, COLOR.yellow, COLOR.red, COLOR.pink];
 
-/** The names sail past on a wave, as they did in a cracked game's intro. */
 function drawScroller({ grid, time, motion, still }: Stage, y: number) {
-  const offset = still ? 0 : Math.floor(time * 12);
+  // Without motion the names change a page at a time.
+  const offset = still
+    ? Math.floor(time / SECONDS_PER_PAGE) * grid.width
+    : Math.floor(time * 12);
   for (let x = 0; x < grid.width; x++) {
     const index = offset + x - (still ? 0 : grid.width);
     if (index < 0) continue;
@@ -38,23 +41,23 @@ function drawScroller({ grid, time, motion, still }: Stage, y: number) {
 
 export const credits: Chapter = {
   id: "credits",
-  caption: `The end, 30 November. ${formatNumber(NOVEMBER_TOTAL)} songs. ${CREDITS.map(({ role, name }) => `${role}: ${name}.`).join(" ")} ${TWIST}`,
+  caption: `The end, 30 November. ${formatNumber(NOVEMBER_TOTAL)} songs. ${CREDITS.map(({ role, name }) => `${role}: ${name}.`).join(" ")} Greetings to ${greetings.join(", ")}. ${TWIST}`,
   draw(stage) {
     const { grid, time } = stage;
     if (time < GLITCH_AT) {
       grid.lettering(
         "center",
-        3,
+        1,
         "THE END",
         COLOR.yellow,
         stage.progress(0.5, 1.5),
       );
       grid.center(
-        9,
+        7,
         `30 November 2026. ${formatNumber(NOVEMBER_TOTAL)} songs.`,
         { fg: COLOR.white },
       );
-      const top = 12;
+      const top = 9;
       const bottom = grid.height - 8;
       const scrolled = stage.still
         ? top

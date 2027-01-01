@@ -18,7 +18,6 @@ const ERROR = [
 
 const JUNK = "¿¡«»░▒▓▖▗▘▝~^`'.,:;()<>{}|\\/°·öøæçñåéíó";
 
-/** The same number from 0 to 1 for the same seed. */
 const scatter = (seed: number) => {
   const value = Math.sin(seed) * 43758.5453;
   return value - Math.floor(value);
@@ -58,7 +57,7 @@ function drawTracks(stage: Stage) {
     const bg = COLOR.blue;
     grid.text(x + 2, line, number, { fg: COLOR.cyan, bg });
     grid.text(x + 6, line, junk(track, length, tick), { fg, bg });
-    stage.beepAt(track / TRACKS_PER_SECOND, 100 + scatter(track) * 1500);
+    stage.beepAt((track + 1) / TRACKS_PER_SECOND, 100 + scatter(track) * 1500);
   }
   for (const when of [2.5, 3.8, 4.8, 5.5]) stage.glitchAt(when, when / 8);
   grid.status("C:\\WRAPPED> TYPE 27JUNE.TXT");

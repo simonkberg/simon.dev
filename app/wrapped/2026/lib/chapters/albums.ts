@@ -4,7 +4,6 @@ import type { Chapter } from "../Stage";
 import { arrival, describe, drawList, type Row, ROWS } from "./list";
 
 const SWAP_AT = 6;
-/** Where albums outside the top ten wait. */
 const OUTSIDE = ROWS + 2;
 
 const same = (a: Title) => (b: Title) =>

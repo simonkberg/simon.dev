@@ -54,11 +54,9 @@ export const COLOR = {
 
 export type Color = (typeof COLOR)[keyof typeof COLOR];
 
-/** A colour's red, green and blue, 0 to 1. */
 export const rgb = (color: Color) =>
   [1, 3, 5].map((at) => parseInt(PALETTE[color].slice(at, at + 2), 16) / 255);
 
-/** The songs of the looping night, in the tunnel and in the list beside it. */
 export const SONG_COLORS = [
   COLOR.red,
   COLOR.yellow,
@@ -67,7 +65,6 @@ export const SONG_COLORS = [
   COLOR.pink,
 ];
 
-/** What a GPU scene's brightness turns into, dark to light. */
 export const RAMP = Int32Array.from(" .·:-=+*oxO#%▒▓█", glyphIndex);
 
 const ATLAS_SIZE = 16;
@@ -97,7 +94,6 @@ const SHADES: Record<string, (x: number, y: number) => boolean> = {
   "▓": (x, y) => y % 2 !== 0 || (x + (y % 4 === 0 ? 0 : 2)) % 4 !== 0,
 };
 
-// The sides each line reaches, and whether it is doubled.
 const LINES: Record<string, { sides: string; double?: boolean }> = {
   "─": { sides: "lr" },
   "│": { sides: "ud" },
@@ -168,7 +164,6 @@ function context2d(width: number, height: number, willReadFrequently = false) {
   return context;
 }
 
-/** Every character in a 16 by 16 sheet, white on transparent. */
 export function drawAtlas(fontFamily: string): HTMLCanvasElement {
   const context = context2d(CELL_WIDTH * ATLAS_SIZE, CELL_HEIGHT * ATLAS_SIZE);
   context.font = `${FONT_SIZE}px ${fontFamily}`;
@@ -199,13 +194,11 @@ export function drawAtlas(fontFamily: string): HTMLCanvasElement {
   return context.canvas;
 }
 
-/** Rows of pixels, an even number of them so that two share a cell. */
 export type Bitmap = boolean[][];
 
 const LETTERING_SIZE = 16;
 const LETTERING_BASELINE = 12;
 
-/** Draws text at the font's own pixel size, to be set large out of half blocks. */
 export function createLettering(fontFamily: string): (text: string) => Bitmap {
   const cache = new Map<string, Bitmap>();
   return (text) => {

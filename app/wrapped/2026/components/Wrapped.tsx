@@ -37,6 +37,7 @@ function reducer(state: State, action: Action): State {
 const NEXT_KEYS = [" ", "Enter", "ArrowRight", "PageDown"];
 const BACK_KEYS = ["ArrowLeft", "PageUp"];
 const PRESS_KEYS = [" ", "Enter"];
+const SCROLL_KEYS = [" ", "PageDown", "PageUp"];
 
 const isControl = (target: EventTarget | null) =>
   target instanceof Element && target.closest("a, button") !== null;
@@ -50,6 +51,7 @@ export const Wrapped = () => {
   const screen = useRef<HTMLDivElement>(null);
   const player = useRef<Player>(null);
   const chapter = chapters[state.chapter];
+  const unavailable = state.picture === "unavailable";
 
   const createPlayer = useEffectEvent((host: HTMLElement) => {
     if (!chapter) return undefined;
@@ -64,10 +66,9 @@ export const Wrapped = () => {
 
   useEffect(() => {
     const host = screen.current;
-    if (state.picture === "unavailable" || !host) return undefined;
+    if (unavailable || !host) return undefined;
     const created = createPlayer(host) ?? null;
     player.current = created;
-    // A bigger target for what the Next button and the keys do.
     const onClick = () => dispatch({ type: "nextPressed" });
     host.addEventListener("click", onClick);
     return () => {
@@ -75,7 +76,7 @@ export const Wrapped = () => {
       created?.dispose();
       player.current = null;
     };
-  }, [state.picture]);
+  }, [unavailable]);
 
   useEffect(() => {
     if (chapter) player.current?.show(chapter);
@@ -83,17 +84,23 @@ export const Wrapped = () => {
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      const { key, target, repeat } = event;
-      if (event.ctrlKey || event.metaKey || event.altKey || repeat) return;
-      if (PRESS_KEYS.includes(key) && isControl(target)) return;
-      if (NEXT_KEYS.includes(key)) dispatch({ type: "nextPressed" });
-      else if (BACK_KEYS.includes(key)) dispatch({ type: "backPressed" });
-      else return;
+      const { key, target, repeat, ctrlKey, metaKey, altKey, shiftKey } = event;
+      const isNext = NEXT_KEYS.includes(key);
+      if (!isNext && !BACK_KEYS.includes(key)) return;
+      if (ctrlKey || metaKey || altKey || shiftKey) return;
+      if (PRESS_KEYS.includes(key) && isControl(target)) {
+        // A button held down with Enter would click over and over.
+        if (repeat) event.preventDefault();
+        return;
+      }
+      if (unavailable && SCROLL_KEYS.includes(key)) return;
       event.preventDefault();
+      if (repeat) return;
+      dispatch({ type: isNext ? "nextPressed" : "backPressed" });
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, []);
+  }, [unavailable]);
 
   const toggleSound = () => {
     player.current?.setSound(!state.sound);
@@ -104,7 +111,6 @@ export const Wrapped = () => {
   const length =
     state.chapter <= FAKE_ENDING ? FAKE_ENDING + 1 : chapters.length;
   const isLast = state.chapter === chapters.length - 1;
-  const unavailable = state.picture === "unavailable";
 
   return (
     <div className={`${styles["wrapped"]} ${vt323.className}`}>

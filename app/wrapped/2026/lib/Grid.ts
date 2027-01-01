@@ -11,7 +11,6 @@ export interface Style {
 
 interface Format {
   columns: number;
-  /** The fewest and most rows a layout has to cope with. */
   rows: [number, number];
 }
 
@@ -26,10 +25,8 @@ const FORMATS = {
  */
 export class Grid {
   readonly vertical: boolean;
-  /** Cells in the whole window. */
   readonly columns: number;
   readonly rows: number;
-  /** Cells on the page. */
   readonly width: number;
   readonly height: number;
   readonly cells: Uint8Array;
@@ -88,14 +85,12 @@ export class Grid {
     }
   }
 
-  /** Paints the whole window, past the page's edges. */
   backdrop(bg: Color) {
     for (let y = 0; y < this.rows; y++) {
       for (let x = 0; x < this.columns; x++) this.#set(x, y, " ", { bg });
     }
   }
 
-  /** The window's bottom line. */
   status(text: string) {
     const y = this.rows - 1;
     const line = ` ${text}`.padEnd(this.columns);
@@ -128,7 +123,6 @@ export class Grid {
     this.text(x, box.y, label, { fg: bg, bg: fg });
   }
 
-  /** Lettering five or six rows tall, each cell holding two pixels. */
   lettering(
     x: number | "center",
     y: number,
