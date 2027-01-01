@@ -10,6 +10,8 @@ const POWER_ON_SECONDS = 0.9;
 /** A tab that was away picks up where it left off, not where it would have been. */
 const LONGEST_FRAME = 0.1;
 
+const clamp = (value: number) => Math.min(1, Math.max(-1, value));
+
 export class Player {
   readonly #host: HTMLElement;
   readonly #canvas = document.createElement("canvas");
@@ -35,7 +37,6 @@ export class Player {
     this.#host = host;
     this.#chapter = chapter;
     this.#canvas.ariaHidden = "true";
-    host.append(this.#canvas);
   }
 
   /** Rejects when the browser can't draw the show, or stops being able to. */
@@ -50,14 +51,14 @@ export class Player {
     this.#resize();
     this.#resizes.observe(this.#host);
     this.#scrolls.observe(this.#host);
-    this.#host.addEventListener(
+    window.addEventListener(
       "pointermove",
       ({ pointerType, clientX, clientY }) => {
         if (pointerType === "touch") return;
         const { left, top, width, height } = this.#host.getBoundingClientRect();
         this.#pointer = {
-          x: ((clientX - left) / width) * 2 - 1,
-          y: 1 - ((clientY - top) / height) * 2,
+          x: clamp(((clientX - left) / width) * 2 - 1),
+          y: clamp(1 - ((clientY - top) / height) * 2),
         };
       },
       { signal },
@@ -151,6 +152,8 @@ export class Player {
       glitch: stage.glitch,
       power: still ? 1 : Math.min(1, clock / POWER_ON_SECONDS),
     });
+    // The page draws a dark screen in its place for as long as the host is empty.
+    if (!this.#canvas.parentNode) this.#host.append(this.#canvas);
     stage.sounds.forEach((sound) => this.#play(sound));
   }
 

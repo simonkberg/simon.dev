@@ -2930,12 +2930,10 @@ tbody tr:hover {
   }
 }
 
-/* The picture takes the page's whole width, with the heading above it in every look. */
+/* The screen takes the page's whole width in every look. */
 section:has(> .wrapped) {
   --section-columns: minmax(0, 1fr);
   --section-body-column: 1;
-  --heading-row: auto;
-  row-gap: 0.75rem;
 }
 
 .wrapped {
@@ -2950,7 +2948,6 @@ section:has(> .wrapped) {
 .wrapped-screen {
   position: relative;
   aspect-ratio: 1.6;
-  background: #05060a;
   cursor: pointer;
   touch-action: manipulation;
 
@@ -2959,6 +2956,23 @@ section:has(> .wrapped) {
     width: min(100%, 26rem, max(18rem, (100svh - 6.5rem) * 6 / 11));
     margin-inline: auto;
     aspect-ratio: 6 / 11;
+  }
+
+  &::before {
+    content: "";
+    position: absolute;
+    inset: 8% 5% 2%;
+    background: rgb(0 0 0 / 0.45);
+    filter: blur(1.75rem);
+  }
+
+  /* Until the first frame is drawn. */
+  &:empty::after {
+    content: "";
+    position: absolute;
+    inset: 1%;
+    border-radius: 1.5rem;
+    background: #05060a;
   }
 
   > canvas {

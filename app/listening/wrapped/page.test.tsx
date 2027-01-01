@@ -13,7 +13,7 @@ test("shows the wrapped among the listening pages", () => {
 
   expect(screen.getByText("wrapped")).toHaveAttribute("aria-current", "page");
   expect(
-    screen.getByRole("heading", { name: "2026 Wrapped" }),
+    screen.getByRole("heading", { name: "2026 wrapped" }),
   ).toBeInTheDocument();
   expect(screen.getByText("the show")).toBeInTheDocument();
 });

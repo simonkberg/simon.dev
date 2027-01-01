@@ -41,7 +41,7 @@ function reducer(state: State, action: Action): State {
 
 // A button held down with Enter would click over and over.
 const ignoreRepeat = (event: ReactKeyboardEvent) => {
-  if (event.repeat) event.preventDefault();
+  if (event.repeat && event.key === "Enter") event.preventDefault();
 };
 
 export const Wrapped = () => {
@@ -136,6 +136,7 @@ export const Wrapped = () => {
             type="button"
             className="link"
             aria-pressed={state.sound}
+            onKeyDown={ignoreRepeat}
             onClick={toggleSound}
           >
             Sound

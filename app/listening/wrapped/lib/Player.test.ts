@@ -125,6 +125,13 @@ describe("Player", () => {
     expect(lastTime(first)).toBeCloseTo(0.15);
   });
 
+  test("leaves its place empty until the first frame is drawn", async () => {
+    const { host } = await start();
+    expect(host.childElementCount).toBe(0);
+    nextFrame();
+    expect(host.childElementCount).toBe(1);
+  });
+
   test("starts a new chapter from its beginning, and leaves the same one alone", async () => {
     const { player, first } = await start();
     nextFrame();
@@ -178,10 +185,10 @@ describe("Player", () => {
       new DOMRect(0, 0, 1000, 600),
     );
     const move = (pointerType: string) => {
-      host.dispatchEvent(
+      window.dispatchEvent(
         new PointerEvent("pointermove", {
           pointerType,
-          clientX: 1000,
+          clientX: 3000,
           clientY: 0,
         }),
       );
@@ -189,7 +196,9 @@ describe("Player", () => {
       return lastShot()?.tilt[0] ?? 0;
     };
     expect(Math.abs(move("touch"))).toBeLessThan(0.2);
-    expect(move("mouse")).toBeGreaterThan(0.8);
+    const lean = move("mouse");
+    expect(lean).toBeGreaterThan(0.8);
+    expect(lean).toBeLessThan(1.2);
   });
 
   test("holds the picture still for reduced motion", async () => {
@@ -215,6 +224,7 @@ describe("Player", () => {
 
   test("stops and cleans up when disposed", async () => {
     const { host, player, playing } = await start();
+    nextFrame();
     player.dispose();
     await playing;
     expect(renderer.dispose).toHaveBeenCalled();
@@ -232,6 +242,7 @@ describe("Player", () => {
 
   test("fails when the WebGL context is lost", async () => {
     const { host, playing } = await start();
+    nextFrame();
     host.querySelector("canvas")?.dispatchEvent(new Event("webglcontextlost"));
     await expect(playing).rejects.toThrow("The WebGL context was lost");
   });

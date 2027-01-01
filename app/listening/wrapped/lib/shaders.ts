@@ -121,12 +121,19 @@ uniform float time;
 uniform float glitch;
 uniform float power;
 
-vec2 bend(vec2 position) {
-  vec2 p = position * 2. - 1.;
-  p /= 1. + dot(p, tilt) * .10;
-  p += tilt * .012;
-  p *= 1. + vec2(.030, .040) * (p.yx * p.yx);
-  return p * .5 / .985 + .5;
+/* Turned after the pointer. It backs off as it turns, so the near corner stays in the canvas. */
+vec2 turn(vec2 p) {
+  return p * (1. + .04 * (abs(tilt.x) + abs(tilt.y))) / (1. + .04 * dot(p, tilt));
+}
+
+vec2 bulge(vec2 p) {
+  return p * (1. + vec2(.030, .040) * (p.yx * p.yx)) * .5 + .5;
+}
+
+/* The distance to a rounded box around the middle, negative inside it. */
+float box(vec2 p, vec2 size, float radius) {
+  vec2 edge = abs(p) - size * .5 + radius;
+  return length(max(edge, 0.)) + min(max(edge.x, edge.y), 0.) - radius;
 }
 
 vec3 fringed(vec2 p, float spread) {
@@ -134,11 +141,11 @@ vec3 fringed(vec2 p, float spread) {
   return vec3(texture(source, p + offset).r, texture(source, p).g, texture(source, p - offset).b);
 }
 
-void main() {
-  vec2 glass = bend(uv);
+vec3 picture(vec2 glass) {
   vec2 open = max(vec2(smoothstep(0., .35, power), smoothstep(.25, 1., power)), .004);
   vec2 p = (glass - .5) / open;
-  float inside = step(max(abs(p.x), abs(p.y)), .5);
+  float border = box(p, vec2(1.), .012);
+  float inside = smoothstep(fwidth(border), 0., border);
   p += .5;
 
   float band = floor(p.y * 28. + floor(time * 17.) * 3.);
@@ -161,11 +168,22 @@ void main() {
   vec2 corner = (p - .5) * 2.;
   result *= 1. - .21 * dot(corner * corner, corner * corner);
   result += (1. - power) * vec3(1.1, 1.2, 1.2) * step(.01, power);
+  float glare = smoothstep(.6, 0., length((glass - vec2(.22, .93) - tilt * .1) * vec2(1., 2.6))) * .05;
+  return result * inside + glare + .012;
+}
 
-  vec2 edge = abs(glass - .5) - .482;
-  float rim = length(max(edge, 0.)) - .018;
-  vec3 bezel = vec3(.022, .024, .032) + .3 * smoothstep(.03, 0., rim) * texture(bloom, clamp(glass, .02, .98)).rgb;
-  float glare = smoothstep(.6, 0., length((uv - vec2(.22, .93) - tilt * .1) * vec2(1., 2.6))) * .035;
-  result = mix(bezel, result * inside + glare, smoothstep(.002, -.002, rim));
-  color = vec4(pow(max(result, 0.), vec3(.92)), 1.);
+void main() {
+  vec2 glass = bulge(turn(uv * 2. - 1.) * 1.01);
+  vec2 size = resolution / min(resolution.x, resolution.y);
+  float pixel = 1. / min(resolution.x, resolution.y);
+  float edge = box((glass - .5) * size, size, .045);
+
+  // The picture stops short of the glass, or the round corners would cut letters off.
+  vec3 result = picture((glass - .5) * 1.025 + .5);
+  // The glass is thick: its edge is dark, and catches some of the picture and of the light above.
+  float rim = smoothstep(-.014, 0., edge);
+  vec3 glow = texture(bloom, clamp(glass, .02, .98)).rgb * power;
+  result = mix(result, vec3(.022, .024, .032) + glow * .3 + .1 * smoothstep(.6, 1., glass.y), rim);
+  float solid = smoothstep(pixel, -pixel, edge);
+  color = vec4(pow(clamp(result, 0., 1.), vec3(.92)) * solid, solid);
 }`;

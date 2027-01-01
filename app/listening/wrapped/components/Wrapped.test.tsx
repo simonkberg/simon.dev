@@ -72,6 +72,8 @@ describe("Wrapped", () => {
     expect(fireEvent.keyDown(button("Next"), enter)).toBe(true);
     const held = { ...enter, repeat: true };
     expect(fireEvent.keyDown(button("Next"), held)).toBe(false);
+    const tab = { key: "Tab", repeat: true };
+    expect(fireEvent.keyDown(button("Next"), tab)).toBe(true);
   });
 
   test("counts the chapters", () => {

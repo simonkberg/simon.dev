@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 
 import { ExternalLink } from "@/components/ExternalLink";
-import { Heading } from "@/components/Heading";
 import { Page } from "@/components/Page";
 import { config } from "@/config";
 import { PeriodSelector } from "@/listening/components/PeriodSelector";
@@ -30,7 +29,7 @@ export default function WrappedPage() {
       <PeriodSelector current="wrapped" />
 
       <section>
-        <Heading level={2}>2026 Wrapped</Heading>
+        <h2 className="visually-hidden">2026 wrapped</h2>
         <Wrapped />
       </section>
     </Page>
