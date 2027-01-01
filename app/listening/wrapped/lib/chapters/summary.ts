@@ -45,7 +45,7 @@ export const summary: Chapter = {
       grid.text(right, top + 3, `${SOUND_DAYS} days`, { fg: COLOR.white });
     } else {
       grid.text(right, top + 1, count, { fg: COLOR.yellow });
-      grid.text(right, top + 3, length.slice(0, width), { fg: COLOR.white });
+      grid.text(right, top + 3, length, { fg: COLOR.white });
     }
     const gap = grid.vertical ? 6 : 7;
     LISTS.forEach(({ title, color, entries }, list) => {

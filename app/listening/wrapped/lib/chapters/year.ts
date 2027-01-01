@@ -4,7 +4,6 @@ import { monthPlays, MONTHS, SOUND_DAYS, TOTAL } from "../data";
 import { COLOR } from "../glyphs";
 import type { Grid } from "../Grid";
 import type { Chapter } from "../Stage";
-import { centered } from "../text";
 
 const most = Math.max(...monthPlays);
 const fewest = Math.min(...monthPlays);
@@ -44,7 +43,7 @@ export const year: Chapter = {
     );
     const count = formatNumber(TOTAL);
     const countWidth = grid.letteringWidth(count);
-    const countX = grid.vertical ? x + centered(countWidth, width) : x;
+    const countX = grid.align(countWidth, { x, width });
     grid.lettering(countX, y, count, COLOR.yellow, stage.progress(0.2, 0.8));
     if (!grid.vertical) {
       const right = x + countWidth + 2;

@@ -1,8 +1,7 @@
 export const CHARACTERS = [
   ...new Set(
     " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~" +
-      "åäöÅÄÖéèúüøæÆØíóáñçêïëôö·«°¿¡’…" +
-      "─│┌┐└┘═║╔╗╚╝░▒▓█▀▄",
+      "·…═║╔╗╚╝░▒▓█▀▄",
   ),
 ];
 const indexes = new Map(
@@ -14,7 +13,7 @@ export const glyphIndex = (character: string) =>
   indexes.get(character) ?? MISSING;
 
 /** EGA's sixteen colours, nudged towards a warm phosphor. A colour's index is its DOS attribute. */
-export const PALETTE = [
+const PALETTE = [
   "#05060a",
   "#1b2bd0",
   "#12a150",
@@ -80,19 +79,13 @@ const SHADES: Record<string, (x: number, y: number) => boolean> = {
   "▓": (x, y) => y % 2 !== 0 || (x + (y % 4 === 0 ? 0 : 2)) % 4 !== 0,
 };
 
-const LINES: Record<string, { sides: string; double?: boolean }> = {
-  "─": { sides: "lr" },
-  "│": { sides: "ud" },
-  "┌": { sides: "rd" },
-  "┐": { sides: "ld" },
-  "└": { sides: "ru" },
-  "┘": { sides: "lu" },
-  "═": { sides: "lr", double: true },
-  "║": { sides: "ud", double: true },
-  "╔": { sides: "rd", double: true },
-  "╗": { sides: "ld", double: true },
-  "╚": { sides: "ru", double: true },
-  "╝": { sides: "lu", double: true },
+const LINES: Record<string, string> = {
+  "═": "lr",
+  "║": "ud",
+  "╔": "rd",
+  "╗": "ld",
+  "╚": "ru",
+  "╝": "lu",
 };
 
 const THICK_X = 1 / 8;
@@ -100,7 +93,7 @@ const THICK_Y = 1 / 16;
 const GAP_X = 3 / 16;
 const GAP_Y = 3 / 32;
 
-function lineRects(sides: string, offset: -1 | 0 | 1): Rect[] {
+function lineRects(sides: string, offset: -1 | 1): Rect[] {
   // The outer line of a doubled corner runs past the centre, the inner one stops short of it.
   const x = 0.5 + offset * GAP_X * (sides.includes("r") ? 1 : -1);
   const y = 0.5 + offset * GAP_Y * (sides.includes("d") ? 1 : -1);
@@ -123,12 +116,8 @@ function lineRects(sides: string, offset: -1 | 0 | 1): Rect[] {
 function shapeOf(character: string): Rect[] | undefined {
   const block = BLOCKS[character];
   if (block) return block;
-  const line = LINES[character];
-  if (line) {
-    return line.double
-      ? [...lineRects(line.sides, -1), ...lineRects(line.sides, 1)]
-      : lineRects(line.sides, 0);
-  }
+  const sides = LINES[character];
+  if (sides) return [...lineRects(sides, -1), ...lineRects(sides, 1)];
   const shade = SHADES[character];
   if (!shade) return undefined;
   const dots: Rect[] = [];
@@ -159,7 +148,7 @@ export function drawAtlas(fontFamily: string): HTMLCanvasElement {
     const top = Math.floor(index / ATLAS_SIZE) * CELL_HEIGHT;
     const shape = shapeOf(character);
     if (!shape) {
-      // Tall accents would otherwise spill into the cell above.
+      // Tall ones, like brackets, would otherwise spill into the cell above.
       context.save();
       context.beginPath();
       context.rect(left, top, CELL_WIDTH, CELL_HEIGHT);

@@ -3,9 +3,7 @@ import { COLOR } from "../glyphs";
 import type { Chapter } from "../Stage";
 import { drawGenres, genreColor, percent } from "./genreChart";
 
-const shares = genres
-  .map(({ name }) => ({ name, share: genreShare(name) }))
-  .toSorted((a, b) => b.share - a.share);
+const shares = genres.map(({ name }) => ({ name, share: genreShare(name) }));
 
 const [first, second] = shares;
 const SPEECH = `Mostly ${first?.name}, then ${second?.name}. Sensible, slightly sad guitars. Very tasteful.`;

@@ -1,7 +1,7 @@
 import { CAT } from "./cat";
 import { COLOR, drawAtlas, RAMP, rgb } from "./glyphs";
 import type { Grid } from "./Grid";
-import { BLUR, GLOW, MONITOR, PERSIST, PRELUDE, TEXT, VERTEX } from "./shaders";
+import { BLUR, GLOW, MONITOR, PRELUDE, TEXT, VERTEX } from "./shaders";
 
 const CELL = { width: 16, height: 32 };
 const BLOOM_SCALE = 4;
@@ -29,13 +29,13 @@ interface Target {
 interface Targets {
   cells: WebGLTexture;
   scene: Target;
-  text: Target;
   light: [Target, Target];
   bloom: [Target, Target];
   glow: Target;
 }
 
-export type CatUniforms = {
+export type Cat = {
+  brightness: number;
   center: Pair;
   zoom: number;
   talking: number;
@@ -46,8 +46,7 @@ export type CatUniforms = {
 
 export interface Shot {
   grid: Grid;
-  cat: CatUniforms | undefined;
-  catBrightness: number;
+  cat: Cat | undefined;
   clock: number;
   /** The clock that things move by, which stands still for reduced motion. */
   motion: number;
@@ -64,7 +63,6 @@ export class Renderer {
   readonly #atlas: WebGLTexture;
   readonly #cat: Program;
   readonly #text: Program;
-  readonly #persist: Program;
   readonly #blur: Program;
   readonly #glow: Program;
   readonly #monitor: Program;
@@ -91,14 +89,12 @@ export class Renderer {
     const linking = {
       cat: this.#link(CAT),
       text: this.#link(TEXT),
-      persist: this.#link(PERSIST),
       blur: this.#link(BLUR),
       glow: this.#link(GLOW),
       monitor: this.#link(MONITOR),
     };
     this.#cat = this.#inspect(linking.cat);
     this.#text = this.#inspect(linking.text);
-    this.#persist = this.#inspect(linking.persist);
     this.#blur = this.#inspect(linking.blur);
     this.#glow = this.#inspect(linking.glow);
     this.#monitor = this.#inspect(linking.monitor);
@@ -125,7 +121,6 @@ export class Renderer {
     this.#targets = {
       cells: this.#texture(grid.columns, grid.rows, gl.NEAREST),
       scene: this.#target(grid.columns * 2, grid.rows * 4, gl.NEAREST),
-      text: this.#target(width, height),
       light: [this.#target(width, height), this.#target(width, height)],
       bloom: [
         this.#target(bloomWidth, bloomHeight),
@@ -136,8 +131,8 @@ export class Renderer {
   }
 
   render(shot: Shot) {
-    const { grid, clock, motion, tilt } = shot;
-    const cat = shot.catBrightness > 0 ? shot.cat : undefined;
+    const { grid, cat, clock, motion, tilt } = shot;
+    const brightness = cat?.brightness ?? 0;
     if (grid.columns !== this.#columns || grid.rows !== this.#rows) {
       this.#resize(grid);
     }
@@ -159,7 +154,7 @@ export class Renderer {
       grid.cells,
     );
 
-    if (cat) {
+    if (brightness > 0) {
       this.#draw(this.#cat, targets.scene, {
         time: motion,
         look: tilt,
@@ -167,20 +162,16 @@ export class Renderer {
         ...cat,
       });
     }
-    this.#draw(this.#text, targets.text, {
-      cells: targets.cells,
-      atlas: this.#atlas,
-      scene: targets.scene.texture,
-      sceneBrightness: cat ? shot.catBrightness : 0,
-      grid: [grid.columns, grid.rows],
-      parallax: [tilt[0] * 0.0035, tilt[1] * 0.0035],
-    });
-
     const [previous, next] = targets.light;
     const frames = Math.min(LONGEST_FADE, (clock - this.#lastClock) * 60);
     this.#lastClock = clock;
-    this.#draw(this.#persist, next, {
-      current: targets.text.texture,
+    this.#draw(this.#text, next, {
+      cells: targets.cells,
+      atlas: this.#atlas,
+      scene: targets.scene.texture,
+      sceneBrightness: brightness,
+      grid: [grid.columns, grid.rows],
+      parallax: [tilt[0] * 0.0035, tilt[1] * 0.0035],
       previous: previous.texture,
       keep: PERSISTENCE ** Math.max(0, frames),
     });
@@ -298,9 +289,9 @@ export class Renderer {
     return { texture, framebuffer, width, height };
   }
 
-  #release({ cells, scene, text, light, bloom, glow }: Targets) {
+  #release({ cells, scene, light, bloom, glow }: Targets) {
     this.#gl.deleteTexture(cells);
-    for (const target of [scene, text, ...light, ...bloom, glow]) {
+    for (const target of [scene, ...light, ...bloom, glow]) {
       this.#gl.deleteTexture(target.texture);
       this.#gl.deleteFramebuffer(target.framebuffer);
     }
@@ -316,6 +307,9 @@ export class Renderer {
       target?.width ?? gl.canvas.width,
       target?.height ?? gl.canvas.height,
     );
+    // Every pass covers its whole target, so a phone needn't load what was there.
+    if (target)
+      gl.invalidateFramebuffer(gl.FRAMEBUFFER, [gl.COLOR_ATTACHMENT0]);
     let unit = 0;
     for (const [name, value] of Object.entries(uniforms)) {
       const location = this.#location(shader, name);

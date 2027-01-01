@@ -1,7 +1,7 @@
 import { albums } from "../data";
 import { COLOR } from "../glyphs";
 import type { Chapter } from "../Stage";
-import { arrival, describe, drawList } from "./list";
+import { describe, drawList, titleRows } from "./list";
 
 const WINNER_AT = 2.4;
 
@@ -21,17 +21,8 @@ export const albumsChapter: Chapter = {
     ]);
     drawList(stage, content, {
       title: "ALBUMS",
-      file: "ALBUMS.DB",
       color: COLOR.lime,
-      most: winner?.plays ?? 1,
-      rows: albums.map(({ title, artist, plays }, index) => ({
-        title,
-        detail: artist,
-        plays,
-        highlight: index === 0 && stage.time >= WINNER_AT,
-        reveal: arrival(stage, index),
-      })),
+      rows: titleRows(albums, stage.time >= WINNER_AT),
     });
-    stage.grid.status("C:\\WRAPPED> TOP ALBUMS /2026");
   },
 };

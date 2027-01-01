@@ -22,11 +22,11 @@ export const crash: Chapter = {
     grid.lettering(x, 4, "(x.x)", COLOR.white);
     const bg = COLOR.blue;
     let y = 12;
-    let typed = (stage.time - 0.3) * 90;
+    let typed = stage.count(0.3, 90, Infinity);
     for (const paragraph of ERROR) {
       for (const line of wrap(paragraph, width)) {
-        const shown = stage.still ? line.length : Math.max(0, typed);
-        grid.text(x, y, line.slice(0, shown), { fg: COLOR.white, bg });
+        const shown = line.slice(0, Math.max(0, typed));
+        grid.text(x, y, shown, { fg: COLOR.white, bg });
         typed -= line.length;
         y += 1;
       }

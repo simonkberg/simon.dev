@@ -35,7 +35,7 @@ function reducer(state: State, action: Action): State {
     case "soundToggled":
       return { ...state, sound: !state.sound };
     case "pictureFailed":
-      return { ...state, picture: "unavailable", sound: false };
+      return { ...state, picture: "unavailable" };
   }
 }
 
@@ -62,7 +62,6 @@ export const Wrapped = () => {
       reportError(error);
       dispatch({ type: "pictureFailed" });
     });
-    if (state.sound) created.setSound(true);
     return created;
   });
 
@@ -85,6 +84,10 @@ export const Wrapped = () => {
   }, [chapter]);
 
   useEffect(() => {
+    player.current?.setSound(state.sound);
+  }, [state.sound]);
+
+  useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.repeat || hasModifier(event)) return;
       if (event.key === "ArrowRight") dispatch({ type: "nextPressed" });
@@ -93,11 +96,6 @@ export const Wrapped = () => {
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
-
-  const toggleSound = () => {
-    player.current?.setSound(!state.sound);
-    dispatch({ type: "soundToggled" });
-  };
 
   const isLast = state.chapter === chapters.length - 1;
 
@@ -137,7 +135,7 @@ export const Wrapped = () => {
             className="link"
             aria-pressed={state.sound}
             onKeyDown={ignoreRepeat}
-            onClick={toggleSound}
+            onClick={() => dispatch({ type: "soundToggled" })}
           >
             Sound
           </button>

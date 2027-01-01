@@ -1,7 +1,6 @@
 import { EMO, genres, MONTHS, sum } from "../data";
 import { COLOR, type Color } from "../glyphs";
 import type { Box, Grid } from "../Grid";
-import { centered } from "../text";
 
 const COLORS: Color[] = [
   COLOR.lightBlue,
@@ -53,9 +52,9 @@ export function drawGenres(
   const x = content.x + 2;
   const y = content.y + 1;
   const chartWidth = MONTHS.length * columnWidth - 1;
-  const inset = grid.vertical ? centered(chartWidth, content.width - 4) : 0;
+  const chartX = grid.align(chartWidth, { x, width: content.width - 4 });
   MONTHS.forEach(({ name }, month) => {
-    const left = x + inset + month * columnWidth;
+    const left = chartX + month * columnWidth;
     const read = month < months;
     const fg = read ? COLOR.white : COLOR.grey;
     grid.text(left, y + height, name.charAt(0), { fg });

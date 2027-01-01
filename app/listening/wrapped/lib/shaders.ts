@@ -24,6 +24,8 @@ uniform int ramp[16];
 uniform vec2 grid;
 uniform vec2 parallax;
 uniform float sceneBrightness;
+uniform sampler2D previous;
+uniform float keep;
 
 float glyph(int index, vec2 place) {
   vec2 cell = vec2(float(index & 15), float(index >> 4));
@@ -86,15 +88,8 @@ void main() {
   place = fract(front * grid);
   if (cell.b >= 16) result = palette[cell.b & 15] * (cell.b == 16 ? 1. : .85);
   result = mix(result, palette[cell.g & 15] * 1.05, glyph(cell.r, vec2(place.x, 1. - place.y)));
-  color = vec4(result, 1.);
-}`;
-
-export const PERSIST = `
-uniform sampler2D current;
-uniform sampler2D previous;
-uniform float keep;
-void main() {
-  color = vec4(max(texture(current, uv).rgb, texture(previous, uv).rgb * keep - .004), 1.);
+  // Like phosphor, what was lit before fades instead of going out.
+  color = vec4(max(result, texture(previous, uv).rgb * keep - .004), 1.);
 }`;
 
 export const BLUR = `

@@ -56,36 +56,38 @@ describe("drawAtlas", () => {
   test("writes letters with the font and draws blocks itself", () => {
     expect(atlasRects("▄")).toEqual([[0, 32, 32, 32]]);
     const written = context.fillText.mock.calls.map(([text]) => text);
-    expect(written).toContain("å");
+    expect(written).toContain("a");
     expect(written).not.toContain("▄");
   });
 
   test.each([
-    ["─", [[0, 30, 32, 4]]],
-    ["│", [[14, 0, 4, 64]]],
     [
-      "┘",
+      "═",
       [
-        [0, 30, 18, 4],
-        [14, 0, 4, 34],
+        [0, 36, 32, 4],
+        [0, 24, 32, 4],
       ],
     ],
     [
-      "┌",
+      "╝",
       [
-        [14, 30, 18, 4],
-        [14, 30, 4, 34],
+        [0, 36, 24, 4],
+        [20, 0, 4, 40],
+        [0, 24, 12, 4],
+        [8, 0, 4, 28],
+      ],
+    ],
+    [
+      "╔",
+      [
+        [8, 24, 24, 4],
+        [8, 24, 4, 40],
+        [20, 36, 12, 4],
+        [20, 36, 4, 28],
       ],
     ],
   ])("joins %s to its neighbours", (character, rects) => {
     expect(atlasRects(character)).toEqual(rects);
-  });
-
-  test("doubles a double line", () => {
-    expect(atlasRects("═")).toEqual([
-      [0, 36, 32, 4],
-      [0, 24, 32, 4],
-    ]);
   });
 
   test("fills the shades a quarter, a half and three quarters", () => {

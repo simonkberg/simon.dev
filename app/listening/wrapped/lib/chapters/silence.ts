@@ -44,16 +44,16 @@ export const silence: Chapter = {
 
     const head = Math.floor(stage.count(START, DAYS_PER_SECOND, days.length));
     const rowWidth = 4 + LONGEST_MONTH * scale;
-    const inset = grid.vertical ? centered(rowWidth, width) : 2;
+    const label = grid.align(rowWidth, { x: x + 2, width: width - 4 });
     const blank = { fg: COLOR.grey, bg: COLOR.blue };
     MONTHS.forEach(({ name, start, end }, month) => {
       const row = y + 1 + month * scale;
-      const label = { fg: COLOR.cyan, bg: COLOR.blue };
-      grid.text(x + inset, row, name.slice(0, 3), label);
+      const style = { fg: COLOR.cyan, bg: COLOR.blue };
+      grid.text(label, row, name.slice(0, 3), style);
       for (let day = start; day < end; day++) {
         const { character, ...style } =
           day < head ? sector(days[day] ?? 0) : { character: "·", ...blank };
-        const left = x + inset + 4 + (day - start) * scale;
+        const left = label + 4 + (day - start) * scale;
         const block = { x: left, y: row, width: scale, height: scale };
         grid.fill(block, character, style);
       }
@@ -67,10 +67,10 @@ export const silence: Chapter = {
       const style = { fg: COLOR.white };
       grid.text(left + countWidth, y + height + 4, LABEL, style);
     }
-    if (stage.time > START && stage.time < done && head % 4 === 0) {
-      stage.beep(1100 + ((head * 131) % 600), 0.008, 0.008);
-    }
-    if (!stage.still) {
+    if (stage.time > START && stage.time < done) {
+      if (head % 4 === 0) {
+        stage.beep(1100 + ((head * 131) % 600), 0.008, 0.008);
+      }
       for (const day of silent) {
         stage.beepAt(START + (day + 1) / DAYS_PER_SECOND, 130, 0.06, 0.012);
       }

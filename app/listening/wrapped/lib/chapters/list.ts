@@ -11,14 +11,11 @@ interface Row {
   detail: string;
   plays: number;
   highlight: boolean;
-  reveal: number;
 }
 
 interface List {
   title: string;
-  file: string;
   color: Color;
-  most: number;
   rows: Row[];
 }
 
@@ -26,11 +23,18 @@ const LINES_PER_ROW = 2;
 const DETAIL_WIDTH = 24;
 const ROWS = 10;
 
+export const rowStyle = (highlight: boolean) =>
+  highlight
+    ? { fg: COLOR.yellow, bg: COLOR.darkRed }
+    : { fg: COLOR.white, bg: COLOR.blue };
+
 export function drawList(
-  { grid }: Stage,
+  stage: Stage,
   content: Box,
-  { title, file, color, most, rows }: List,
+  { title, color, rows }: List,
 ) {
+  const { grid } = stage;
+  const most = rows[0]?.plays ?? 1;
   let top = content.y;
   if (!grid.vertical) {
     grid.lettering(content.x, content.y, title, color);
@@ -38,15 +42,19 @@ export function drawList(
   }
   const { x, width } = content;
   const height = ROWS * LINES_PER_ROW + 2;
-  grid.box({ x, y: top, width, height }, { title: file });
+  grid.box({ x, y: top, width, height }, { title: `${title}.DB` });
   rows.forEach((row, index) => {
-    const { plays, highlight, reveal } = row;
+    const { plays, highlight } = row;
+    // They arrive from the bottom up, the winner last.
+    const turn = ROWS - 1 - index;
+    const start = 0.3 + turn * 0.18;
+    stage.noteAt(start, turn / (ROWS - 1));
+    const reveal = stage.progress(start, 0.7);
     if (reveal === 0) return;
     const y = top + 1 + index * LINES_PER_ROW;
-    const bg = highlight ? COLOR.darkRed : COLOR.blue;
+    const { fg, bg } = rowStyle(highlight);
     const line = { x: x + 1, y, width: width - 2, height: LINES_PER_ROW };
     grid.fill(line, " ", { bg });
-    const fg = highlight ? COLOR.yellow : COLOR.white;
     const rank = String(index + 1).padStart(2);
     const count = formatNumber(plays).padStart(5);
     grid.text(x + 2, y, rank, { fg: COLOR.cyan, bg });
@@ -58,15 +66,17 @@ export function drawList(
     grid.text(x + 5, y + 1, "▀".repeat(bar * reveal), { fg: color, bg });
     grid.text(x + 6 + bar, y + 1, detail, { fg: COLOR.silver, bg });
   });
+  grid.status(`C:\\WRAPPED> TOP ${title} /2026`);
 }
 
-/** Rows arrive from the bottom up, the winner last. */
-export function arrival(stage: Stage, index: number) {
-  const turn = ROWS - 1 - index;
-  const start = 0.3 + turn * 0.18;
-  stage.noteAt(start, turn / (ROWS - 1));
-  return stage.progress(start, 0.7);
-}
+/** Rows for songs or albums, the first lit up once it has won. */
+export const titleRows = (titles: Title[], won: boolean): Row[] =>
+  titles.map(({ title, artist, plays }, index) => ({
+    title,
+    detail: artist,
+    plays,
+    highlight: index === 0 && won,
+  }));
 
 export const describe = (titles: Title[]) =>
   titles

@@ -1,7 +1,7 @@
 import { sum } from "./data";
 import { COLOR } from "./glyphs";
 import type { Box, Grid } from "./Grid";
-import type { CatUniforms } from "./Renderer";
+import type { Cat } from "./Renderer";
 import { wrap } from "./text";
 
 const CHARACTERS_PER_SECOND = 42;
@@ -33,6 +33,7 @@ export interface Line {
 interface PresentOptions {
   mood?: Mood;
   contentWidth?: number;
+  brightness?: number;
 }
 
 export interface Chapter {
@@ -58,8 +59,7 @@ export class Stage {
   readonly time: number;
   readonly still: boolean;
   readonly sounds: Sound[] = [];
-  cat: CatUniforms | undefined;
-  catBrightness = 1;
+  cat: Cat | undefined;
   glitch = 0;
   readonly #previous: number;
 
@@ -88,9 +88,9 @@ export class Stage {
     return now;
   }
 
-  count(start: number, perSecond: number, total: number) {
-    if (this.still) return total;
-    return Math.min(total, Math.max(0, this.time - start) * perSecond);
+  count(start: number, perSecond: number, total: number, time = this.time) {
+    if (time < start) return 0;
+    return this.still ? total : Math.min(total, (time - start) * perSecond);
   }
 
   after(start: number, seconds: number) {
@@ -140,7 +140,7 @@ export class Stage {
    */
   present(
     lines: Line[],
-    { mood = "calm", contentWidth = 60 }: PresentOptions = {},
+    { mood = "calm", contentWidth = 60, brightness = 1 }: PresentOptions = {},
   ): Box {
     const { grid } = this;
     const bottom = grid.height - 2;
@@ -154,7 +154,7 @@ export class Stage {
     const room = top - ceiling;
     const rows = Math.min(15, room, Math.floor(width * 0.4));
     const center = grid.locate(x + width / 2, ceiling + room / 2);
-    this.cat = this.#pose(center, { rows, talking, mood });
+    this.cat = { ...this.#pose(center, { rows, talking, mood }), brightness };
     return content;
   }
 
@@ -177,9 +177,7 @@ export class Stage {
     let y = top + 1;
     for (const { start, length, rows } of paragraphs) {
       const spoken = (time: number) =>
-        this.still && time >= start
-          ? length
-          : Math.max(0, Math.floor((time - start) * CHARACTERS_PER_SECOND));
+        Math.floor(this.count(start, CHARACTERS_PER_SECOND, length, time));
       const shown = spoken(this.time);
       let left = shown;
       for (const row of rows) {
@@ -202,7 +200,7 @@ export class Stage {
   #pose(
     center: { x: number; y: number },
     { rows, talking, mood }: { rows: number; talking: boolean; mood: Mood },
-  ): CatUniforms {
+  ): Omit<Cat, "brightness"> {
     const { grid, motion } = this;
     const aspect = grid.columns / (grid.rows * 2);
     const mouth = Math.abs(Math.sin(motion * 13) * Math.sin(motion * 7.3));

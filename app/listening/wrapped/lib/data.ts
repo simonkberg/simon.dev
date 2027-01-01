@@ -28,11 +28,8 @@ export const sum = (values: Iterable<number>) => {
   return total;
 };
 
-export const monthOf = (day: number) =>
-  MONTHS.findLast(({ start }) => start <= day) ?? MONTHS[0];
-
 export const dayName = (day: number) => {
-  const month = monthOf(day);
+  const month = MONTHS.findLast(({ start }) => start <= day) ?? MONTHS[0];
   return `${day - month.start + 1} ${month.name}`;
 };
 

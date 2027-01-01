@@ -7,7 +7,7 @@ const MAX_PIXEL_RATIO = 2;
 /** For the screen alone: past this the picture gains nothing, and a 5K screen would stutter. */
 const MAX_PIXELS = 5_000_000;
 /** Room around the screen for its tilt and its light, as a share of its shorter side. */
-const REACH = 0.55;
+const REACH = 0.46;
 const POWER_ON_SECONDS = 0.9;
 /** A tab that was away picks up where it left off, not where it would have been. */
 const LONGEST_FRAME = 0.1;
@@ -192,7 +192,6 @@ export class Player {
       ...placement,
       grid,
       cat: stage.cat,
-      catBrightness: stage.catBrightness,
       clock,
       motion: stage.motion,
       tilt: still ? [0, 0] : [this.#tilt.x, this.#tilt.y],

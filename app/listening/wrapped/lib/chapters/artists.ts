@@ -3,7 +3,7 @@ import { formatNumber, formatPlays } from "@/lib/formatNumber";
 import { artists } from "../data";
 import { COLOR } from "../glyphs";
 import type { Chapter } from "../Stage";
-import { arrival, drawList } from "./list";
+import { drawList } from "./list";
 
 const STRANGER = 60;
 const REVEAL = 6;
@@ -31,17 +31,13 @@ export const artistsChapter: Chapter = {
     const revealed = stage.time >= REVEAL;
     drawList(stage, content, {
       title: "ARTISTS",
-      file: "ARTISTS.DB",
       color: COLOR.cyan,
-      most: winner?.plays ?? 1,
-      rows: artists.map(({ name, plays, before }, index) => ({
+      rows: artists.map(({ name, plays, before }) => ({
         title: name,
         detail: `${formatNumber(before)} before`,
         plays,
         highlight: revealed && before < STRANGER,
-        reveal: arrival(stage, index),
       })),
     });
-    stage.grid.status("C:\\WRAPPED> TOP ARTISTS /2026");
   },
 };

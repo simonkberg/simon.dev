@@ -1,4 +1,5 @@
 import { type Bitmap, COLOR, type Color, glyphIndex } from "./glyphs";
+import { centered } from "./text";
 
 const BYTES = 4;
 const OPAQUE = 16;
@@ -46,9 +47,14 @@ export class Grid {
     this.width = columns;
     this.height = Math.min(this.rows, most);
     this.cells = new Uint8Array(this.columns * this.rows * BYTES);
-    this.#left = Math.floor((this.columns - this.width) / 2);
-    this.#top = Math.floor((this.rows - this.height) / 2);
+    this.#left = centered(this.width, this.columns);
+    this.#top = centered(this.height, this.rows);
     this.#lettering = lettering;
+  }
+
+  /** Where something starts: on the left, or in the middle of a vertical page. */
+  align(size: number, { x, width }: Pick<Box, "x" | "width">) {
+    return this.vertical ? x + centered(size, width) : x;
   }
 
   clear() {
@@ -96,7 +102,7 @@ export class Grid {
     }
   }
 
-  box(box: Box, { title, fg = COLOR.white, bg = COLOR.blue }: BoxStyle = {}) {
+  box(box: Box, { title, fg = COLOR.white, bg = COLOR.blue }: BoxStyle) {
     const style = { fg, bg };
     const right = box.x + box.width - 1;
     const bottom = box.y + box.height - 1;
@@ -113,9 +119,8 @@ export class Grid {
     this.put(right, box.y, "╗", style);
     this.put(box.x, bottom, "╚", style);
     this.put(right, bottom, "╝", style);
-    if (title === undefined) return;
     const label = ` ${title} `;
-    const x = box.x + Math.floor((box.width - label.length) / 2);
+    const x = box.x + centered(label.length, box.width);
     this.text(x, box.y, label, { fg: bg, bg: fg });
   }
 
@@ -137,9 +142,7 @@ export class Grid {
     return this.#lettering(text)[0]?.length ?? 0;
   }
 
-  #set(x: number, y: number, character: string, { fg, bg }: Style) {
-    const column = Math.round(x);
-    const row = Math.round(y);
+  #set(column: number, row: number, character: string, { fg, bg }: Style) {
     if (column < 0 || row < 0 || column >= this.columns || row >= this.rows) {
       return;
     }
@@ -159,5 +162,5 @@ export interface Box {
 }
 
 interface BoxStyle extends Style {
-  title?: string;
+  title: string;
 }

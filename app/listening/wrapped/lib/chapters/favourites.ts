@@ -1,7 +1,8 @@
 import { favourites, MONTHS } from "../data";
 import { COLOR } from "../glyphs";
 import type { Chapter } from "../Stage";
-import { centered, truncate } from "../text";
+import { truncate } from "../text";
+import { rowStyle } from "./list";
 
 const REVEAL = 6;
 const NAME_WIDTH = 24;
@@ -29,7 +30,7 @@ export const favouritesChapter: Chapter = {
     ]);
     stage.chimeAt(REVEAL);
     const titleWidth = grid.letteringWidth(TITLE);
-    const titleX = grid.vertical ? x + centered(titleWidth, width) : x;
+    const titleX = grid.align(titleWidth, { x, width });
     grid.lettering(titleX, y, TITLE, COLOR.orange);
     const top = y + 5;
     const height = MONTHS.length + 5;
@@ -41,8 +42,7 @@ export const favouritesChapter: Chapter = {
       if (reveal === 0) return;
       const row = top + 1 + month + Math.floor(month / 3);
       const highlight = name === back && stage.time >= REVEAL;
-      const bg = highlight ? COLOR.darkRed : COLOR.blue;
-      const fg = highlight ? COLOR.yellow : COLOR.white;
+      const { fg, bg } = rowStyle(highlight);
       grid.fill({ x: x + 1, y: row, width: width - 2, height: 1 }, " ", { bg });
       const label = MONTHS[month]?.name.slice(0, 3) ?? "";
       grid.text(x + 2, row, label, { fg: COLOR.cyan, bg });

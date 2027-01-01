@@ -10,7 +10,7 @@ import { Wrapped } from "./Wrapped";
 vi.mock(import("../lib/Player"), () => ({ Player: vi.fn() as never }));
 
 vi.mock(import("../assets/font"), () => ({
-  vt323: { className: "vt323", style: { fontFamily: "VT323" } },
+  vt323: { style: { fontFamily: "VT323" } },
 }));
 
 const player = {
@@ -111,7 +111,7 @@ describe("Wrapped", () => {
     rerender(page("hidden"));
     player.setSound.mockClear();
     rerender(page("visible"));
-    expect(player.setSound).not.toHaveBeenCalled();
+    expect(player.setSound).not.toHaveBeenCalledWith(true);
   });
 
   test("tells the story in text when it can't be drawn", async () => {
