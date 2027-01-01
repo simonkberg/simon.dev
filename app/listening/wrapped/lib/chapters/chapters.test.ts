@@ -1,13 +1,12 @@
 import { describe, expect, test } from "bun:test";
 
-import { horizontalGrid, readScreen, verticalGrid } from "@/mocks/screen";
-
 import { chapters } from ".";
 import data from "../../data.json";
 import { days, EMO, genres, sum, TOTAL } from "../data";
 import { CHARACTERS } from "../glyphs";
 import { Grid } from "../Grid";
 import { Stage } from "../Stage";
+import { horizontalGrid, readScreen, verticalGrid } from "../testScreen";
 
 function screenOf(id: string, time: number, grid: Grid, still = false) {
   const chapter = chapters.find((candidate) => candidate.id === id);

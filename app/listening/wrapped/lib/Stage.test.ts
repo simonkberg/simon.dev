@@ -1,8 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
-import { readScreen, verticalGrid } from "@/mocks/screen";
-
 import { type Frame, Stage } from "./Stage";
+import { readScreen, verticalGrid } from "./testScreen";
 
 const stageAt = (time: number, frame: Partial<Frame> = {}) =>
   new Stage(verticalGrid(), {

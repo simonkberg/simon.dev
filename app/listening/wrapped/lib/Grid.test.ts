@@ -1,8 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
-import { horizontalGrid, readScreen, verticalGrid } from "@/mocks/screen";
-
 import { Grid } from "./Grid";
+import { horizontalGrid, readScreen, verticalGrid } from "./testScreen";
 
 const pageOf = ({ width, height, vertical }: Grid) => ({
   width,

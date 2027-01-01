@@ -1,5 +1,5 @@
-import { type Bitmap, CHARACTERS } from "@/listening/wrapped/lib/glyphs";
-import { Grid } from "@/listening/wrapped/lib/Grid";
+import { type Bitmap, CHARACTERS } from "./glyphs";
+import { Grid } from "./Grid";
 
 /** Lettering without a canvas: a solid block, eight pixels to a character like the font. */
 const lettering = (text: string): Bitmap =>
