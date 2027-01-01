@@ -16,7 +16,7 @@ interface Format {
 }
 
 const FORMATS = {
-  horizontal: { columns: 104, rows: [32, 34] },
+  horizontal: { columns: 104, rows: [33, 34] },
   vertical: { columns: 48, rows: [44, 52] },
 } satisfies Record<string, Format>;
 

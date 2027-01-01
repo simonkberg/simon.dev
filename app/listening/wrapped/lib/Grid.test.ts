@@ -26,8 +26,8 @@ describe("Grid", () => {
 
   test("keeps the page whole in a very wide window, with cells to spare around it", () => {
     const grid = new Grid(4, () => []);
-    expect(pageOf(grid)).toMatchObject({ width: 104, height: 32 });
-    expect(grid.columns).toBe(256);
+    expect(pageOf(grid)).toMatchObject({ width: 104, height: 33 });
+    expect(grid.columns).toBe(264);
     expect(grid.locate(grid.width / 2, grid.height / 2)).toEqual({
       x: 0.5,
       y: 0.5,
