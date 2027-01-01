@@ -4,7 +4,7 @@ import { horizontalGrid, readScreen, verticalGrid } from "@/mocks/screen";
 
 import { chapters } from ".";
 import data from "../../data.json";
-import { days, TOTAL } from "../data";
+import { days, EMO, genres, sum, TOTAL } from "../data";
 import { CHARACTERS } from "../glyphs";
 import { Grid } from "../Grid";
 import { Stage } from "../Stage";
@@ -60,7 +60,7 @@ describe.each(formats)("in the %s format", (_name, createGrid) => {
     expect(screen).toContain("31 before");
   });
 
-  test.each(chapters.filter(({ id }) => id !== "noise"))(
+  test.each(chapters)(
     "$id never takes a word away once it is up",
     (chapter) => {
       const words = (time: number) => screenOf(chapter.id, time, createGrid());
@@ -95,15 +95,7 @@ test("reduced motion shows the cat's lines whole", () => {
   expect(screen).toContain("all the words. I am a");
 });
 
-test("the album without letters beeps for every track", () => {
-  const chapter = chapters.find(({ id }) => id === "noise");
-  let beeps = 0;
-  for (let time = 0.1; time < 30; time += 0.1) {
-    const frame = { clock: time, time, previous: time - 0.1, still: false };
-    const stage = new Stage(horizontalGrid(), frame);
-    chapter?.draw(stage);
-    // The cat's voice is shorter.
-    beeps += stage.sounds.filter(({ seconds }) => seconds === 0.03).length;
-  }
-  expect(beeps).toBe(20);
+test("December really had more emo than the rest of the year", () => {
+  const months = genres.find(({ name }) => name === EMO)?.months ?? [];
+  expect(months[11]).toBeGreaterThan(sum(months.slice(0, 11)));
 });

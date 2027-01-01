@@ -4,6 +4,7 @@ import type { Chapter } from "../Stage";
 import { drawGenres, percent } from "./genreChart";
 
 const DECEMBER = MONTHS.length - 1;
+const DETAIL_AT = 5.5;
 
 const share = percent(genreShare(EMO, DECEMBER));
 const before = percent(genreShare(EMO, 0, DECEMBER));
@@ -19,10 +20,13 @@ export const decemberChapter: Chapter = {
     .join("; ")}. ${DETAIL}`,
   draw(stage) {
     const { grid, time } = stage;
-    const content = stage.present([
-      { text: OPENING, start: 1 },
-      { text: DETAIL, start: 5.5 },
-    ]);
+    const content = stage.present(
+      [
+        { text: OPENING, start: 1 },
+        { text: DETAIL, start: DETAIL_AT },
+      ],
+      { mood: time >= DETAIL_AT ? "dizzy" : "calm" },
+    );
     const { left, top } = drawGenres(grid, content, {
       months: MONTHS.length,
       emoOnly: true,

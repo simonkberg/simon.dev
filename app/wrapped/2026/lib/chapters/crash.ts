@@ -4,15 +4,14 @@ import { wrap } from "../text";
 
 const ERROR = [
   "A fatal exception has occurred in module CAT.",
-  "Cause: an album by Four Tet, under another name, without one readable letter in its titles.",
-  "You played all 20 tracks in a row, from 08:03 on a Saturday, and three of them again that afternoon.",
-  "* Press Next to feed the cat",
-  "* Press it twice to pretend this was fine",
+  "Cause: too many feelings. December had more emo and folk punk than the other eleven months put together.",
+  "* Press Next to hug the cat",
+  "* Press it twice to pretend you are fine",
 ];
 
 export const crash: Chapter = {
   id: "crash",
-  caption: ERROR.slice(0, 3).join(" "),
+  caption: ERROR.slice(0, 2).join(" "),
   draw(stage) {
     const { grid } = stage;
     grid.backdrop(COLOR.blue);
