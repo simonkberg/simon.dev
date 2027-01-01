@@ -195,7 +195,7 @@ describe("Player", () => {
     },
   );
 
-  test("lights up the page around it, but never makes it scroll", async () => {
+  test("has room to tilt past its place, but never makes it scroll", async () => {
     const { host } = await start();
     vi.spyOn(host, "getBoundingClientRect").mockReturnValue(
       new DOMRect(100, 400, 1000, 600),
@@ -208,15 +208,11 @@ describe("Player", () => {
     nextFrame();
     expect(host.querySelector("canvas")?.style).toMatchObject({
       left: "-100px",
-      top: "-300px",
-      width: "1400px",
-      height: "1100px",
+      top: "-210px",
+      width: "1310px",
+      height: "1010px",
     });
-    expect(lastShot()).toMatchObject({
-      center: [600, 500],
-      size: [1000, 600],
-      reach: 300,
-    });
+    expect(lastShot()).toMatchObject({ center: [600, 500], size: [1000, 600] });
   });
 
   test("waits to draw until it has a size", async () => {

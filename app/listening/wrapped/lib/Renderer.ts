@@ -1,12 +1,10 @@
 import { CAT } from "./cat";
 import { COLOR, drawAtlas, RAMP, rgb } from "./glyphs";
 import type { Grid } from "./Grid";
-import { BLUR, GLOW, MONITOR, PERSIST, PRELUDE, TEXT, VERTEX } from "./shaders";
+import { BLUR, MONITOR, PERSIST, PRELUDE, TEXT, VERTEX } from "./shaders";
 
 const CELL = { width: 16, height: 32 };
 const BLOOM_SCALE = 4;
-/** The glow is so soft that a handful of pixels holds it. */
-const GLOW_SIZE = 48;
 const PERSISTENCE = 0.72;
 const LONGEST_FADE = 3;
 
@@ -32,7 +30,6 @@ interface Targets {
   text: Target;
   light: [Target, Target];
   bloom: [Target, Target];
-  glow: Target;
 }
 
 export type CatUniforms = {
@@ -57,8 +54,6 @@ export interface Shot {
   /** Where the screen stands on the canvas, in pixels from the bottom left. */
   center: Pair;
   size: Pair;
-  /** How far past the screen its light goes, in pixels. */
-  reach: number;
 }
 
 export class Renderer {
@@ -68,7 +63,6 @@ export class Renderer {
   readonly #text: Program;
   readonly #persist: Program;
   readonly #blur: Program;
-  readonly #glow: Program;
   readonly #monitor: Program;
   #columns = 0;
   #rows = 0;
@@ -95,14 +89,12 @@ export class Renderer {
       text: this.#link(TEXT),
       persist: this.#link(PERSIST),
       blur: this.#link(BLUR),
-      glow: this.#link(GLOW),
       monitor: this.#link(MONITOR),
     };
     this.#cat = this.#inspect(linking.cat);
     this.#text = this.#inspect(linking.text);
     this.#persist = this.#inspect(linking.persist);
     this.#blur = this.#inspect(linking.blur);
-    this.#glow = this.#inspect(linking.glow);
     this.#monitor = this.#inspect(linking.monitor);
 
     const atlas = drawAtlas(fontFamily);
@@ -131,9 +123,8 @@ export class Renderer {
       light: [this.#target(width, height), this.#target(width, height)],
       bloom: [
         this.#target(bloomWidth, bloomHeight),
-        this.#target(bloomWidth, bloomHeight, gl.LINEAR_MIPMAP_LINEAR),
+        this.#target(bloomWidth, bloomHeight),
       ],
-      glow: this.#target(GLOW_SIZE, GLOW_SIZE),
     };
   }
 
@@ -197,17 +188,11 @@ export class Renderer {
       source: across.texture,
       direction: [0, 1 / down.height],
     });
-    gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D, down.texture);
-    gl.generateMipmap(gl.TEXTURE_2D);
-    this.#draw(this.#glow, targets.glow, { source: down.texture });
     this.#draw(this.#monitor, undefined, {
       source: next.texture,
       bloom: down.texture,
-      light: targets.glow.texture,
       center: shot.center,
       size: shot.size,
-      reach: shot.reach,
       tilt,
       lines: grid.rows * (CELL.height / 2),
       time: motion,
@@ -279,8 +264,7 @@ export class Renderer {
       null,
     );
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter);
-    const enlarged = filter === gl.NEAREST ? gl.NEAREST : gl.LINEAR;
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, enlarged);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     return texture;
@@ -301,9 +285,9 @@ export class Renderer {
     return { texture, framebuffer, width, height };
   }
 
-  #release({ cells, scene, text, light, bloom, glow }: Targets) {
+  #release({ cells, scene, text, light, bloom }: Targets) {
     this.#gl.deleteTexture(cells);
-    for (const target of [scene, text, ...light, ...bloom, glow]) {
+    for (const target of [scene, text, ...light, ...bloom]) {
       this.#gl.deleteTexture(target.texture);
       this.#gl.deleteFramebuffer(target.framebuffer);
     }

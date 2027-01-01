@@ -2938,7 +2938,7 @@ section:has(> .wrapped) {
 
 .wrapped {
   /* Never so tall that the controls leave the screen, unless it would get too small to read. */
-  --width: min(var(--wrapped-width), max(40rem, (100svh - 8rem) * 1.6));
+  --width: min(var(--wrapped-width), max(40rem, (100svh - 11rem) * 1.6));
   width: var(--width);
   max-width: none;
   margin-inline-start: calc((100% - var(--indent) - var(--width)) / 2);
@@ -2947,14 +2947,15 @@ section:has(> .wrapped) {
 .wrapped-screen {
   position: relative;
   aspect-ratio: 1.6;
-  margin-block: 1rem 1.5rem;
+  /* Room for the corners that come forward as it tilts. */
+  margin-block: 3rem 2.5rem;
   cursor: pointer;
   touch-action: manipulation;
 
   /* The show switches to its vertical format. */
   @media (width < 44rem) {
     width: min(100%, 26rem, max(18rem, (100svh - 8rem) * 6 / 11));
-    margin-inline: auto;
+    margin: 1rem auto 1.5rem;
     aspect-ratio: 6 / 11;
   }
 
@@ -2962,12 +2963,12 @@ section:has(> .wrapped) {
   &:empty::after {
     content: "";
     position: absolute;
-    inset: 2%;
-    border-radius: 1.5rem;
-    background: #05060a;
+    inset: 1%;
+    border-radius: 1.8%;
+    background: #000;
   }
 
-  /* Behind the page, so the screen's light and its near side can go under the text around it. */
+  /* Behind the page, so the screen's near side can go under the text around it. */
   > canvas {
     position: absolute;
     z-index: -1;

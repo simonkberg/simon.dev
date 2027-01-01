@@ -6,8 +6,8 @@ import { type Chapter, type Sound, Stage } from "./Stage";
 const MAX_PIXEL_RATIO = 2;
 /** For the screen alone: past this the picture gains nothing, and a 5K screen would stutter. */
 const MAX_PIXELS = 5_000_000;
-/** How far the light goes past the screen, as a share of its shorter side. */
-const REACH = 0.5;
+/** Room around the screen for its near side as it tilts, as a share of its shorter side. */
+const REACH = 0.35;
 const POWER_ON_SECONDS = 0.9;
 /** A tab that was away picks up where it left off, not where it would have been. */
 const LONGEST_FRAME = 0.1;
@@ -36,7 +36,7 @@ export class Player {
   #pointer = { x: 0, y: 0 };
   #tilt = { x: 0, y: 0 };
   #grid: Grid | undefined;
-  #placement: Pick<Shot, "center" | "size" | "reach"> | undefined;
+  #placement: Pick<Shot, "center" | "size"> | undefined;
   #lettering: ReturnType<typeof createLettering> | undefined;
   #audio: AudioContext | undefined;
   #frame = 0;
@@ -124,7 +124,7 @@ export class Player {
     this.#canvas.remove();
   }
 
-  /** The canvas goes past the host as far as the light does, but never makes the page scroll. */
+  /** The canvas goes past the host so that nothing is cut off, but never makes the page scroll. */
   #resize() {
     this.#resized = false;
     const { clientWidth: width, clientHeight: height } = this.#host;
@@ -155,7 +155,6 @@ export class Player {
     this.#placement = {
       center: [(before + width / 2) * ratio, (below + height / 2) * ratio],
       size: [width * ratio, height * ratio],
-      reach: reach * ratio,
     };
     this.#grid = new Grid(width / height, this.#lettering);
   }
