@@ -210,7 +210,7 @@ void main() {
   // The grain hides the steps in so soft a gradient.
   float grain = (random(gl_FragCoord.xy) - .5) / 128.;
   float cover = clamp((lit + shadow * (1. - lit) + grain) * fade, 0., 1.);
-  color = vec4(min(glow / max(brightest, .001) * lit * fade, cover), cover);
+  color = vec4(clamp((glow / max(brightest, .001) * lit + grain) * fade, 0., cover), cover);
   if (edge > pixel) return;
 
   // The picture stops short of the glass, or the round corners would cut letters off.
