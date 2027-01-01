@@ -14,6 +14,7 @@ export const albumsChapter: Chapter = {
   id: "albums",
   caption: `The albums you played the most. ${describe(albums)} ${OPENING} ${RACE}`,
   draw(stage) {
+    stage.chimeAt(WINNER_AT);
     const content = stage.present([
       { text: OPENING, start: WINNER_AT },
       { text: RACE, start: 5.5 },

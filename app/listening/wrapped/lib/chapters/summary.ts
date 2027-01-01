@@ -50,7 +50,9 @@ export const summary: Chapter = {
     const gap = grid.vertical ? 6 : 7;
     LISTS.forEach(({ title, color, entries }, list) => {
       const line = top + 6 + list * gap;
-      if (stage.progress(1 + list * 0.5, 0.3) === 0) return;
+      const start = 1 + list * 0.5;
+      stage.noteAt(start, 0.4 + list * 0.2);
+      if (stage.time <= start) return;
       grid.text(x, line, ` ${title} `, { fg: COLOR.black, bg: color });
       entries.forEach((entry, index) => {
         const row = line + index + (grid.vertical ? 0 : 1);

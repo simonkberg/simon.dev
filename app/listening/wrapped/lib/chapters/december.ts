@@ -41,7 +41,9 @@ export const decemberChapter: Chapter = {
     }
     const list = top + (grid.vertical ? 5 : 9);
     december.forEach(({ name, plays }, index) => {
-      if (time < 1.5 + index * 0.25) return;
+      const start = 1.5 + index * 0.25;
+      stage.noteAt(start, 0.5 - index * 0.1);
+      if (time < start) return;
       const line = list + index * (grid.vertical ? 1 : 2);
       grid.text(left, line, name, { fg: COLOR.white });
       const count = String(plays).padStart(4);

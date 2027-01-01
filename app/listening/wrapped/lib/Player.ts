@@ -50,6 +50,12 @@ export class Player {
   /** Rejects when the browser can't draw the show, or stops being able to. */
   async play(fontFamily: string): Promise<void> {
     const { signal } = this.#cleanup;
+    // Until the first click or key press on the page, browsers keep it silent.
+    const unlock = () => {
+      if (this.#audio?.state === "suspended") void this.#audio.resume();
+    };
+    window.addEventListener("click", unlock, { signal });
+    window.addEventListener("keydown", unlock, { signal });
     // Without the font the show still works, in the browser's own monospace.
     await Promise.allSettled([document.fonts.load(`16px ${fontFamily}`)]);
     if (signal.aborted) return;
@@ -109,7 +115,6 @@ export class Player {
     this.#previous = -1;
   }
 
-  /** Browsers only allow sound that starts from a click. */
   setSound(on: boolean) {
     void this.#audio?.close();
     this.#audio = on ? new AudioContext() : undefined;
@@ -196,6 +201,8 @@ export class Player {
     });
     // The page draws a dark screen in its place for as long as the host is empty.
     if (!this.#canvas.parentNode) this.#host.append(this.#canvas);
+    // A suspended context would save them all up, and play them at once.
+    if (this.#audio?.state !== "running") return;
     stage.sounds.forEach((sound) => this.#play(sound));
   }
 
@@ -206,9 +213,11 @@ export class Player {
     const gain = audio.createGain();
     oscillator.type = "square";
     oscillator.frequency.value = frequency;
-    gain.gain.value = volume;
+    const end = audio.currentTime + seconds;
+    gain.gain.setValueAtTime(volume, audio.currentTime);
+    gain.gain.linearRampToValueAtTime(0, end);
     oscillator.connect(gain).connect(audio.destination);
     oscillator.start();
-    oscillator.stop(audio.currentTime + seconds);
+    oscillator.stop(end);
   }
 }

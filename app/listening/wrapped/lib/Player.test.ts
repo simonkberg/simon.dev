@@ -24,9 +24,14 @@ const oscillator = {
 };
 const audio = {
   currentTime: 0,
+  state: "running",
   destination: {},
   createOscillator: () => oscillator,
-  createGain: () => ({ gain: { value: 0 }, connect: vi.fn() }),
+  createGain: () => ({
+    gain: { setValueAtTime: vi.fn(), linearRampToValueAtTime: vi.fn() },
+    connect: vi.fn(),
+  }),
+  resume: vi.fn(),
   close: vi.fn(),
 };
 
@@ -77,6 +82,7 @@ beforeEach(() => {
   frames = [];
   now = 0;
   reducedMotion.matches = false;
+  audio.state = "running";
   vi.mocked(Renderer).mockImplementation(function () {
     return renderer as never;
   });
@@ -267,6 +273,23 @@ describe("Player", () => {
     expect(oscillator.start).toHaveBeenCalledTimes(2);
     player.setSound(false);
     expect(audio.close).toHaveBeenCalledTimes(1);
+  });
+
+  test("saves no beeps up for the click that allows sound", async () => {
+    const { player } = await start();
+    audio.state = "suspended";
+    player.setSound(true);
+    oscillator.start.mockClear();
+    nextFrame();
+    expect(oscillator.start).not.toHaveBeenCalled();
+    window.dispatchEvent(new Event("click"));
+    expect(audio.resume).toHaveBeenCalledTimes(1);
+    audio.state = "running";
+    window.dispatchEvent(new Event("keydown"));
+    expect(audio.resume).toHaveBeenCalledTimes(1);
+    player.show(chapter("second"));
+    nextFrame();
+    expect(oscillator.start).toHaveBeenCalledTimes(1);
   });
 
   test("stops and cleans up when disposed", async () => {

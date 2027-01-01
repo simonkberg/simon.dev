@@ -27,6 +27,7 @@ export const artistsChapter: Chapter = {
       { text: OPENING, start: 2.4 },
       { text: TWIST, start: REVEAL },
     ]);
+    stage.chimeAt(REVEAL);
     const revealed = stage.time >= REVEAL;
     drawList(stage, content, {
       title: "ARTISTS",

@@ -27,6 +27,7 @@ export const favouritesChapter: Chapter = {
       { text: OPENING, start: 1.2 },
       { text: TWIST, start: REVEAL },
     ]);
+    stage.chimeAt(REVEAL);
     const titleWidth = grid.letteringWidth(TITLE);
     const titleX = grid.vertical ? x + centered(titleWidth, width) : x;
     grid.lettering(titleX, y, TITLE, COLOR.orange);
@@ -34,7 +35,9 @@ export const favouritesChapter: Chapter = {
     const height = MONTHS.length + 5;
     grid.box({ x, y: top, width, height }, { title: "FAVOURITES.DB" });
     favourites.forEach(({ name, plays }, month) => {
-      const reveal = stage.progress(0.3 + month * 0.15, 0.7);
+      const start = 0.3 + month * 0.15;
+      const reveal = stage.progress(start, 0.7);
+      stage.noteAt(start, plays / most);
       if (reveal === 0) return;
       const row = top + 1 + month + Math.floor(month / 3);
       const highlight = name === back && stage.time >= REVEAL;

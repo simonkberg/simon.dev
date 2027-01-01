@@ -45,6 +45,22 @@ describe("Stage", () => {
     expect(stage.sounds.map(({ frequency }) => frequency)).toEqual([440]);
   });
 
+  test("plays a higher note for what stands higher", () => {
+    const stage = stageAt(2);
+    stage.noteAt(1.95, 0);
+    stage.noteAt(1.95, 1);
+    expect(stage.sounds.map(({ frequency }) => frequency)).toEqual([262, 1048]);
+  });
+
+  test("plays a note only in the frames that take a step", () => {
+    const sounds = (time: number) => {
+      const stage = stageAt(time);
+      stage.steps(1, 2, 4);
+      return stage.sounds.length;
+    };
+    expect([0.9, 1.15, 1.25, 2.95].map(sounds)).toEqual([0, 1, 0, 0]);
+  });
+
   test("types the cat's lines one under the other, and keeps them", () => {
     const early = stageAt(1.25);
     early.present(LINES);

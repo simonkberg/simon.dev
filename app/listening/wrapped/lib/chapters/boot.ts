@@ -38,6 +38,7 @@ export const boot: Chapter = {
     const reveal = stage.progress(CAT_AT, 1);
     grid.lettering(content.x, 17, "2026", COLOR.orange, reveal);
     for (const { at, text } of LINES) {
+      if (text) stage.noteAt(at, text.includes("songs found") ? 0.6 : 0.1);
       if (stage.time >= at) {
         const important = text.includes("songs found");
         const fg = important ? COLOR.yellow : COLOR.silver;

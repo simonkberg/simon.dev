@@ -6,6 +6,9 @@ import { wrap } from "./text";
 
 const CHARACTERS_PER_SECOND = 42;
 const GLITCH_SECONDS = 0.5;
+const LOWEST_NOTE = 262;
+/** A pentatonic scale, in semitones: any of its notes sound fine after each other. */
+const SCALE = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24];
 /** The moment every moving part is frozen at for reduced motion, a good one for the cat. */
 const FROZEN_AT = 10;
 
@@ -69,11 +72,20 @@ export class Stage {
     this.#previous = previous;
   }
 
-  progress(start: number, seconds: number) {
-    const linear = (this.time - start) / seconds;
+  progress(start: number, seconds: number, time = this.time) {
+    const linear = (time - start) / seconds;
     if (linear <= 0) return 0;
     if (linear >= 1 || this.still) return 1;
     return 1 - (1 - linear) ** 3;
+  }
+
+  /** Progress in whole steps, with a rising note for each. */
+  steps(start: number, seconds: number, total: number) {
+    const taken = (time: number) =>
+      Math.round(this.progress(start, seconds, time) * total);
+    const now = taken(this.time);
+    if (now > taken(this.#previous)) this.#note(now / total);
+    return now;
   }
 
   count(start: number, perSecond: number, total: number) {
@@ -102,6 +114,22 @@ export class Stage {
 
   beepAt(when: number, frequency: number, seconds?: number, volume?: number) {
     if (this.reached(when)) this.beep(frequency, seconds, volume);
+  }
+
+  /** A quiet note for something that appears, from 0, the lowest, to 1. */
+  noteAt(when: number, height: number) {
+    if (this.reached(when)) this.#note(height);
+  }
+
+  /** Two notes up, for the moment a page makes its point. */
+  chimeAt(when: number) {
+    this.noteAt(when, 0.7);
+    this.noteAt(when + 0.1, 1);
+  }
+
+  #note(height: number) {
+    const semitones = SCALE[Math.round(height * (SCALE.length - 1))] ?? 0;
+    this.beep(LOWEST_NOTE * 2 ** (semitones / 12), 0.07, 0.01);
   }
 
   /**

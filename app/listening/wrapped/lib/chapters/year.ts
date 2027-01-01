@@ -58,7 +58,9 @@ export const year: Chapter = {
     MONTHS.forEach(({ name }, month) => {
       const plays = monthPlays[month] ?? 0;
       const left = x + month * step;
-      const grown = stage.progress(0.4 + month * 0.1, 0.8);
+      const start = 0.4 + month * 0.1;
+      const grown = stage.progress(start, 0.8);
+      stage.noteAt(start, plays / most);
       const tall = Math.max(1, Math.round((plays / most) * room * grown));
       const loudest = plays === most;
       const tower = {

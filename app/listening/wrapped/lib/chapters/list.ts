@@ -61,8 +61,12 @@ export function drawList(
 }
 
 /** Rows arrive from the bottom up, the winner last. */
-export const arrival = (stage: Stage, index: number) =>
-  stage.progress(0.3 + (ROWS - 1 - index) * 0.18, 0.7);
+export function arrival(stage: Stage, index: number) {
+  const turn = ROWS - 1 - index;
+  const start = 0.3 + turn * 0.18;
+  stage.noteAt(start, turn / (ROWS - 1));
+  return stage.progress(start, 0.7);
+}
 
 export const describe = (titles: Title[]) =>
   titles

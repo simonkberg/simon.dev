@@ -70,6 +70,11 @@ export const silence: Chapter = {
     if (stage.time > START && stage.time < done && head % 4 === 0) {
       stage.beep(1100 + ((head * 131) % 600), 0.008, 0.008);
     }
+    if (!stage.still) {
+      for (const day of silent) {
+        stage.beepAt(START + (day + 1) / DAYS_PER_SECOND, 130, 0.06, 0.012);
+      }
+    }
     grid.status("Defragmenting. Keep your headphones on.");
   },
 };

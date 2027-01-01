@@ -89,16 +89,18 @@ describe("Wrapped", () => {
     expect(screen.getByText(caption(0))).toBeInTheDocument();
   });
 
-  test("turns the sound on and off", () => {
+  test("starts with the sound on, and turns it off and on", () => {
     render(<Wrapped />);
-    press("Sound");
     expect(player.setSound).toHaveBeenLastCalledWith(true);
     expect(button("Sound")).toHaveAttribute("aria-pressed", "true");
     press("Sound");
     expect(player.setSound).toHaveBeenLastCalledWith(false);
+    expect(button("Sound")).toHaveAttribute("aria-pressed", "false");
+    press("Sound");
+    expect(player.setSound).toHaveBeenLastCalledWith(true);
   });
 
-  test("keeps the sound on when the page is hidden and shown again", () => {
+  test("keeps the sound off when the page is hidden and shown again", () => {
     const page = (mode: "visible" | "hidden") => (
       <Activity mode={mode}>
         <Wrapped />
@@ -109,7 +111,7 @@ describe("Wrapped", () => {
     rerender(page("hidden"));
     player.setSound.mockClear();
     rerender(page("visible"));
-    expect(player.setSound).toHaveBeenLastCalledWith(true);
+    expect(player.setSound).not.toHaveBeenCalled();
   });
 
   test("tells the story in text when it can't be drawn", async () => {

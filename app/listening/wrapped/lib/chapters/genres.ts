@@ -18,7 +18,7 @@ export const genresChapter: Chapter = {
   draw(stage) {
     const { grid } = stage;
     const content = stage.present([{ text: SPEECH, start: 2.5 }]);
-    const months = Math.round(stage.progress(0.3, 3) * MONTHS.length);
+    const months = stage.steps(0.3, 3, MONTHS.length);
     const { left, top } = drawGenres(grid, content, { months });
     const gap = grid.vertical ? 1 : 2;
     shares.forEach(({ name, share }, index) => {

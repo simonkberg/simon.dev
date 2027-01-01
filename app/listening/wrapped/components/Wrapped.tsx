@@ -48,7 +48,7 @@ export const Wrapped = () => {
   const [state, dispatch] = useReducer(reducer, {
     picture: "drawn",
     chapter: 0,
-    sound: false,
+    sound: true,
   });
   const screen = useRef<HTMLDivElement>(null);
   const player = useRef<Player>(null);
