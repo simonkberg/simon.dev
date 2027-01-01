@@ -2,7 +2,7 @@ export const CHARACTERS = [
   ...new Set(
     " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~" +
       "åäöÅÄÖéèúüøæÆØíóáñçêïëôö·«°¿¡’…" +
-      "─│┌┐└┘═║╔╗╚╝░▒▓█▀▄▌▐",
+      "─│┌┐└┘═║╔╗╚╝░▒▓█▀▄",
   ),
 ];
 const indexes = new Map(
@@ -72,12 +72,6 @@ const BLOCKS: Record<string, Rect[]> = {
   "█": [[0, 0, 1, 1]],
   "▀": [[0, 0, 1, 0.5]],
   "▄": [[0, 0.5, 1, 0.5]],
-  "▌": [[0, 0, 0.5, 1]],
-  "▐": [[0.5, 0, 0.5, 1]],
-  "▖": [[0, 0.5, 0.5, 0.5]],
-  "▗": [[0.5, 0.5, 0.5, 0.5]],
-  "▘": [[0, 0, 0.5, 0.5]],
-  "▝": [[0.5, 0, 0.5, 0.5]],
 };
 
 const SHADES: Record<string, (x: number, y: number) => boolean> = {
