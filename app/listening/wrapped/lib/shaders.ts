@@ -111,9 +111,27 @@ void main() {
   color = vec4(sum / weights, 1.);
 }`;
 
+/* The light around the screen. One small level of the blur would show its squares, so this blends the ones around it. */
+export const GLOW = `
+uniform sampler2D source;
+void main() {
+  vec3 sum = vec3(0.);
+  float weights = 0.;
+  for (int y = -2; y <= 2; y++) {
+    for (int x = -2; x <= 2; x++) {
+      vec2 offset = vec2(x, y);
+      float weight = exp(-dot(offset, offset) / 3.);
+      sum += textureLod(source, uv + offset * vec2(.06, .09), 5.).rgb * weight;
+      weights += weight;
+    }
+  }
+  color = vec4(sum / weights, 1.);
+}`;
+
 export const MONITOR = `
 uniform sampler2D source;
 uniform sampler2D bloom;
+uniform sampler2D light;
 uniform vec2 center;
 uniform vec2 size;
 uniform float reach;
@@ -173,22 +191,6 @@ vec3 picture(vec2 glass) {
   return result * inside + glare + .012;
 }
 
-/* One small level of the blur would show its squares, so this blends the ones around it. */
-vec3 light(vec2 glass) {
-  vec2 nearest = clamp(glass, .08, .92);
-  vec3 sum = vec3(0.);
-  float weights = 0.;
-  for (int y = -2; y <= 2; y++) {
-    for (int x = -2; x <= 2; x++) {
-      vec2 offset = vec2(x, y);
-      float weight = exp(-dot(offset, offset) / 3.);
-      sum += textureLod(bloom, nearest + offset * vec2(.06, .09), 5.).rgb * weight;
-      weights += weight;
-    }
-  }
-  return sum / weights;
-}
-
 void main() {
   float unit = min(size.x, size.y), pixel = 1. / unit;
   vec2 shape = size / unit;
@@ -201,7 +203,7 @@ void main() {
   float fade = 1. - smoothstep(reach * .3, reach, away * unit);
   vec2 lower = bulge(turn(place + vec2(0., .07)) * 1.04);
   float shadow = .45 * (1. - smoothstep(-.1, .12, box((lower - .5) * shape, shape, .045)));
-  vec3 glow = light(glass) * power * (exp(-away * 5.) + .4 * exp(-away * 30.));
+  vec3 glow = texture(light, clamp(glass, .08, .92)).rgb * power * (exp(-away * 5.) + .4 * exp(-away * 30.));
   float brightest = max(glow.r, max(glow.g, glow.b));
   float lit = clamp(brightest * 1.3, 0., .9);
   // The grain hides the steps in so soft a gradient.
